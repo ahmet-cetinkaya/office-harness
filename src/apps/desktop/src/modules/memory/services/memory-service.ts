@@ -8,6 +8,7 @@ import {
   type EntryPart,
   type MemoryEntry,
 } from "../models/memory-entry";
+import type { ReviewAgent, WeeklyReviewChoice } from "../models/memory-checks";
 import type { MemoryList } from "../models/memory-item";
 import {
   readScopeNews,
@@ -58,10 +59,11 @@ export function createMemoryService(client: CoreClient) {
         async (after) =>
           (await send("memory.list", { scope, ...from(after) })) as ListPage,
       );
-      const { checks, counts, newest_change } = pages[0];
+      const { checks, review, counts, newest_change } = pages[0];
       return {
         items: pages.flatMap((page) => page.items),
         checks,
+        review,
         counts,
         newest_change,
       };
@@ -129,6 +131,30 @@ export function createMemoryService(client: CoreClient) {
       planId: string,
     ): Promise<void> => {
       await send("memory.undo.run", { scope, ...target, plan_id: planId });
+    },
+
+    setDailyCheck: async (scope: MemoryScope, isOn: boolean): Promise<void> => {
+      await send("memory.checks.set", { scope, daily_check: isOn });
+    },
+    /** Null turns the weekly review off. */
+    setWeeklyReview: async (
+      scope: MemoryScope,
+      choice: WeeklyReviewChoice | null,
+    ): Promise<void> => {
+      await send("memory.weekly_review.set", {
+        scope,
+        ...(choice ?? { is_on: false }),
+      });
+    },
+    reviewAgents: async (scope: MemoryScope): Promise<ReviewAgent[]> => {
+      const answer = await send("memory.review.agents", { scope });
+      return (answer as { agents: ReviewAgent[] }).agents;
+    },
+    startReview: async (scope: MemoryScope, agentId: string): Promise<void> => {
+      await send("memory.review.start", { scope, agent_id: agentId });
+    },
+    endReview: async (reviewId: string): Promise<void> => {
+      await send("memory.review.end", { review_id: reviewId });
     },
 
     /** Marks what a list held as seen, up to its newest change. */

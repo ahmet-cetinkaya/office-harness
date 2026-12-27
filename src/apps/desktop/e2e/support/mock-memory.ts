@@ -7,6 +7,12 @@ import type {
   EntryProposal,
   EntryVersion,
 } from "../../src/modules/memory/models/memory-entry";
+import type {
+  MemoryChecks,
+  OpenReview,
+  ReviewAgent,
+  WeeklyReview,
+} from "../../src/modules/memory/models/memory-checks";
 import type { MemoryItem } from "../../src/modules/memory/models/memory-item";
 import type { UndoPreview } from "../../src/modules/memory/models/memory-undo";
 import type { MemoryScope } from "../../src/modules/memory/models/memory-scope";
@@ -28,6 +34,12 @@ export interface MemoryMockOptions {
   listFailure?: string;
   /** What an undo of any agent would do; nothing when left out. */
   undo?: UndoPreview;
+  /** The checks of every memory, over a new office's. */
+  checks?: Partial<MemoryChecks>;
+  /** The agents that can review a memory; none when left out. */
+  reviewAgents?: ReviewAgent[];
+  /** The start of a review is refused with this text. */
+  reviewFailure?: string;
 }
 
 /** The faked memory of 0100 and 0101, one state for all windows of a test. */
@@ -65,6 +77,8 @@ export async function installMockMemory(
       items: MemoryItem[];
       newestChange: number;
       revision: number;
+      checks: MemoryChecks;
+      review: OpenReview | null;
       /** The versions of each entry before the current one, by entry id. */
       history: Record<string, EntryVersion[]>;
     }
@@ -101,6 +115,14 @@ export async function installMockMemory(
       flags: [],
       ...seed,
     });
+    const newChecks = (): MemoryChecks => ({
+      daily_check: true,
+      last_check_at: null,
+      sources_checked: true,
+      is_near_cap: false,
+      weekly_review: null,
+      ...mock.checks,
+    });
     const keyOf = (scope: MemoryScope) => `${scope.kind}:${scope.id}`;
     const memories = new Map<string, Memory>(
       mock.memories.map(({ scope, items }) => [
@@ -110,6 +132,8 @@ export async function installMockMemory(
           items: items.map(itemOf),
           newestChange: 1,
           revision: 1,
+          checks: newChecks(),
+          review: null,
           history: {},
         },
       ]),
@@ -123,6 +147,8 @@ export async function installMockMemory(
         items: [],
         newestChange: 0,
         revision: 0,
+        checks: newChecks(),
+        review: null,
         history: {},
       };
       memories.set(key, empty);
@@ -180,7 +206,8 @@ export async function installMockMemory(
           archived: stateCount(memory, "archived"),
           rejected: stateCount(memory, "rejected"),
         },
-        checks: { last_check_at: null },
+        checks: structuredClone(memory.checks),
+        review: structuredClone(memory.review),
       };
     };
 
@@ -439,6 +466,62 @@ export async function installMockMemory(
       return {};
     };
 
+    const reviewerName = (agentId: unknown): string => {
+      const agent = mock.reviewAgents?.find(
+        (known) => known.agent_id === agentId,
+      );
+      return (
+        agent?.name ??
+        refuse("invalid", "this agent cannot read the memory", "agent_id")
+      );
+    };
+    const setWeeklyReview = (
+      memory: Memory,
+      fields: Record<string, unknown>,
+    ) => {
+      if (fields.is_on === false) {
+        memory.checks.weekly_review = null;
+        keepChange(memory);
+        return {};
+      }
+      const repeat = fields.repeat as WeeklyReview["repeat"];
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(repeat.time ?? "")) {
+        refuse("invalid", "a time must be hours and minutes, HH:MM", "repeat");
+      }
+      memory.checks.weekly_review = {
+        schedule_id: "schedule-review",
+        agent_id: String(fields.agent_id),
+        agent_name: reviewerName(fields.agent_id),
+        repeat,
+        is_on: true,
+        off_reason: null,
+      };
+      keepChange(memory);
+      return {};
+    };
+    const startReview = (memory: Memory, agentId: unknown) => {
+      if (mock.reviewFailure !== undefined) {
+        refuse("refused", mock.reviewFailure);
+      }
+      if (memory.review !== null) refuse("conflict", "a review is open");
+      memory.review = {
+        review_id: "review-1",
+        agent_id: String(agentId),
+        agent_name: reviewerName(agentId),
+        started_at: (clock += 1),
+      };
+      keepChange(memory);
+      return { review_id: memory.review.review_id };
+    };
+    const endReview = (reviewId: unknown) => {
+      for (const memory of memories.values()) {
+        if (memory.review?.review_id !== reviewId) continue;
+        memory.review = null;
+        keepChange(memory);
+      }
+      return {};
+    };
+
     const markSeen = (memory: Memory) => {
       for (const item of memory.items) {
         item.marks = item.marks.filter(
@@ -462,6 +545,8 @@ export async function installMockMemory(
         switch (kind) {
           case "memory.entry":
             return entryPage(fields.entry_id);
+          case "memory.review.end":
+            return endReview(fields.review_id);
           case "memory.save":
             return save(fields);
           case "memory.pin":
@@ -497,6 +582,16 @@ export async function installMockMemory(
             );
           case "memory.undo.run":
             return runUndo(memory, fields.plan_id);
+          case "memory.checks.set":
+            memory.checks.daily_check = fields.daily_check === true;
+            keepChange(memory);
+            return {};
+          case "memory.weekly_review.set":
+            return setWeeklyReview(memory, fields);
+          case "memory.review.agents":
+            return { agents: structuredClone(mock.reviewAgents ?? []) };
+          case "memory.review.start":
+            return startReview(memory, fields.agent_id);
           case "memory.list":
             if (listFailure !== null) {
               throw { code: "internal", message: listFailure };

@@ -8,6 +8,13 @@ import {
 } from "../../../core/api";
 import type { EntryContent, MemoryEntry } from "../models/memory-entry";
 import {
+  INITIAL_CHECKS,
+  type MemoryChecks,
+  type OpenReview,
+  type ReviewAgent,
+  type WeeklyReviewChoice,
+} from "../models/memory-checks";
+import {
   newestFirst,
   type MemoryItem,
   type MemoryListCounts,
@@ -46,6 +53,10 @@ export type ActionResult =
 export type UndoPreviewAnswer =
   { kind: "ready"; preview: UndoPreview } | { kind: "failed"; message: string };
 
+export type ReviewAgentsAnswer =
+  | { kind: "ready"; agents: ReviewAgent[] }
+  | { kind: "failed"; message: string };
+
 /** What an undo came to; "changed" when its list is not true any more. */
 export type UndoResult =
   | { kind: "done" }
@@ -59,7 +70,9 @@ export interface MemoryTabSnapshot {
   /** The items, the newest change first. */
   items: MemoryItem[];
   counts: MemoryListCounts;
-  lastCheckAt: number | null;
+  checks: MemoryChecks;
+  /** The review that runs now, or null. */
+  review: OpenReview | null;
   /** The entries of agents that came with the last reading, after the first;
    * a new object for each reading. */
   arrival: { count: number };
@@ -71,7 +84,8 @@ export const INITIAL_MEMORY_TAB: MemoryTabSnapshot = {
   failure: null,
   items: [],
   counts: { active: 0, waiting: 0, needs_look: 0, archived: 0, rejected: 0 },
-  lastCheckAt: null,
+  checks: INITIAL_CHECKS,
+  review: null,
   arrival: { count: 0 },
   open: null,
 };
@@ -162,7 +176,8 @@ export function createMemoryTabController(
         failure: null,
         items: newestFirst(list.items.map(keepFreshMark)),
         counts: list.counts,
-        lastCheckAt: list.checks.last_check_at,
+        checks: list.checks,
+        review: list.review,
         arrival: { count: countArrived(list.items) },
       });
       await markSeen(list.newest_change);
@@ -267,6 +282,22 @@ export function createMemoryTabController(
       decision: Decision,
       content?: EntryContent,
     ) => act(() => service.decide(itemId, version, decision, content)),
+
+    setDailyCheck: (isOn: boolean) =>
+      act(() => service.setDailyCheck(scope, isOn)),
+    /** Null turns the weekly review off. */
+    setWeeklyReview: (choice: WeeklyReviewChoice | null) =>
+      act(() => service.setWeeklyReview(scope, choice)),
+    startReview: (agentId: string) =>
+      act(() => service.startReview(scope, agentId)),
+    endReview: (reviewId: string) => act(() => service.endReview(reviewId)),
+    reviewAgents: async (): Promise<ReviewAgentsAnswer> => {
+      try {
+        return { kind: "ready", agents: await service.reviewAgents(scope) };
+      } catch (rejection) {
+        return { kind: "failed", message: failureText(rejection) };
+      }
+    },
 
     /** Without a target the preview names only who wrote here. */
     previewUndo: async (

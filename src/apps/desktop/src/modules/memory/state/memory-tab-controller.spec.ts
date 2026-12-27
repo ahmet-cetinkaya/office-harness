@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { CoreRequestError } from "../../../core/api";
 import type { MemoryEntry } from "../models/memory-entry";
+import { INITIAL_CHECKS } from "../models/memory-checks";
 import { memoryItem } from "../models/memory-fixture";
 import type { ItemMark, MemoryItem, MemoryList } from "../models/memory-item";
 import type { MemoryScope } from "../models/memory-scope";
@@ -21,7 +22,8 @@ function listOf(items: MemoryItem[], newestChange: number): MemoryList {
   return {
     items,
     newest_change: newestChange,
-    checks: { last_check_at: null },
+    checks: INITIAL_CHECKS,
+    review: null,
     counts: {
       active: items.length,
       waiting: 0,
@@ -214,5 +216,45 @@ describe("memory tab controller", () => {
       failure: "the office is busy",
     });
     expect(snapshot().items).toHaveLength(1);
+  });
+});
+
+describe("the checks and reviews", () => {
+  test("a list brings the checks and the open review", async () => {
+    const review = {
+      review_id: "r",
+      agent_id: "bo",
+      agent_name: "Bo",
+      started_at: 5,
+    };
+    const checks = { ...INITIAL_CHECKS, daily_check: false };
+    const tab = open([{ ...listOf([], 0), checks, review }]);
+    await tab.list.load();
+    expect(tab.snapshot().checks).toEqual(checks);
+    expect(tab.snapshot().review).toEqual(review);
+  });
+
+  test("a refused start names the reason of the office", async () => {
+    const tab = open([], {
+      startReview: async () => {
+        throw new CoreRequestError("conflict", "a review is open");
+      },
+    });
+    expect(await tab.list.startReview("bo")).toMatchObject({
+      kind: "refused",
+      message: "a review is open",
+    });
+  });
+
+  test("agents that cannot be read are a failure, not an empty list", async () => {
+    const tab = open([], {
+      reviewAgents: async () => {
+        throw new CoreRequestError("internal", "the disk is full");
+      },
+    });
+    expect(await tab.list.reviewAgents()).toEqual({
+      kind: "failed",
+      message: "the disk is full",
+    });
   });
 });

@@ -6,6 +6,7 @@
   import { FIELD_CLASS } from "$shared/ui/field-class";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { formatTimestamp } from "$shared/utils";
+  import MemoryChecks from "../components/memory-checks.svelte";
   import MemoryEntryPage from "../components/memory-entry-page.svelte";
   import MemoryForm from "../components/memory-form.svelte";
   import MemoryMoreMenu from "../components/memory-more-menu.svelte";
@@ -75,9 +76,9 @@
     },
   ]);
   const checkText = $derived(
-    snapshot.lastCheckAt === null
+    snapshot.checks.last_check_at === null
       ? "No check ran yet."
-      : `Last check ${formatTimestamp(snapshot.lastCheckAt)}.`,
+      : `Last check ${formatTimestamp(snapshot.checks.last_check_at)}.`,
   );
   const noMatchText = $derived.by(() => {
     if (query.trim() !== "") return "No entry matches.";
@@ -335,6 +336,13 @@
         {/each}
       </ul>
     {/if}
+    <MemoryChecks
+      {tab}
+      checks={snapshot.checks}
+      review={snapshot.review}
+      lastCheckText="{checkText} Needs a look: {snapshot.counts.needs_look}."
+      onresult={showResult}
+    />
   {/if}
 </div>
 

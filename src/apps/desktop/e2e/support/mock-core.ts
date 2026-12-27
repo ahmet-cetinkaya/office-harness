@@ -6863,6 +6863,7 @@ export async function installMockCore(
         maker: existing?.maker ?? { kind: "person" },
         last_changer: { kind: "person" },
         version: existing?.version ?? 1,
+        memory_scope: existing?.memory_scope ?? null,
       };
       if (existing === undefined) {
         office.scheduleChanges[schedule.id] = [

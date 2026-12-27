@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { MemoryChecks, OpenReview } from "./memory-checks";
+
 /** What an entry says: a fact, a decision, how to do something, or a warning. */
 export type EntryKind = "fact" | "decision" | "how-to" | "warning";
 
@@ -52,16 +54,13 @@ export interface MemoryListCounts {
   rejected: number;
 }
 
-/** What the daily check of a scope found out about itself. */
-export interface MemoryChecks {
-  last_check_at: number | null;
-}
-
 /** The whole list of one scope, put together from its pages. */
 export interface MemoryList {
   items: MemoryItem[];
   counts: MemoryListCounts;
   checks: MemoryChecks;
+  /** The review that runs now, or null. */
+  review: OpenReview | null;
   /** The newest change that the first page held. */
   newest_change: number;
 }
