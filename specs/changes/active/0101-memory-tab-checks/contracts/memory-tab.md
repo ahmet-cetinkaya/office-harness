@@ -1,6 +1,6 @@
 # Contract: the Memory tab (0101)
 
-Every request here is for the person; an agent gets `only the person does this`. `scope` is `{"kind": "team" or "project", "id": "..."}`. Texts come in visible form.
+Every request here is for the person; an agent gets `only the person does this`. `scope` is `{"kind": "team" or "project", "id": "..."}`. Texts come in visible form, which for a kept entry is the stored text: the characters that this form changes are refused at the save, and it leaves joiners and emoji as they are. So an edit can start from the shown text.
 
 ## Reading
 
@@ -24,7 +24,7 @@ Each request that changes an entry names `version`, the one that the window show
 | Request | Fields |
 |---|---|
 | `memory.save` | `scope` for a new entry, or `entry_id` and `version`; `title`, `text`, `kind`, `source` |
-| `memory.pin` | `entry_id`, `is_pinned` |
+| `memory.pin` | `entry_id`, `version`, `is_pinned` |
 | `memory.confirm` | `entry_id`, `version` |
 | `memory.archive` / `memory.restore` | `entry_id`, `version`; restore takes an archived or a rejected entry |
 | `memory.delete` | `entry_id`, `version` |
@@ -41,7 +41,7 @@ Each request that changes an entry names `version`, the one that the window show
 - `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then.
 - `repeat` has the weekly form of `schedule.save` with one day.
 - `memory.undo.preview` without an agent answers only `writers`. With one it answers `writers` (the agents that wrote in the scope, deleted ones too), `plan_id`, `archived`, `reverted`, `rejected`, and `kept` with a reason for each (`changed_later`, `title_in_use`, `version_gone`). `memory.undo.run` answers `conflict` with a new preview when an entry of the list changed.
-- `memory.export` changes nothing and answers `folder_name` `files` (`name`, `text`), and `next`, in pages like the list, with every secret placeholder and every stored secret value already written as "[secret]". The desktop core reads all pages first, then writes them, as it writes the office file: it makes a new folder in the picked one, replaces no file, and removes what it wrote when a write fails.
+- `memory.export` changes nothing and answers `folder_name` `files` (`name`, `text`), and `next`, in pages like the list, with every secret placeholder and every stored secret value already written as "[secret]". The desktop core reads all pages first, then writes them, as it writes the office file: it makes a new folder in the picked one, with "-2", "-3", and so on at the end when the name is taken, replaces no file, and removes what it wrote when a write fails.
 - `memory.review.agents` answers the agents that can review: `agent_id`, `name`, `status`.
 
 ## Events
@@ -55,4 +55,4 @@ After `client.resync` the window reads `memory.scopes` and an open list again.
 
 ## Schedules
 
-A schedule row gets `memory_scope` (`scope` with its name, or null). With a value the window shows the text as fixed, and `schedule.save` refuses another text. Target, day, and time stay the person's to change.
+A schedule row gets `memory_scope` (`scope` with its name, or null). With a value the window shows the text as fixed. `schedule.save` then refuses another text, a new temp as target, and a repeat other than weekly on one day. Agent, day, and time stay the person's to change.

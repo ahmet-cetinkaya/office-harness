@@ -44,14 +44,14 @@ Contract: [the Memory tab](contracts/memory-tab.md).
 
 ## Decisions
 
-- **D1 New and changed.** Each change by an agent gets the next number of one counter. `memory.seen` stores the number of the list that the window loaded, never the time and never a lower number. An entry is "new" when its first version by an agent has a higher number, and "changed" when a later one has. A change by the person takes no number that counts.
+- **D1 New and changed.** Each write of an agent gets the next number of one counter. An entry keeps the number of the write that added it and that of the latest one. `memory.seen` stores the number of the list that the window loaded, never the time and never a lower number. An entry is "new" when its first number is higher than that, and "changed" when only the latest one is. A change by the person takes no number.
 - **D2 Search in the window.** The list holds all items of the scope and comes in pages of at most 512 KiB, because a message has at most 1 MiB. The pages follow the ids of the items, so a write in between moves nothing. The match rule of 0100/FR-003 is written once more in TypeScript, and one shared table of cases is run by the Rust and the TypeScript test, so both stay equal.
-- **D3 One transaction for a decision.** Each decision and each change names the version that the window shows; the check and the change run under `MemoryLock` in one transaction. The same holds for the undo: `plan_id` is a digest of the listed entries with their versions, worked out again at the confirm.
+- **D3 One transaction for a decision.** Each decision and each change, a pin included, names the version that the window shows; the check and the change run under `MemoryLock` in one transaction. For the undo, `plan_id` is a digest of the whole list: for each line the entry, its version, its state, what happens to it, and the reason, and the ids of the proposals that are rejected. It is worked out again at the confirm, so an archive, a pin, or another entry that gives a title free also leads to a new list.
 - **D4 The word of the person.** `has_person_word` is set by a save, an approval, and an approval after an edit. An undo copies author and mark from the version that it brings back. A confirm sets only `confirmed_at`.
 - **D5 Export.** The server gives the file names and texts, with every secret as "[secret]", and the desktop core writes them into a new folder. So the server never writes to a path that a client names, and the rule "remove what this export wrote" stays with the one that writes.
-- **D6 The daily check.** One task looks once a minute which scopes are due and checks one after the other: no scope is checked while a request waits for the lock longer than one scope needs. A source counts as a file only when it is a relative path or an absolute path inside the project folder. The office asks only whether it is there and follows no link that leads out; it opens nothing. Titles are compared with a bounded edit distance that stops at the limit of A3.
-- **D7 The weekly review** is a schedule of the person with `memory_scope`. The run asks the review service in place of a plain directive. Agents get the refusal of the changed 0035/FR-003. The window can change target, day, and time in either place; a target that cannot read the scope is refused at the save, and a target that loses the scope later gives a run without a review and its reason.
-- **D8 The end of a review.** The review keeps the id of its queue entry. A `done` report counts only after that entry was typed. All ends of FR-009 go through one function that is safe to call twice. After a restart an open review goes on, and its 24 hours count from its start.
+- **D6 The daily check.** One task looks once a minute which scopes are due and checks one after the other: no scope is checked while a request waits for the lock longer than one scope needs. A source counts as a file when it has a path separator, when its last part has a file ending, or when the office found it as a file before; it never counts as one when it is 7 to 64 hexadecimal digits, with or without the word "commit", or a web address. It must be a relative path or an absolute path inside the project folder. The office asks only whether it is there and follows no link that leads out; it opens nothing. Titles are compared with a bounded edit distance that stops at the limit of A3.
+- **D7 The weekly review** is a schedule of the person with `memory_scope`; this mark is the only link, and the Memory tab reads the schedule through it. The run asks the review service in place of a plain directive. Agents get the refusal of the changed 0035/FR-003. The window can change target, day, and time in either place; a save with another text, a new temp as target, a repeat that is not weekly on one day, or a target that cannot read the scope is refused. A target that loses the scope later, and a team that is archived, give a run without a review and its reason. A delete of the scope deletes the schedule. The office file carries the mark as a link to the scope, in version 3 (0100 D8).
+- **D8 Start and end of a review.** The start writes the open review under `MemoryLock`, queues the request without the lock, and then keeps the id of the queue entry, or ends the review when the queue refused it. A `done` report counts only after that entry was typed. All ends of FR-009 come as messages to one task, which takes only `MemoryLock`, so an archive or a stop waits for nothing here (0100 D12). A stop of the server ends the session of the agent and so the review: the next start ends every open one. A sleep does not end it.
 - **D9 Writes in a review.** The rule stands in the same place as the table Access of 0100 and reads the open review of the scope under the lock, so no write passes between the start and the first proposal.
 - **D10 Tabs.** The agent tab strip becomes a shared `tab-strip.svelte` with ids from its caller; the agent region keeps its look, keys, and tests.
 - **Constitution check:** no conflict and no new dependency. The names of files and events follow the board.
@@ -69,7 +69,7 @@ In: the requirements of 0101. Out: everything under "Out of scope" there. The lo
 Owner C builds the server, owner U the window.
 
 ### S1 (C, Q1): list, entry, seen, and events
-Files: `M/memory/*` (`0002_memory_checks.sql`, queries, presentation), `H/server/memory_requests.rs`, event builders.
+Files: `M/memory/*` (`0002_memory_checks.sql`, queries, presentation), `H/bridges/backup_rules/coverage.rs` (each new table and column), `H/server/memory_requests.rs`, event builders.
 Done when: the list holds each item with its marks; a scope with 800 items of 2,000 characters of 4 bytes each comes in pages under the limit, and so do an entry with 50 versions and 200 proposals and an export; a new number shows after an agent's write and none after the person's; `seen` in one window reaches a second one within 2 seconds; an agent that sends any of these requests is refused.
 
 ### S2 (C, Q1): the changes and decisions of the person
@@ -78,19 +78,19 @@ Done when: SC-003 and SC-004 pass; a pin shows in the next briefing and queues n
 
 ### S3 (C, Q2): undo and export
 Files: `M/memory/domain` (undo plan), `M/memory/application`, `tests/memory_undo.rs`.
-Done when: SC-005 passes with its two extra cases; a change between the list and the confirm changes nothing; the texts of an export hold no secret name and no stored value.
+Done when: SC-005 passes with its two extra cases; a new version, an archive, a pin, and a title that got free between the list and the confirm each change nothing and show a new list; the texts of an export hold no secret name and no stored value.
 
 ### S4 (C, Q2): the removal proposal of an agent
-Files: `H/server/agent_memory.rs`, `M/memory/*`, `docs/agent-api.md`, briefing request line.
-Done when: FR-007 has a test for each refusal, and the second proposal for one entry is refused.
+Files: `H/server/agent_memory.rs`, `M/memory/*`, `H/bridges/memory_texts.rs` (the reason), `docs/agent-api.md`, briefing request line.
+Done when: FR-007 has a test for each refusal, the second proposal for one entry is refused, and a secret value in a reason is replaced at the save, in each answer, and at a change of the secret.
 
 ### S5 (C, Q3): the daily check
 Files: `M/memory/domain` (flags, near titles), `H/bridges/memory_check.rs`, `tests/memory_checks.rs`.
-Done when: SC-007 passes with a set clock; a server that was off for 5 days runs one check; a link that leads out of the folder, a network path, and a missing project folder set no flag; a full scope of 200 entries is checked in under 1 second.
+Done when: SC-007 passes with a set clock; a server that was off for 5 days runs one check; a link that leads out of the folder, a network path, a commit, a web address, and a missing project folder set no flag; a full scope of 200 entries is checked in under 1 second.
 
 ### S6 (C, Q3): the review and the weekly schedule
-Files: `H/bridges/memory_reviews.rs`, `M/schedule/*` (migration, the locked text), `H/server/agent_schedules.rs`, report hook, `tests/memory_reviews.rs`.
-Done when: SC-008 and SC-009 pass; each end of FR-009 has a test; each refusal of the changed 0025/FR-014, 0035/FR-001, and 0035/FR-003 has a test; an imported weekly review is off.
+Files: `H/bridges/memory_reviews.rs`, `M/schedule/*` (migration, the locked text), `H/server/agent_schedules.rs`, report hook, `M/backup/domain/src/records.rs`, `H/bridges/backup_mapping/schedules.rs`, `H/bridges/backup_rules/schedules.rs`, `tests/memory_reviews.rs`.
+Done when: SC-008 and SC-009 pass; each end of FR-009 has a test; each refusal of the changed 0025/FR-014, 0035/FR-001, and 0035/FR-003 has a test; an imported weekly review is off, still has its mark, and no agent can edit it; an archive of the agent during the start of a review blocks nothing.
 
 ### W1 (U, V1): tabs, memory line, and tree mark
 Files: `D/shared/ui/tab-strip.svelte`, `D/shell/agent-region/agent-tabs.svelte`, `place-detail.svelte`, `organization-row.svelte`, `row-text.ts`, `D/modules/memory/{models,services,state}`, mock core.
