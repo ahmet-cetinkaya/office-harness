@@ -3,8 +3,11 @@
 use std::sync::Arc;
 
 use agent_application::common::interfaces::Clock;
+use backup_domain::nameless_text;
+use jiff::tz::TimeZone;
+use kernel::Timestamp;
 use memory_domain::Scope;
-use memory_presentation::{StorageFailure, is_person_change};
+use memory_presentation::{ExportFacts, StorageFailure, is_export, is_person_change, is_undo};
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -56,7 +59,8 @@ impl MemoryGateway {
         let answered = match request.kind.as_str() {
             QUESTION_OPEN => self.open_question(request),
             QUESTION_CLOSE => self.close_question(request),
-            kind if is_person_change(kind) => return self.change(request),
+            kind if is_person_change(kind) || is_undo(kind) => return self.change(request),
+            kind if is_export(kind) => return self.export(request),
             _ => return self.answer_person(request),
         };
         match answered {
@@ -79,12 +83,16 @@ impl MemoryGateway {
     fn change(&self, request: &Request) -> Response {
         let memory = &self.memory;
         let held = memory.texts.hold();
-        let handled = memory.change_handlers.handle(
-            request,
-            &**memory.texts.redactor(),
-            &|scope| self.scope_name(scope).is_some(),
-            Clock::now(&SystemClock),
-        );
+        let redactor = &**memory.texts.redactor();
+        let now = Clock::now(&SystemClock);
+        let handled = if is_undo(&request.kind) {
+            memory.undo_handlers.handle(request, redactor, now)
+        } else {
+            let scope_exists = |scope: &Scope| self.scope_name(scope).is_some();
+            memory
+                .change_handlers
+                .handle(request, redactor, &scope_exists, now)
+        };
         if let Some(kept) = &handled.kept {
             let name = self.scope_name(&kept.scope).unwrap_or_default();
             let detail = record_detail(&kept.scope, &name, &kept.title);
@@ -95,6 +103,25 @@ impl MemoryGateway {
         if let Some(kept) = &handled.kept {
             memory.news.changed(&kept.scope);
         }
+        handled.response
+    }
+
+    /// The files of an export, which the window writes (0101 D5).
+    fn export(&self, request: &Request) -> Response {
+        let redactor = self.memory.texts.redactor();
+        let without_secrets = |text: &str| nameless_text(redactor.redact_text(text));
+        let zone = TimeZone::system();
+        let day_of = |time: Timestamp| day_in(&zone, time);
+        let facts = ExportFacts {
+            now: Clock::now(&SystemClock),
+            day_of: &day_of,
+            without_secrets: &without_secrets,
+        };
+        let handled =
+            self.memory
+                .person_handlers
+                .export(request, |scope| self.scope_name(scope), &facts);
+        self.report(handled.storage_failure.as_ref());
         handled.response
     }
 
@@ -148,4 +175,13 @@ impl MemoryGateway {
         self.memory.scopes.deletes().end_question(id);
         Ok(json!({}))
     }
+}
+
+/// The day of a time where the person is, as "2026-12-27".
+fn day_in(zone: &TimeZone, time: Timestamp) -> String {
+    jiff::Timestamp::from_millisecond(time.as_unix_millis())
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+        .to_zoned(zone.clone())
+        .date()
+        .to_string()
 }

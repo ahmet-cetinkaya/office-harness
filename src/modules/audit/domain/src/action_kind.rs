@@ -154,10 +154,12 @@ pub enum ActionKind {
     MemoryProposalApproveEdited,
     /// The person rejected a proposal of an agent (0101).
     MemoryProposalReject,
+    /// The person took back what one agent wrote in a memory (0101).
+    MemoryUndo,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 70] = [
+    pub const ALL: [Self; 71] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -228,6 +230,7 @@ impl ActionKind {
         Self::MemoryProposalApprove,
         Self::MemoryProposalApproveEdited,
         Self::MemoryProposalReject,
+        Self::MemoryUndo,
     ];
 
     /// The stored and wire name.
@@ -304,6 +307,7 @@ impl ActionKind {
             Self::MemoryProposalApprove => "memory_proposal_approve",
             Self::MemoryProposalApproveEdited => "memory_proposal_approve_edited",
             Self::MemoryProposalReject => "memory_proposal_reject",
+            Self::MemoryUndo => "memory_undo",
         }
     }
 }

@@ -9,9 +9,12 @@ use hierarchy_application::queries::tree::TreeQuery;
 use memory_application::common::interfaces::MemoryStore;
 use memory_application::services::{
     DeleteScopes, MemoryLock, PersonChanges, PersonView, ReadEntries, ReplaceValues, SaveEntry,
+    UndoAgent,
 };
 use memory_infrastructure::persistence::MemoryRepository;
-use memory_presentation::{AgentMemoryHandlers, PersonChangeHandlers, PersonMemoryHandlers};
+use memory_presentation::{
+    AgentMemoryHandlers, PersonChangeHandlers, PersonMemoryHandlers, PersonUndoHandlers,
+};
 
 use super::{ServerLog, StorageAlerts};
 use crate::bridges::{MemoryNews, MemoryReach, MemoryRefusals, MemoryScopes};
@@ -23,6 +26,7 @@ pub struct MemoryServices {
     pub handlers: Arc<AgentMemoryHandlers>,
     pub person_handlers: Arc<PersonMemoryHandlers>,
     pub change_handlers: Arc<PersonChangeHandlers>,
+    pub undo_handlers: Arc<PersonUndoHandlers>,
     pub news: MemoryNews,
     pub reach: Arc<MemoryReach>,
     pub refusals: Arc<MemoryRefusals>,
@@ -74,6 +78,10 @@ pub fn build_memory_services(
             PersonChanges::new(Arc::clone(&store), lock.clone()),
             SaveEntry::new(Arc::clone(&store), lock.clone()),
         )),
+        undo_handlers: Arc::new(PersonUndoHandlers::new(UndoAgent::new(
+            Arc::clone(&store),
+            lock.clone(),
+        ))),
         news,
         reach: Arc::new(MemoryReach::new(tree, agents, projects)),
         refusals: Arc::default(),

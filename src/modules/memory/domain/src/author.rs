@@ -39,7 +39,7 @@ impl FromStr for AuthorKind {
 
 /// The author as it was at the write, so a later rename, archive, or delete
 /// of the agent changes nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Author {
     pub kind: AuthorKind,
     /// The id of the agent; the person has none, nor has an imported author.

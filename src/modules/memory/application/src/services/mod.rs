@@ -9,6 +9,7 @@ mod person_view;
 mod read_entries;
 mod replace_values;
 mod save_entry;
+mod undo_agent;
 
 pub use closed_scopes::{ClosedScopes, QUESTION_LIMIT};
 pub use delete_scopes::{DeleteFault, DeleteQuestion, DeleteScopes};
@@ -18,3 +19,4 @@ pub use person_view::{EntryView, PersonView, ScopeView};
 pub use read_entries::{Found, ReadEntries, ReadEntry, SEARCH_RESULT_CAP};
 pub use replace_values::ReplaceValues;
 pub use save_entry::{AddRequest, ReplaceRequest, SaveEntry, Saved};
+pub use undo_agent::{UndoAgent, UndoFault, UndoTarget};

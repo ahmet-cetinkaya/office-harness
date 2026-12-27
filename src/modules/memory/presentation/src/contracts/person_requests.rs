@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use memory_application::services::{Decision, EntryAtVersion};
+use kernel::Timestamp;
+use memory_application::services::{Decision, EntryAtVersion, UndoTarget};
 use memory_domain::{ContentDraft, MemoryId, Scope, ScopeKind};
 use serde_json::Value;
 
@@ -36,6 +37,17 @@ pub(crate) enum SaveFields {
         shown: Option<EntryAtVersion>,
         draft: ContentDraft,
     },
+}
+
+/// `target` is `None` when only the writers are asked for.
+pub(crate) struct UndoPreviewFields {
+    pub scope: Scope,
+    pub target: Option<UndoTarget>,
+}
+
+pub(crate) struct UndoRunFields {
+    pub target: UndoTarget,
+    pub plan_id: String,
 }
 
 pub(crate) struct PinFields {
@@ -104,6 +116,40 @@ impl SaveFields {
             draft: draft(fields)?,
         })
     }
+}
+
+impl UndoPreviewFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["scope", "agent_id", "since"])?;
+        let scope = scope(fields)?;
+        let has_target = fields.contains_key("agent_id") || fields.contains_key("since");
+        let target = has_target
+            .then(|| undo_target(fields, scope.clone()))
+            .transpose()?;
+        Ok(Self { scope, target })
+    }
+}
+
+impl UndoRunFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["scope", "agent_id", "since", "plan_id"])?;
+        Ok(Self {
+            target: undo_target(fields, scope(fields)?)?,
+            plan_id: required_text(fields, "plan_id")?,
+        })
+    }
+}
+
+fn undo_target(fields: &FieldMap, scope: Scope) -> Result<UndoTarget, String> {
+    let since = fields
+        .get("since")
+        .and_then(Value::as_i64)
+        .ok_or("since must be Unix time in milliseconds")?;
+    Ok(UndoTarget {
+        scope,
+        agent_id: required_text(fields, "agent_id")?,
+        since: Timestamp::from_unix_millis(since),
+    })
 }
 
 impl PinFields {

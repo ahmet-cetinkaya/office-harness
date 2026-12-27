@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kernel::Timestamp;
@@ -12,8 +13,9 @@ use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 
 use super::entry_rows::{
-    SELECT_ENTRY, SELECT_LISTED, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_listed,
-    read_proposal, read_scope, read_version,
+    SELECT_ENTRY, SELECT_LISTED, SELECT_PROPOSAL, SELECT_VERSION, SELECT_VERSION_OF_ENTRY,
+    read_entry, read_listed, read_proposal, read_scope, read_version, read_version_of_entry,
+    read_writer,
 };
 use super::entry_steps::{apply_step, copy_current_version, replace_version};
 use super::replaced_values::replace_values;
@@ -227,6 +229,55 @@ impl MemoryStore for MemoryRepository {
             let change_number = next_change_number(transaction, &proposal.author)?;
             insert_change(transaction, proposal, change_number)
         })
+    }
+
+    fn versions_written_since(
+        &self,
+        scope: &Scope,
+        agent_id: &str,
+        since: Timestamp,
+    ) -> Result<HashMap<MemoryId, Vec<EntryVersion>>, MemoryApplicationError> {
+        let query = format!(
+            "{SELECT_VERSION_OF_ENTRY} WHERE entry_id IN \
+             (SELECT version.entry_id FROM memory_versions AS version \
+             JOIN memory_entries AS entry ON entry.id = version.entry_id \
+             WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 \
+             AND version.author_id = ?3 AND version.written_at >= ?4)"
+        );
+        let found = self.list(
+            &query,
+            params![
+                scope.kind.as_str(),
+                scope.id,
+                agent_id,
+                since.as_unix_millis()
+            ],
+            read_version_of_entry,
+        )?;
+        let mut versions: HashMap<MemoryId, Vec<EntryVersion>> = HashMap::new();
+        for (entry_id, version) in found {
+            versions.entry(entry_id).or_default().push(version);
+        }
+        Ok(versions)
+    }
+
+    fn writers(&self, scope: &Scope) -> Result<Vec<Author>, MemoryApplicationError> {
+        // SQLite takes the other columns from the row with the latest time.
+        self.list(
+            "SELECT written.author_kind, written.author_id, written.author_name, \
+             MAX(written.written_at) FROM ( \
+             SELECT version.author_kind, version.author_id, version.author_name, \
+             version.written_at, version.entry_id FROM memory_versions AS version \
+             UNION ALL \
+             SELECT author_kind, author_id, author_name, made_at, entry_id \
+             FROM memory_proposals) AS written \
+             JOIN memory_entries AS entry ON entry.id = written.entry_id \
+             WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 \
+             AND written.author_id IS NOT NULL GROUP BY written.author_id \
+             ORDER BY written.author_name COLLATE NOCASE, written.author_id",
+            params![scope.kind.as_str(), scope.id],
+            read_writer,
+        )
     }
 
     fn apply(&self, steps: &[EntryStep]) -> Result<(), MemoryApplicationError> {

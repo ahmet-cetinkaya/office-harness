@@ -11,12 +11,19 @@ use wire::{Request, Response};
 use super::StorageFailure;
 use super::person_refusal::PersonRefusal;
 use crate::contracts::{EntryFields, ListFields, SeenFields, check_scopes_fields};
-use crate::mappings::{entry_json, list_json, scopes_json};
+use crate::mappings::{ExportFacts, entry_json, export_json, list_json, scopes_json};
 
 const SCOPES: &str = "memory.scopes";
 const LIST: &str = "memory.list";
 const ENTRY: &str = "memory.entry";
 const SEEN: &str = "memory.seen";
+const EXPORT: &str = "memory.export";
+
+/// True for the request that the host answers with `export`.
+#[must_use]
+pub fn is_export(kind: &str) -> bool {
+    kind == EXPORT
+}
 
 /// The answer to a request of the person, and what it changed.
 pub struct PersonHandled {
@@ -50,18 +57,29 @@ impl PersonMemoryHandlers {
             SEEN => self.seen(request),
             _ => Err(PersonRefusal::Unknown),
         };
-        match answered {
-            Ok((answer, changed)) => PersonHandled {
-                response: Response::success(request.id, answer),
-                changed,
-                storage_failure: None,
-            },
-            Err(refusal) => PersonHandled {
-                response: refusal.answer_to(request.id),
-                changed: None,
-                storage_failure: refusal.storage_failure(),
-            },
-        }
+        handled(request, answered)
+    }
+
+    /// The files of an export. It changes nothing.
+    #[must_use]
+    pub fn export(
+        &self,
+        request: &Request,
+        scope_name: impl FnOnce(&Scope) -> Option<String>,
+        facts: &ExportFacts<'_>,
+    ) -> PersonHandled {
+        let answered = ListFields::read(&request.fields)
+            .map_err(PersonRefusal::from)
+            .and_then(|fields| {
+                let name = scope_name(&fields.scope).ok_or(MemoryApplicationError::NotFound)?;
+                let view = self.view.scope(&fields.scope)?;
+                let after = fields.after.as_deref();
+                Ok((
+                    export_json((&fields.scope, &name), &view, facts, after),
+                    None,
+                ))
+            });
+        handled(request, answered)
     }
 
     fn scopes(&self, request: &Request) -> Answer {
@@ -89,5 +107,20 @@ impl PersonMemoryHandlers {
         } = SeenFields::read(&request.fields)?;
         let is_changed = self.view.mark_seen(&scope, newest_change)?;
         Ok((json!({}), is_changed.then_some(scope)))
+    }
+}
+
+fn handled(request: &Request, answered: Answer) -> PersonHandled {
+    match answered {
+        Ok((answer, changed)) => PersonHandled {
+            response: Response::success(request.id, answer),
+            changed,
+            storage_failure: None,
+        },
+        Err(refusal) => PersonHandled {
+            response: refusal.answer_to(request.id),
+            changed: None,
+            storage_failure: refusal.storage_failure(),
+        },
     }
 }

@@ -45,6 +45,8 @@ pub enum PersonAction {
     Approved,
     ApprovedEdited,
     Rejected,
+    /// The title is the name of the agent with the numbers of what changed.
+    Undone,
 }
 
 /// A change that the office kept.

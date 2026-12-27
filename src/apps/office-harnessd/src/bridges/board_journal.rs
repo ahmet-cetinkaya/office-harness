@@ -74,6 +74,7 @@ impl BoardJournal {
             PersonAction::Approved => ActionKind::MemoryProposalApprove,
             PersonAction::ApprovedEdited => ActionKind::MemoryProposalApproveEdited,
             PersonAction::Rejected => ActionKind::MemoryProposalReject,
+            PersonAction::Undone => ActionKind::MemoryUndo,
         };
         self.append(Actor::User, None, kind, detail);
     }

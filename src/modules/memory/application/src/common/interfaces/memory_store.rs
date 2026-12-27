@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
+
 use kernel::Timestamp;
 use memory_domain::{
-    EntryState, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope, ScopeNews,
+    Author, EntryState, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope,
+    ScopeNews,
 };
 
 use crate::common::errors::MemoryApplicationError;
@@ -112,6 +115,19 @@ pub trait MemoryStore: Send + Sync {
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError>;
 
     fn propose_change(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError>;
+
+    /// The kept versions of every entry of the scope that the agent wrote a
+    /// version of since the time.
+    fn versions_written_since(
+        &self,
+        scope: &Scope,
+        agent_id: &str,
+        since: Timestamp,
+    ) -> Result<HashMap<MemoryId, Vec<EntryVersion>>, MemoryApplicationError>;
+
+    /// The agents and temps that wrote in the scope, each as it was at its
+    /// latest write, by name.
+    fn writers(&self, scope: &Scope) -> Result<Vec<Author>, MemoryApplicationError>;
 
     /// Runs changes of the person in their order, all of them or none.
     fn apply(&self, steps: &[EntryStep]) -> Result<(), MemoryApplicationError>;

@@ -7,7 +7,9 @@
 use std::str::FromStr;
 
 use kernel::Timestamp;
-use memory_domain::{Author, Content, EntryVersion, ListedEntry, MemoryEntry, Proposal, Scope};
+use memory_domain::{
+    Author, Content, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope,
+};
 use rusqlite::Row;
 use rusqlite::types::Type;
 
@@ -21,6 +23,9 @@ pub(super) const SELECT_LISTED: &str = "SELECT title, text, kind, source, author
      last_read_at, pinned_at, added_change_number, change_number FROM memory_entries";
 pub(super) const SELECT_VERSION: &str = "SELECT title, text, kind, source, author_kind, author_id, \
      author_name, number, has_person_word, written_at FROM memory_versions";
+/// As `SELECT_VERSION`, with the entry.
+pub(super) const SELECT_VERSION_OF_ENTRY: &str = "SELECT title, text, kind, source, author_kind, \
+     author_id, author_name, number, has_person_word, written_at, entry_id FROM memory_versions";
 pub(super) const SELECT_PROPOSAL: &str = "SELECT title, text, kind, source, author_kind, \
      author_id, author_name, id, entry_id, base_version, made_at, state FROM memory_proposals";
 
@@ -70,6 +75,19 @@ pub(super) fn read_version(row: &Row<'_>) -> rusqlite::Result<EntryVersion> {
         number: row.get(7)?,
         has_person_word: row.get(8)?,
         written_at: Timestamp::from_unix_millis(row.get(9)?),
+    })
+}
+
+pub(super) fn read_version_of_entry(row: &Row<'_>) -> rusqlite::Result<(MemoryId, EntryVersion)> {
+    Ok((word(row, 10)?, read_version(row)?))
+}
+
+/// The kind, the id, and the name of an author, in this order.
+pub(super) fn read_writer(row: &Row<'_>) -> rusqlite::Result<Author> {
+    Ok(Author {
+        kind: word(row, 0)?,
+        agent_id: row.get(1)?,
+        name: row.get(2)?,
     })
 }
 

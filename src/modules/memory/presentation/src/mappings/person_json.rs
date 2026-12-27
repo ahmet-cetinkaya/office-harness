@@ -251,7 +251,7 @@ fn scope_json(scope: &Scope) -> Value {
     json!({"kind": scope.kind.as_str(), "id": scope.id})
 }
 
-fn author_json(author: &Author) -> Value {
+pub(crate) fn author_json(author: &Author) -> Value {
     json!({
         "kind": author.kind.as_str(),
         "id": author.agent_id,

@@ -4,6 +4,7 @@ mod agent_memory_handlers;
 mod person_change_handlers;
 mod person_memory_handlers;
 mod person_refusal;
+mod person_undo_handlers;
 
 pub use agent_memory_handlers::{
     AgentCaller, AgentMemoryHandlers, Handled, KeptWrite, NOT_AN_ORDER, StorageFailure,
@@ -12,4 +13,5 @@ pub use agent_memory_handlers::{
 pub use person_change_handlers::{
     ChangeHandled, KeptChange, PersonAction, PersonChangeHandlers, is_person_change,
 };
-pub use person_memory_handlers::{PersonHandled, PersonMemoryHandlers};
+pub use person_memory_handlers::{PersonHandled, PersonMemoryHandlers, is_export};
+pub use person_undo_handlers::{PersonUndoHandlers, is_undo};
