@@ -19,8 +19,9 @@ pub trait ScreenAskNotices: Send + Sync {
     /// An agent that already shows `waiting for input` asks now.
     fn asks(&self, agent_id: AgentId);
     /// The ask is over and the agent still waits: its item, when it still has
-    /// one, names a plain wait again, and nobody is notified.
-    fn waits_without_ask(&self, agent_id: AgentId);
+    /// one, names a plain wait again, and nobody is notified. `turn_end` is
+    /// the frame detail of an exact session, which says how its turn ended.
+    fn waits_without_ask(&self, agent_id: AgentId, turn_end: Option<&'static str>);
 }
 
 /// Turns a question that stands on the screen of an agent without an exact
@@ -94,7 +95,7 @@ impl ScreenAsks {
         if works {
             self.change(agent_id, StatusEvent::Output, None);
         } else {
-            self.notices.waits_without_ask(agent_id);
+            self.notices.waits_without_ask(agent_id, None);
         }
     }
 
