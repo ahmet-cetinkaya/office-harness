@@ -145,6 +145,28 @@ test("a weekly review that the office switched off says why", async ({
   ).toHaveText("Di");
 });
 
+test("a weekly review names its agent also when no agent is on offer", async ({
+  page,
+}) => {
+  await openMemory(page, {
+    reviewAgents: [],
+    checks: {
+      weekly_review: {
+        schedule_id: "schedule-review",
+        agent_id: "agent-gone",
+        agent_name: "Di",
+        repeat: { kind: "weekly", days: ["mon"], time: "09:00" },
+        is_on: true,
+        off_reason: null,
+      },
+    },
+  });
+  await button(page, "Change weekly review").click();
+  await expect(
+    page.getByRole("dialog", { name: "Weekly review" }),
+  ).toContainText("Agent: Di");
+});
+
 test("an agent reviews the memory until the person ends it", async ({
   page,
 }) => {
@@ -193,6 +215,36 @@ test("a refused start says why and keeps the pick", async ({ page }) => {
     "the office is on hold",
   );
   await expect(dialog.getByLabel("Agent")).toHaveText("Bo (running)");
+});
+
+async function startReview(page: Page): Promise<void> {
+  await button(page, "Review with an agent").click();
+  const dialog = page.getByRole("dialog", { name: "Review with an agent" });
+  await chooseOption(dialog.getByLabel("Agent"), "agent-bo");
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(button(page, "End review")).toBeVisible();
+}
+
+test("the focus stays in the checks when an end is refused or the agent ends the review", async ({
+  page,
+}) => {
+  await openMemory(page, { endFailure: "the disk is full" });
+  await startReview(page);
+
+  await button(page, "End review").focus();
+  await page.keyboard.press("Enter");
+  await expect(checks(page).getByRole("alert")).toContainText(
+    "the disk is full",
+  );
+  await expect(heading(page)).toBeFocused();
+
+  await button(page, "End review").focus();
+  await page.evaluate(
+    (scope) => window.__mockMemory?.endReviewAsAgent(scope),
+    SCOPE,
+  );
+  await expect(button(page, "Review with an agent")).toBeVisible();
+  await expect(heading(page)).toBeFocused();
 });
 
 for (const viewport of [null, NARROW_VIEWPORT]) {

@@ -34,6 +34,9 @@
   });
 </script>
 
+{#if earlierName !== "" && !agents?.length}
+  <p class="text-ui">Agent: {earlierName}</p>
+{/if}
 {#if failure !== null}
   <FailureMessage lead="The agents could not be read." message={failure} />
 {:else if agents === null}

@@ -40,6 +40,8 @@ export interface MemoryMockOptions {
   reviewAgents?: ReviewAgent[];
   /** The start of a review is refused with this text. */
   reviewFailure?: string;
+  /** The end of a review and of the weekly review is refused with this text. */
+  endFailure?: string;
 }
 
 /** The faked memory of 0100 and 0101, one state for all windows of a test. */
@@ -56,6 +58,8 @@ export interface MemoryMock {
   setUndo(undo: UndoPreview): void;
   /** The items now kept, in no order. */
   items(scope: MemoryScope): MemoryItem[];
+  /** The agent ends the open review with its report. */
+  endReviewAsAgent(scope: MemoryScope): void;
   /** From now on a list is read without a failure. */
   repairList(): void;
 }
@@ -480,6 +484,9 @@ export async function installMockMemory(
       fields: Record<string, unknown>,
     ) => {
       if (fields.is_on === false) {
+        if (mock.endFailure !== undefined) {
+          refuse("internal", mock.endFailure);
+        }
         memory.checks.weekly_review = null;
         keepChange(memory);
         return {};
@@ -514,6 +521,7 @@ export async function installMockMemory(
       return { review_id: memory.review.review_id };
     };
     const endReview = (reviewId: unknown) => {
+      if (mock.endFailure !== undefined) refuse("internal", mock.endFailure);
       for (const memory of memories.values()) {
         if (memory.review?.review_id !== reviewId) continue;
         memory.review = null;
@@ -631,6 +639,11 @@ export async function installMockMemory(
         undo = next;
       },
       items: (scope) => structuredClone(memoryOf(scope).items),
+      endReviewAsAgent(scope) {
+        const memory = memoryOf(scope);
+        memory.review = null;
+        keepChange(memory);
+      },
       repairList() {
         listFailure = null;
       },

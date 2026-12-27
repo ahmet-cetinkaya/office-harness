@@ -2,9 +2,10 @@
 <!-- What looks after the memory: the daily check, the weekly review, and a
   review by an agent (0101/FR-008 to FR-010). -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { keepFocusFrom } from "$shared/ui/lost-focus";
   import SwitchField from "$shared/ui/switch-field.svelte";
   import { formatTimestamp } from "$shared/utils";
   import {
@@ -67,26 +68,29 @@
     if (!isSaved) isDailyCheckOn = checks.daily_check;
   }
 
-  /** The pressed button can go with its state, so the heading takes the focus. */
+  // The agent can end its review, or another window can start one, while the
+  // button that goes with it has the focus.
+  let section = $state<HTMLElement | null>(null);
+  $effect.pre(() => {
+    void [review, checks.weekly_review];
+    void untrack(() => keepFocusFrom(section, () => heading));
+  });
+
+  /** The pressed button can go with its state, and it is unavailable while the
+   * request runs, so the heading takes the focus. */
   async function focusHeading(): Promise<void> {
     await tick();
     heading?.focus();
   }
 
   async function turnWeeklyReviewOff(): Promise<void> {
-    const isOff = await run(
-      () => tab.setWeeklyReview(null),
-      "The weekly review is off.",
-    );
-    if (isOff) await focusHeading();
+    await run(() => tab.setWeeklyReview(null), "The weekly review is off.");
+    await focusHeading();
   }
 
   async function endReview(reviewId: string): Promise<void> {
-    const isEnded = await run(
-      () => tab.endReview(reviewId),
-      "The review ended.",
-    );
-    if (isEnded) await focusHeading();
+    await run(() => tab.endReview(reviewId), "The review ended.");
+    await focusHeading();
   }
 
   function open(dialog: "review" | "weekly", control: HTMLButtonElement): void {
@@ -98,7 +102,7 @@
   async function cancelDialog(): Promise<void> {
     openDialog = null;
     await tick();
-    opener?.focus();
+    (opener?.isConnected ? opener : heading)?.focus();
   }
 
   async function finishDialog(doneText: string): Promise<void> {
@@ -109,6 +113,7 @@
 </script>
 
 <section
+  bind:this={section}
   aria-labelledby={headingId}
   class="flex flex-col gap-2 border-t border-hair pt-3"
 >
