@@ -551,7 +551,10 @@ fn hierarchy_gateway(services: &Services, events: &EventHub) -> HierarchyGateway
         Arc::clone(&services.hierarchy.holds),
         Arc::clone(&services.hierarchy.tree),
         events.clone(),
-        services.storage_alerts.clone(),
+        (
+            services.storage_alerts.clone(),
+            Arc::clone(&services.memory.scopes),
+        ),
     )
     .with_archive_effects(
         Arc::clone(&services.agent.status_order),
@@ -726,6 +729,7 @@ impl Server {
         )
         .with_secrets(secrets.clone())
         .with_board(board.clone())
+        .with_memory(Arc::clone(&services.memory.scopes))
         .with_person_refusals(PersonRefusalJournal::new(
             services.agent.record_action.clone(),
             events.clone(),
@@ -836,6 +840,7 @@ impl Server {
             notifications: Arc::new(services.notification_bridge.clone()),
             needs_you: Arc::new(services.needs_you_bridge.clone()),
             board,
+            memory: services.memory.clone(),
             waiting: WaitingGateway::new(
                 Arc::clone(&services.hierarchy.send_directive),
                 Arc::clone(&services.agent_bridge_store),

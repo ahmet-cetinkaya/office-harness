@@ -18,7 +18,8 @@ pub mod structural_checks;
 pub use codec::{check_size, read, write};
 pub use folders::{is_absolute_here, is_absolute_on_some_system};
 pub use format::{
-    CHUNK_BYTES, FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES, TEAM_WITHOUT_LEAD_VERSION,
+    CHUNK_BYTES, FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES, MAX_MEMORY_BYTES, MEMORY_VERSION,
+    TEAM_WITHOUT_LEAD_VERSION,
 };
 pub use links::Link;
 pub use placeholders::{
@@ -26,8 +27,9 @@ pub use placeholders::{
 };
 pub use records::{
     ARCHIVED_BY_PERSON, Agent, AgentRole, Archive, Card, CardColumn, Counts, Hold, HoldSetter,
-    Maker, NewTemp, OfficeDocument, Project, Repeat, RepeatKind, Schedule, Settings, Target, Task,
-    TaskSession, Team, Template, TemplateKind, UnixMillis,
+    Maker, MemoryAuthor, MemoryAuthorKind, MemoryBase, MemoryChange, MemoryEntry, MemoryKind,
+    MemoryScope, MemoryState, NewTemp, OfficeDocument, Project, Repeat, RepeatKind, Schedule,
+    Settings, Target, Task, TaskSession, Team, Template, TemplateKind, UnixMillis,
 };
 pub use refusal::Refusal;
 

@@ -12,10 +12,11 @@ use backup_domain::{
     NewTemp, OfficeDocument, Project, Refusal, Repeat, RepeatKind, Schedule, Settings, Target,
     Task, TaskSession, Team, Template, TemplateKind, read, write,
 };
+use memory_domain::{ACTIVE_ENTRY_CAP, WAITING_PROPOSAL_CAP_PER_SCOPE};
 use serde_json::{Value, json};
 
 use super::check_document;
-use crate::bridges::office_backup_fixtures::{ManualClock, work_folder};
+use crate::bridges::office_backup_fixtures::{ManualClock, memory_document, work_folder};
 
 const NOW_MS: i64 = 1_800_000_000_000;
 const CREATED_AT_MS: i64 = 1_700_000_000_000;
@@ -267,14 +268,14 @@ fn a_new_temp_schedule_without_a_folder_is_refused() {
 }
 
 #[test]
-fn a_version_three_file_is_refused_as_not_read_by_this_build() {
-    let text = text_of(valid_document()).replace("\"version\": 1", "\"version\": 3");
+fn a_version_four_file_is_refused_as_not_read_by_this_build() {
+    let text = text_of(valid_document()).replace("\"version\": 1", "\"version\": 4");
 
     let refusal = refusal_of(text.as_bytes());
 
     assert_eq!(
         refusal.reason(),
-        "format version 3; this build reads 1 and 2"
+        "format version 4; this build reads 1, 2, and 3"
     );
 }
 
@@ -906,4 +907,105 @@ fn a_team_that_says_it_has_no_lead_but_has_a_lead_agent_is_refused() {
     document.refresh_version();
 
     assert_names(&refused(document), "teams[0]", "lead");
+}
+
+/// 0100/FR-008: each broken rule of an entry refuses the whole file.
+#[test]
+fn a_memory_entry_that_the_office_would_refuse_refuses_the_file() {
+    type Change = Box<dyn Fn(&mut Vec<backup_domain::MemoryEntry>)>;
+    let copies = |count: usize, state: backup_domain::MemoryState| -> Change {
+        Box::new(move |entries| {
+            let mut entry = entries[2].clone();
+            entry.state = state;
+            entries.extend((0..count).map(|index| backup_domain::MemoryEntry {
+                title: format!("Copy {index}"),
+                ..entry.clone()
+            }));
+        })
+    };
+    let broken: Vec<(&str, Change)> = vec![
+        (
+            "title",
+            Box::new(|entries| entries[0].title = "t".repeat(121)),
+        ),
+        (
+            "title",
+            Box::new(|entries| entries[0].title = "two\nlines".to_owned()),
+        ),
+        (
+            "text",
+            Box::new(|entries| entries[0].text = "x".repeat(2_001)),
+        ),
+        (
+            "text",
+            Box::new(|entries| entries[0].text = "a\u{200b}b".to_owned()),
+        ),
+        (
+            "source",
+            Box::new(|entries| entries[0].source = Some("s".repeat(301))),
+        ),
+        (
+            "author.name",
+            Box::new(|entries| entries[0].author.name = " ".to_owned()),
+        ),
+        (
+            "changes.text",
+            Box::new(|entries| entries[0].changes[0].text = String::new()),
+        ),
+        (
+            "changes.author.name",
+            Box::new(|entries| {
+                entries[0].changes[0].author.name = "n".repeat(65);
+            }),
+        ),
+        (
+            "pinned_at",
+            Box::new(|entries| entries[3].pinned_at = Some(CREATED_AT_MS)),
+        ),
+        (
+            "changes",
+            Box::new(|entries| {
+                entries[4].changes = entries[0].changes.clone();
+            }),
+        ),
+        (
+            "title",
+            Box::new(|entries| {
+                let mut twin = entries[0].clone();
+                twin.title = twin.title.to_uppercase();
+                entries.push(twin);
+            }),
+        ),
+        (
+            "scope",
+            copies(ACTIVE_ENTRY_CAP + 1, backup_domain::MemoryState::Active),
+        ),
+        (
+            "scope",
+            copies(
+                WAITING_PROPOSAL_CAP_PER_SCOPE,
+                backup_domain::MemoryState::Proposed,
+            ),
+        ),
+    ];
+    check_document(&memory_document(), NOW_MS).expect("the fixture is a valid file");
+    for (index, (field, change)) in broken.iter().enumerate() {
+        let mut document = memory_document();
+        change(&mut document.memory_entries);
+
+        let refusal = check_document(&document, NOW_MS).expect_err("refused");
+
+        assert_eq!(refusal.field(), *field, "case {index}: {refusal}");
+        assert!(refusal.record().starts_with("memory_entries["), "{refusal}");
+    }
+}
+
+#[test]
+fn titles_that_are_equal_because_a_secret_lost_its_name_pass() {
+    let mut document = memory_document();
+    let mut twin = document.memory_entries[0].clone();
+    twin.title = "The key is [secret]".to_owned();
+    document.memory_entries.extend([twin.clone(), twin]);
+
+    check_document(&document, NOW_MS).expect("the import numbers them");
 }

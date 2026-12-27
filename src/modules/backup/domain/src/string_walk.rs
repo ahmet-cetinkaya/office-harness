@@ -47,6 +47,7 @@ pub fn first_string_where(
         in_list(&document.cards, "cards", is_found)?,
         in_list(&document.tasks, "tasks", is_found)?,
         in_list(&document.task_sessions, "task_sessions", is_found)?,
+        in_list(&document.memory_entries, "memory_entries", is_found)?,
     ];
     Ok(lists.into_iter().flatten().next())
 }

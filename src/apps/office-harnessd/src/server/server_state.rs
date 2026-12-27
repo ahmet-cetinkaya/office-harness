@@ -40,7 +40,7 @@ use super::temp_requests::TempGateway;
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
 use super::waiting_requests::WaitingGateway;
-use crate::bootstrap::ServerLog;
+use crate::bootstrap::{MemoryServices, ServerLog};
 use crate::bridges::DocumentIntake;
 
 /// What every connection needs; cloned for each of them.
@@ -139,6 +139,9 @@ pub struct ServerState {
     /// the agent connection reaches it only through the agent board path
     /// (0030), after the role, hold, and limit checks.
     pub board: BoardGateway,
+    /// The memory of the projects and the teams (0100). The agent connection
+    /// reaches it through `agent_memory`, after the hold and limit checks.
+    pub memory: MemoryServices,
     /// The user's `directive.waiting.*` requests (0058). The agent
     /// connection never routes them: they are not in its allowlist.
     pub waiting: WaitingGateway,

@@ -188,8 +188,9 @@ impl BriefingService {
         self.failed_builds().remove(&agent_id);
     }
 
-    /// The state of the Briefing section. `is_running` says whether a changed
-    /// briefing comes as an update now or at the next start; `command` tells
+    /// The state of the Briefing section. A changed briefing comes as an update
+    /// when the agent `is_running` and more than its pinned titles changed, else
+    /// at the next start; `command` tells
     /// an agent that a start would give no briefing from one that is not yet
     /// briefed.
     ///
@@ -227,7 +228,9 @@ impl BriefingService {
         if current.text == given.text {
             return Ok(view_of(BriefingState::Briefed, given));
         }
-        let delivery = if is_running {
+        let gets_update =
+            is_running && !given.needs_no_update_to(&current.text, &current.compared_text);
+        let delivery = if gets_update {
             ChangeDelivery::NextUpdate
         } else {
             ChangeDelivery::NextStart

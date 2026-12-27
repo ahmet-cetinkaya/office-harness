@@ -3,7 +3,9 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use backup_application::{OfficeRead, OfficeRules, OfficeSnapshot, OfficeWriter, WriteOutcome};
+use backup_application::{
+    MemorySummary, OfficeRead, OfficeRules, OfficeSnapshot, OfficeWriter, WriteOutcome,
+};
 use backup_domain::{Counts, OfficeDocument, Refusal, Settings};
 use serde_json::Map;
 use wire::{CHUNK_BYTES, MAX_FILE_BYTES, MAX_FRAME_BYTES};
@@ -58,6 +60,7 @@ struct CountingWriter;
 impl OfficeWriter for CountingWriter {
     fn write(&self, document: &OfficeDocument, _now_ms: i64) -> Result<WriteOutcome, BackupError> {
         Ok(WriteOutcome {
+            pinned_titles: Vec::new(),
             counts: Counts::of(document),
             schedule_off_reasons: vec!["imported".to_owned(); document.schedules.len()],
             holds_in_force: true,
@@ -72,7 +75,7 @@ struct NoteRecorder {
 }
 
 impl BackupRecorder for NoteRecorder {
-    fn record_export(&self, counts: &Counts) -> Result<(), BackupError> {
+    fn record_export(&self, counts: &Counts, _memory: &MemorySummary) -> Result<(), BackupError> {
         self.exports.lock().unwrap().push(counts.clone());
         Ok(())
     }
@@ -357,6 +360,10 @@ fn an_export_prepares_serves_chunks_and_records_only_at_done() {
     assert_eq!(chunk["result"]["last"], true);
     assert_eq!(before_done, 0);
     assert_eq!(done["result"]["counts"]["agents"], 0);
+    let no_memory = json!({"pinned_titles": [], "left_out": null});
+    assert_eq!(prepared["result"]["memory"], no_memory);
+    assert_eq!(done["result"]["memory"], no_memory);
+    assert_eq!(done["result"]["counts"]["memory_entries"], 0);
     assert_eq!(office.recorder.exports.lock().unwrap().len(), 1);
     let again = office.ask("office.export.done", json!({"export_id": export_id}));
     assert_eq!(reason_of(&again), "unknown_export");

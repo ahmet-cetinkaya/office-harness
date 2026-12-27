@@ -127,10 +127,19 @@ pub enum ActionKind {
     References,
     /// The current session of an agent got another name (0102/FR-002).
     SessionRename,
+    /// An agent added an entry to the memory of its team; the detail holds
+    /// the scope and the title, never the text (0100).
+    MemoryEntryAdd,
+    /// An agent replaced an entry of its team (0100).
+    MemoryEntryReplace,
+    /// An agent proposed a new entry; it waits for the person (0100).
+    MemoryEntryPropose,
+    /// An agent proposed a change of an entry; it waits for the person (0100).
+    MemoryChangePropose,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 57] = [
+    pub const ALL: [Self; 61] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -188,6 +197,10 @@ impl ActionKind {
         Self::GuideChange,
         Self::References,
         Self::SessionRename,
+        Self::MemoryEntryAdd,
+        Self::MemoryEntryReplace,
+        Self::MemoryEntryPropose,
+        Self::MemoryChangePropose,
     ];
 
     /// The stored and wire name.
@@ -251,6 +264,10 @@ impl ActionKind {
             Self::GuideChange => "guide_change",
             Self::References => "references",
             Self::SessionRename => "session_rename",
+            Self::MemoryEntryAdd => "memory_entry_add",
+            Self::MemoryEntryReplace => "memory_entry_replace",
+            Self::MemoryEntryPropose => "memory_entry_propose",
+            Self::MemoryChangePropose => "memory_change_propose",
         }
     }
 }

@@ -35,6 +35,9 @@ impl BriefingSource {
 pub struct GivenBriefing {
     pub agent_id: AgentId,
     pub text: String,
+    /// `Briefing::compared_text` of the given briefing; `None` for a row kept
+    /// before the office knew it.
+    pub compared_text: Option<String>,
     pub given_at: Timestamp,
     pub way: BriefingWay,
     pub source: BriefingSource,
@@ -85,12 +88,23 @@ impl SessionHolds {
 }
 
 impl GivenBriefing {
+    /// Whether a running agent needs no update to a briefing with this text
+    /// and this compared text: they say the same, apart from pinned titles
+    /// (0100/FR-009).
+    #[must_use]
+    pub fn needs_no_update_to(&self, text: &str, compared_text: &str) -> bool {
+        self.compared_text
+            .as_deref()
+            .map_or(self.text == text, |given| given == compared_text)
+    }
+
     /// The row after a change note: it holds what holds now, and keeps the
     /// way and the time of the last whole text (0068/FR-005).
     #[must_use]
     pub fn noted(self, current: Briefing, note: ChangeNote) -> Self {
         Self {
             text: current.text,
+            compared_text: Some(current.compared_text),
             cut_parts: current.cut_parts,
             parts: current.parts,
             note: Some(note),

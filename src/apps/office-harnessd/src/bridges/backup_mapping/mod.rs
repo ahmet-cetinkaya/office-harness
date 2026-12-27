@@ -7,6 +7,7 @@
 pub mod agents;
 pub mod cards;
 pub mod hierarchy;
+pub mod memory;
 pub mod schedules;
 pub mod templates;
 

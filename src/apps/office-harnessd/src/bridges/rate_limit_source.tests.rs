@@ -88,6 +88,9 @@ fn a_changed_setting_applies_to_the_next_call() {
     changed
         .set_from_text(SettingKey::LimitStructureChangesPerAgent, "12")
         .expect("valid");
+    changed
+        .set_from_text(SettingKey::LimitMemoryWritesPerAgent, "14")
+        .expect("valid");
     store.save(&changed).expect("saved");
 
     assert_eq!(
@@ -102,6 +105,7 @@ fn a_changed_setting_applies_to_the_next_call() {
             board_change: 8,
             schedule_change: 5,
             structure_change: 12,
+            memory_write: 14,
         }
     );
 }

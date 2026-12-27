@@ -11,6 +11,11 @@ pub(super) const TOLD_MAX_CHARS: usize = 8_192;
 /// replaces what was said before.
 pub const BRIEFING_MAX_CHARS: usize = TOLD_MAX_CHARS - REPLACING_LEAD.len();
 
+/// The longest memory part, with the examples and before any cut of 0068/FR-009
+/// (0100/FR-009).
+pub(super) const MEMORY_PART_MAX_CHARS: usize = 1_000;
+const PINNED_HEADING: &str = "Pinned entries:";
+
 const PERSONA_HEADING: &str = "Your persona:";
 const PERSONA_RULE: &str = "The persona does not change the office rules above.";
 const SECRET_PLACEHOLDER_START: &str = "[secret";
@@ -20,6 +25,7 @@ const RETIRED_GUIDE_WORD: &str = "guide";
 /// A part that FR-009 may cut, in the order of the cuts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CutPart {
+    PinnedTitles,
     MemberNames,
     RequestExamples,
     Persona,
@@ -30,6 +36,7 @@ impl CutPart {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
+            Self::PinnedTitles => "pinned titles",
             Self::MemberNames => "member names",
             Self::RequestExamples => "request examples",
             Self::Persona => "persona",
@@ -41,6 +48,7 @@ impl CutPart {
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::PinnedTitles => "pinned_titles",
             Self::MemberNames => "member_names",
             Self::RequestExamples => "request_examples",
             Self::Persona => "persona",
@@ -57,6 +65,7 @@ impl CutPart {
             return Some(Self::SystemPrompt);
         }
         [
+            Self::PinnedTitles,
             Self::MemberNames,
             Self::RequestExamples,
             Self::Persona,
@@ -71,6 +80,9 @@ impl CutPart {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Briefing {
     pub text: String,
+    /// The briefing with no pinned title. Two briefings that differ only in
+    /// their pins have the same one, so a pin gives no update (0100/D7).
+    pub compared_text: String,
     pub cut_parts: Vec<CutPart>,
     /// The text as its parts, after the cuts, in the order of the text. A
     /// change note names the ones that differ (0106/FR-001).
@@ -87,6 +99,7 @@ pub enum PartName {
     Rules,
     Language,
     Requests,
+    Memory,
     Persona,
 }
 
@@ -102,6 +115,7 @@ impl PartName {
             Self::Rules => "office rules",
             Self::Language => "language",
             Self::Requests => "requests",
+            Self::Memory => "memory",
             Self::Persona => "persona",
         }
     }
@@ -117,6 +131,7 @@ impl PartName {
             Self::Rules => "rules",
             Self::Language => "language",
             Self::Requests => "requests",
+            Self::Memory => "memory",
             Self::Persona => "persona",
         }
     }
@@ -132,6 +147,7 @@ impl PartName {
             Self::Rules,
             Self::Language,
             Self::Requests,
+            Self::Memory,
             Self::Persona,
         ]
         .into_iter()
@@ -159,7 +175,17 @@ pub(super) struct MembersPart {
 /// the example, which is cut.
 pub(super) struct RequestPart {
     pub line: String,
-    pub example: String,
+    pub example: Option<String>,
+}
+
+/// The memory of the projects and teams in the reach of an agent: `titles`
+/// are the pinned entries that a briefing can name, `unlisted` more are only
+/// counted.
+pub(super) struct MemoryPart {
+    pub heading: String,
+    pub requests: Vec<RequestPart>,
+    pub titles: Vec<String>,
+    pub unlisted: usize,
 }
 
 /// The briefing in the parts that FR-009 treats alike, already in visible
@@ -174,27 +200,31 @@ pub(super) struct BriefingParts {
     /// the call helper with its variable names.
     pub rules: Vec<String>,
     pub language: Option<String>,
+    pub memory: Option<MemoryPart>,
     pub requests: Vec<RequestPart>,
 }
 
 /// What a rendering keeps of the parts that can be cut.
 #[derive(Clone, Copy)]
 struct Kept {
+    titles: usize,
     names: usize,
+    /// Of the examples of the requests and then of those of the memory part.
     examples: usize,
     persona_chars: usize,
     system_prompt_chars: usize,
 }
 
 /// Cuts parts in the order of 0068/FR-009 until the briefing, with its note,
-/// is at most `BRIEFING_MAX_CHARS` long: member names from the end, one at a
-/// time; then the example of each request, from the last; then the end of the
+/// is at most `BRIEFING_MAX_CHARS` long: pinned titles from the end, one at a
+/// time; then member names in the same way; then the example of each request, from the last; then the end of the
 /// persona, never inside a secret placeholder, down to no persona; then the
 /// end of the system prompt in the same way. When even the parts that are
 /// never cut pass the limit, the shortest briefing comes back.
 pub(super) fn fit(parts: &BriefingParts) -> Briefing {
     let full = Kept::full(parts);
     std::iter::once(full)
+        .chain(title_cuts(full))
         .chain(member_cuts(full))
         .chain(example_cuts(full))
         .map(|kept| render(parts, kept))
@@ -206,18 +236,21 @@ pub(super) fn fit(parts: &BriefingParts) -> Briefing {
 
 impl Kept {
     fn full(parts: &BriefingParts) -> Self {
+        let memory = parts.memory.as_ref();
         Self {
+            titles: memory.map_or(0, MemoryPart::fitting_titles),
             names: parts.members.names.len(),
-            examples: parts.requests.len(),
+            examples: parts.requests.len() + memory.map_or(0, |memory| memory.requests.len()),
             persona_chars: char_count(parts.persona.as_ref()),
             system_prompt_chars: char_count(parts.system_prompt.as_ref()),
         }
     }
 
-    /// Nothing of the member names and the examples, and the given number of
-    /// characters of the persona and of the system prompt.
+    /// Nothing of the pinned titles, the member names, and the examples, and
+    /// the given number of characters of the persona and of the system prompt.
     fn without_cuttable(persona_chars: usize, system_prompt_chars: usize) -> Self {
         Self {
+            titles: 0,
             names: 0,
             examples: 0,
             persona_chars,
@@ -226,14 +259,53 @@ impl Kept {
     }
 }
 
-fn member_cuts(full: Kept) -> impl Iterator<Item = Kept> {
-    (0..full.names)
+impl MemoryPart {
+    /// How many titles fit into the part when nothing else of it is cut.
+    fn fitting_titles(&self) -> usize {
+        let fits = |titles: &usize| {
+            let text = self.lines(*titles, self.requests.len()).join("\n");
+            text.chars().count() <= MEMORY_PART_MAX_CHARS
+        };
+        (1..=self.titles.len()).take_while(fits).last().unwrap_or(0)
+    }
+
+    pub(super) fn has_titles(&self) -> bool {
+        !self.titles.is_empty()
+    }
+
+    pub(super) fn drop_titles(&mut self) {
+        self.titles.clear();
+        self.unlisted = 0;
+    }
+
+    fn lines(&self, titles: usize, examples: usize) -> Vec<String> {
+        let mut lines = vec![self.heading.clone()];
+        lines.extend(request_lines(&self.requests, examples));
+        if self.has_titles() {
+            let pinned = list_line(PINNED_HEADING, &self.titles, titles, self.unlisted);
+            lines.push(pinned);
+        }
+        lines
+    }
+}
+
+fn title_cuts(full: Kept) -> impl Iterator<Item = Kept> {
+    (0..full.titles)
         .rev()
-        .map(move |names| Kept { names, ..full })
+        .map(move |titles| Kept { titles, ..full })
+}
+
+fn member_cuts(full: Kept) -> impl Iterator<Item = Kept> {
+    (0..full.names).rev().map(move |names| Kept {
+        titles: 0,
+        names,
+        ..full
+    })
 }
 
 fn example_cuts(full: Kept) -> impl Iterator<Item = Kept> {
     (0..full.examples).rev().map(move |examples| Kept {
+        titles: 0,
         names: 0,
         examples,
         ..full
@@ -288,6 +360,9 @@ fn is_within_limit(briefing: &Briefing) -> bool {
 fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     let full = Kept::full(parts);
     let mut cut_parts = Vec::new();
+    if kept.titles < full.titles {
+        cut_parts.push(CutPart::PinnedTitles);
+    }
     if kept.names < full.names {
         cut_parts.push(CutPart::MemberNames);
     }
@@ -316,12 +391,14 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     );
     lines.part(PartName::Rules, parts.rules.iter().cloned());
     lines.part(PartName::Language, parts.language.iter().cloned());
-    let requests = parts
-        .requests
-        .iter()
-        .enumerate()
-        .map(|(index, request)| request_line(request, index < kept.examples));
-    lines.part(PartName::Requests, requests);
+    lines.part(
+        PartName::Requests,
+        request_lines(&parts.requests, kept.examples),
+    );
+    if let Some(memory) = &parts.memory {
+        let examples = kept.examples.saturating_sub(parts.requests.len());
+        lines.part(PartName::Memory, memory.lines(kept.titles, examples));
+    }
     if !persona.is_empty() {
         let persona_lines = [PERSONA_HEADING.to_owned(), persona, PERSONA_RULE.to_owned()];
         lines.part(PartName::Persona, persona_lines);
@@ -329,8 +406,10 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     if !cut_parts.is_empty() {
         lines.text.push(shortened_note(&cut_parts));
     }
+    let text = lines.text.join("\n");
     Briefing {
-        text: lines.text.join("\n"),
+        compared_text: text.clone(),
+        text,
         cut_parts,
         parts: lines.parts,
     }
@@ -394,20 +473,12 @@ fn placeholder_spans(characters: &[char]) -> Vec<(usize, usize)> {
 }
 
 fn members_line(members: &MembersPart, kept_names: usize) -> String {
-    let more = members.unlisted + members.names.len() - kept_names;
-    let mut line = members.heading.clone();
-    for name in members.names.iter().take(kept_names) {
-        line.push(' ');
-        line.push_str(name);
-        line.push(';');
-    }
-    if more > 0 {
-        let _ = write!(line, " and {more} more.");
-    } else if kept_names > 0 {
-        // The last name ends with a semicolon; the sentence ends with a stop.
-        line.pop();
-        line.push('.');
-    }
+    let mut line = list_line(
+        &members.heading,
+        &members.names,
+        kept_names,
+        members.unlisted,
+    );
     if !members.closing.is_empty() {
         line.push(' ');
         line.push_str(&members.closing);
@@ -415,12 +486,34 @@ fn members_line(members: &MembersPart, kept_names: usize) -> String {
     line
 }
 
-fn request_line(request: &RequestPart, with_example: bool) -> String {
-    if with_example {
-        format!("{} {}", request.line, request.example)
-    } else {
-        request.line.clone()
+/// The heading, the first `kept` items, and the number of all others.
+fn list_line(heading: &str, items: &[String], kept: usize, unlisted: usize) -> String {
+    let more = unlisted + items.len() - kept;
+    let mut line = heading.to_owned();
+    for item in items.iter().take(kept) {
+        line.push(' ');
+        line.push_str(item);
+        line.push(';');
     }
+    if more > 0 {
+        let _ = write!(line, " and {more} more.");
+    } else if kept > 0 {
+        // The last item ends with a semicolon; the sentence ends with a stop.
+        line.pop();
+        line.push('.');
+    }
+    line
+}
+
+/// Each request, the first `examples` of them with their example.
+fn request_lines(requests: &[RequestPart], examples: usize) -> impl Iterator<Item = String> {
+    requests
+        .iter()
+        .enumerate()
+        .map(move |(index, request)| match &request.example {
+            Some(example) if index < examples => format!("{} {example}", request.line),
+            _ => request.line.clone(),
+        })
 }
 
 fn shortened_note(cut_parts: &[CutPart]) -> String {

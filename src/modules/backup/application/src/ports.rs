@@ -3,6 +3,7 @@
 use backup_domain::{Counts, OfficeDocument, Refusal, Settings};
 
 use crate::error::BackupError;
+use crate::memory_summary::MemorySummary;
 
 /// The office as it was at one moment, already built as records.
 pub struct OfficeRead {
@@ -25,6 +26,9 @@ pub struct WriteOutcome {
     pub counts: Counts,
     /// The off reason of each schedule, in the order of the file's schedules.
     pub schedule_off_reasons: Vec<String>,
+    /// The titles of the pinned memory entries as the import wrote them: one
+    /// that was equal to another has a number (0100/D10).
+    pub pinned_titles: Vec<String>,
     /// False when the holds could not be read again after the commit: the
     /// import stands, and the holds apply from the next start of the server.
     pub holds_in_force: bool,
@@ -67,11 +71,12 @@ pub trait OfficeRules: Send + Sync {
     fn current_settings(&self) -> Result<Settings, BackupError>;
 }
 
-/// The action record of the backup requests: counts only, never a value.
+/// The action record of the backup requests: counts and the titles of the
+/// pinned memory entries, never another value.
 pub trait BackupRecorder: Send + Sync {
     /// # Errors
     /// `Storage` when the entry cannot be written.
-    fn record_export(&self, counts: &Counts) -> Result<(), BackupError>;
+    fn record_export(&self, counts: &Counts, memory: &MemorySummary) -> Result<(), BackupError>;
 
     /// One `import` entry with the result `refused` and the reason's name,
     /// for a file that the preview refused (FR-008). The reason never holds a
