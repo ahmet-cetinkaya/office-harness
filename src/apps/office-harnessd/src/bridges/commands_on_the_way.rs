@@ -47,10 +47,12 @@ impl CommandsOnTheWay {
         }
     }
 
-    /// False once a later rename overtook the command `entry`.
-    #[must_use]
-    pub fn is_latest(&self, entry: &WaitingDirective) -> bool {
-        is_command(&self.commands(), entry)
+    /// Runs `step` unless a later rename overtook the command `entry`. No
+    /// rename can overtake it until `step` ends, so `step` must not come back
+    /// to this record.
+    pub fn while_latest<T>(&self, entry: &WaitingDirective, step: impl FnOnce() -> T) -> Option<T> {
+        let commands = self.commands();
+        is_command(&commands, entry).then(step)
     }
 
     #[must_use]

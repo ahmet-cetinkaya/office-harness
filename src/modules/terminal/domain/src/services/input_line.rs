@@ -70,7 +70,8 @@ fn rows_of_the_line(rows: &[String]) -> &[String] {
 }
 
 /// A wrapped row of a name can hold box lines too, so only a row that has them
-/// at both ends is a border.
+/// at both ends is a border. No CLI with a name command was seen to draw a single line
+/// between a corner and a title.
 fn is_border(row: &str) -> bool {
     let line = row.trim().trim_matches(CORNERS);
     line.starts_with(BORDER) && line.ends_with(BORDER_END)

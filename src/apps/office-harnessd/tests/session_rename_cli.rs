@@ -662,7 +662,7 @@ async fn the_line_tells_no_wrong_arrival_while_the_command_is_typed_and_read_bac
     told.dedup();
     assert_eq!(told.first(), Some(&json!("when_free")), "{told:?}");
     assert!(!told.contains(&json!("at_next_continue")), "{told:?}");
-    assert_eq!(claude.arrival().await, "with_next_message");
+    claude.wait_for_arrival("with_next_message").await;
     claude.office.serving.stop().await;
 }
 

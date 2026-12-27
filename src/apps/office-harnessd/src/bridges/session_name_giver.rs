@@ -164,8 +164,10 @@ impl SessionNameGiver {
         if let Some(task_session_id) = run.task_session_id {
             self.parts.name_checks.forget(agent_id, task_session_id);
         }
-        self.titles.forget(agent_id);
+        // In this order: the end of an older command can still write a title
+        // until the command counts as overtaken.
         self.on_the_way.renamed(agent_id);
+        self.titles.forget(agent_id);
         let stored = self.stored_name(run.id)?;
         let is_cleared = actor == Actor::User && !stored.is_named_by_person;
         let Some(name) = stored.name.filter(|_| !is_cleared) else {
@@ -250,10 +252,10 @@ impl SessionNameGiver {
         run_id: SessionId,
         reason: String,
     ) -> NameInCli {
-        if !self.on_the_way.is_latest(entry) {
-            return NameInCli::Waiting;
-        }
-        self.without_command(entry.target, run_id, actor_of(entry.sender), reason)
+        let state = self.on_the_way.while_latest(entry, || {
+            self.without_command(entry.target, run_id, actor_of(entry.sender), reason)
+        });
+        state.unwrap_or(NameInCli::Waiting)
     }
 
     fn wait_for_prompt(
