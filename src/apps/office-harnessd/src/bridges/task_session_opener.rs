@@ -223,7 +223,7 @@ impl TaskSessionOpenerBridge {
 }
 
 impl TaskSessionOpener for TaskSessionOpenerBridge {
-    fn open(&self, request: &OpenRequest<'_>) -> Opening {
+    fn open(&self, request: &OpenRequest<'_>, may_still_open: &dyn Fn() -> bool) -> Opening {
         let Some(delivery_id) = TaskDeliveryId::from_uuid_text(request.delivery_id) else {
             return Opening::Refused(format!("unknown task delivery {}", request.delivery_id));
         };
@@ -240,6 +240,11 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
             .unwrap_or_else(PoisonError::into_inner);
         if self.services.stopping.load(Ordering::SeqCst) {
             return Opening::Refused(STOPPING.to_owned());
+        }
+        // The checks and the wait for the order may have taken seconds, and
+        // the start below ends the target's run.
+        if !may_still_open() {
+            return Opening::NotNow;
         }
         let _actor = TaskSessionStores::sender_scope(request.sender);
         self.services.pending_apply.apply(request.target);

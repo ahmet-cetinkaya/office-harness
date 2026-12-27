@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 
 use access_application::commands::authenticate_agent_call::AgentGrant;
@@ -12,11 +13,12 @@ use hierarchy_application::commands::send_directive::{
 };
 use hierarchy_application::commands::send_report::{Report, ReportDelivery};
 use hierarchy_application::common::errors::HierarchyApplicationError;
+use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::{
     AgentAction, HierarchyError, Hold, ReportKind, ReportReceiver, Role, TeamId, TreeRow,
     check_descendant, is_descendant_of, lead_in_team, report_receiver,
 };
-use kernel::{Actor, AgentId, TextRedactor, Timestamp, visible_text};
+use kernel::{Actor, AgentId, ProjectId, TextRedactor, Timestamp, visible_text};
 use notification_domain::DocumentFormat;
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -28,6 +30,7 @@ use super::agent_confirmations::CONFIRMED_REQUESTS;
 use super::agent_definitions::{
     answer_definition_request, answer_persona_request, refuse_persona_while_switch_off,
 };
+use super::agent_memory::{MEMORY_PREFIX, answer_memory_request};
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
 use super::agent_sleep_wake::{answer_sleep_wake_request, is_sleep_wake_request};
 use super::agent_structure::{SWITCH_OFF_REFUSAL, answer_structure_request, is_structure_request};
@@ -236,6 +239,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         return answer_persona_request(state, grant, request).await;
     } else if request.kind.starts_with(BOARD_PREFIX) {
         return answer_board_request(state, grant, request).await;
+    } else if request.kind.starts_with(MEMORY_PREFIX) {
+        return answer_memory_request(state, grant, request).await;
     } else if is_agent_schedule_request(&request.kind) {
         return answer_schedule_request(state, grant, request).await;
     } else if request.kind.starts_with(SCHEDULE_PREFIX) {
@@ -433,15 +438,15 @@ async fn journal_report_refusal(
 /// every client. The recorder keeps them per thread, so the publish must run
 /// on the thread that recorded; the entries an earlier request on this
 /// thread left behind are dropped first, and only the entries of `work` go
-/// out. A request forwarded to the `AgentGateway` publishes its own, so it
-/// needs no wrap.
+/// out, also those before a panic of it. A request forwarded to the
+/// `AgentGateway` publishes its own, so it needs no wrap.
 pub fn recorded_and_published<T>(events: &EventHub, work: impl FnOnce() -> T) -> T {
     drop(take_recorded_events());
-    let outcome = work();
+    let outcome = panic::catch_unwind(AssertUnwindSafe(work));
     for event in take_recorded_events() {
         events.publish(&event);
     }
-    outcome
+    outcome.unwrap_or_else(|fault| panic::resume_unwind(fault))
 }
 
 /// The reason that names a smuggled field, which the server does not take.
@@ -618,6 +623,7 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
     .await;
     match sent {
         Ok(Ok(delivery)) => {
+            end_review_after_done(state, &accepted).await;
             end_temp_after_done(state, &accepted);
             Response::success(request.id, report_answer(delivery))
         }
@@ -627,6 +633,24 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
             journal_refusal(state, sender, &message);
             Response::failure(request.id, ErrorCode::Internal, message)
         }
+    }
+}
+
+/// An accepted `done` report ends the review of its sender (0101/FR-009),
+/// before the answer, so that the next write of the agent is active at once.
+async fn end_review_after_done(
+    state: &ServerState,
+    (sender, kind, _): &(AgentId, ReportKind, String),
+) {
+    if *kind != ReportKind::Done {
+        return;
+    }
+    let reviews = Arc::clone(&state.memory.reviews);
+    let sender = *sender;
+    if let Err(error) = spawn_blocking(move || reviews.reported(sender)).await {
+        state
+            .log
+            .error(&format!("the end of a memory review failed: {error}"));
     }
 }
 
@@ -1065,9 +1089,10 @@ async fn with_temp_choice(
     }
     let temps = state.temps.clone();
     let gateway = state.agents.clone();
+    let tree = Arc::clone(&state.hierarchy_tree);
     let chosen = spawn_blocking(move || {
         let caller_is_temp = temps.is_temp(caller);
-        choose_temp(&gateway, caller_is_temp, fields)
+        choose_temp(&gateway, &tree, caller_is_temp, fields)
     })
     .await
     .map_err(|error| format!("the request task failed: {error}"))
@@ -1081,6 +1106,7 @@ async fn with_temp_choice(
 
 fn choose_temp(
     gateway: &crate::server::AgentGateway,
+    tree: &TreeQuery,
     caller_is_temp: bool,
     mut fields: serde_json::Map<String, Value>,
 ) -> Result<serde_json::Map<String, Value>, String> {
@@ -1097,7 +1123,7 @@ fn choose_temp(
         Some(Value::Bool(choice)) => choice,
         Some(_) => return Err("own_worktree is not true or false".to_owned()),
     };
-    if own_worktree && let Some(info) = worktree_info(gateway, &fields) {
+    if own_worktree && let Some(info) = worktree_info(gateway, tree, &fields) {
         fields.insert("own_worktree".to_owned(), Value::Bool(true));
         fields.insert("base".to_owned(), info.base);
         fields.insert("branch_name".to_owned(), info.branch_name);
@@ -1117,6 +1143,7 @@ struct RepositoryInfo {
 /// makes no worktree, and any error of its own fields shows in its answer.
 fn worktree_info(
     gateway: &crate::server::AgentGateway,
+    tree: &TreeQuery,
     create: &serde_json::Map<String, Value>,
 ) -> Option<RepositoryInfo> {
     let mut fields = serde_json::Map::new();
@@ -1128,6 +1155,14 @@ fn worktree_info(
         if let Some(value) = create.get(from) {
             fields.insert(to.to_owned(), value.clone());
         }
+    }
+    if fields.get("project_id").is_none_or(Value::is_null)
+        && let Some(project_id) = project_of_new_member(tree, create)
+    {
+        fields.insert(
+            "project_id".to_owned(),
+            Value::String(project_id.to_string()),
+        );
     }
     let answer = gateway.run(&Request {
         id: 0,
@@ -1141,6 +1176,28 @@ fn worktree_info(
         base: result.get("base").cloned().unwrap_or(Value::Null),
         branch_name: result.get("branch_name").cloned().unwrap_or(Value::Null),
     })
+}
+
+/// The project that the create gives a member of a lead's team, whose folder
+/// a create without a folder means (0001 A6). The guide of a lead names
+/// neither of them for a temp.
+fn project_of_new_member(
+    tree: &TreeQuery,
+    create: &serde_json::Map<String, Value>,
+) -> Option<ProjectId> {
+    let lead = parent_in_role(create)?;
+    tree.fetch()
+        .ok()?
+        .teams
+        .iter()
+        .find(|branch| {
+            branch
+                .lead
+                .as_ref()
+                .is_some_and(|agent| agent.agent_id == lead)
+        })?
+        .team
+        .project_id()
 }
 
 /// Answers, logs, and journals a request whose target lies outside the

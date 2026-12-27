@@ -123,6 +123,32 @@ export const STRUCTURE_SETTINGS: readonly TempSetting[] = [
   },
 ];
 
+/** The limit of entries that one agent adds, replaces, or proposes (0100). */
+export const MEMORY_SETTINGS: readonly TempSetting[] = [
+  {
+    key: "limit_memory_writes_per_agent",
+    label: "Memory writes by one agent",
+    defaultValue: 20,
+    min: 1,
+    max: 100,
+    invalidMessage:
+      "limit_memory_writes_per_agent is a whole number from 1 to 100",
+  },
+];
+
+/** The settings with a range of their own, by heading, as the section shows them. */
+export const SETTING_GROUPS: readonly {
+  heading: string;
+  settings: readonly TempSetting[];
+}[] = [
+  { heading: "Temporary agents", settings: TEMP_SETTINGS },
+  { heading: "Schedules", settings: SCHEDULE_SETTINGS },
+  { heading: "Office structure", settings: STRUCTURE_SETTINGS },
+  { heading: "Memory", settings: MEMORY_SETTINGS },
+];
+
+const RANGED_SETTINGS = SETTING_GROUPS.flatMap((group) => group.settings);
+
 /** The switch that lets CEO and team lead agents manage schedules (0035). */
 export const AGENTS_MANAGE_SCHEDULES_KEY = "agents_manage_schedules";
 export const AGENTS_MANAGE_SCHEDULES_HELP_TEXT =
@@ -179,12 +205,7 @@ export function agentsManageSchedulesValue(isOn: boolean): string {
 export const ALL_LIMIT_SETTINGS: readonly {
   key: string;
   defaultValue: number;
-}[] = [
-  ...LIMIT_SETTINGS,
-  ...TEMP_SETTINGS,
-  ...SCHEDULE_SETTINGS,
-  ...STRUCTURE_SETTINGS,
-];
+}[] = [...LIMIT_SETTINGS, ...RANGED_SETTINGS];
 
 const WHOLE_NUMBER = /^\d+$/;
 
@@ -216,11 +237,7 @@ export function firstLimitProblem(
     const problem = limitProblem(values[limit.key]);
     if (problem !== null) return { limit, problem };
   }
-  for (const setting of [
-    ...TEMP_SETTINGS,
-    ...SCHEDULE_SETTINGS,
-    ...STRUCTURE_SETTINGS,
-  ]) {
+  for (const setting of RANGED_SETTINGS) {
     const problem = tempProblem(values[setting.key], setting);
     if (problem !== null) return { limit: setting, problem };
   }

@@ -3,7 +3,8 @@
 use std::sync::Mutex;
 
 use agent_domain::services::{
-    BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables, SystemPromptFacts,
+    BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables, PinnedTitle,
+    SystemPromptFacts,
 };
 use agent_domain::value_objects::AgentCommand;
 use kernel::{NoRedaction, StreamRedactor, Timestamp};
@@ -79,6 +80,7 @@ impl Fixture {
     fn give(&self, text: String, way: BriefingWay, cut_parts: Vec<CutPart>) -> GivenBriefing {
         let given = GivenBriefing {
             agent_id: self.agent_id,
+            compared_text: None,
             text,
             given_at: Timestamp::from_unix_millis(GIVEN_AT_MILLIS),
             way,
@@ -126,6 +128,7 @@ fn facts_named(name: &str) -> BriefingFacts {
             server_file: "SERVER".to_owned(),
         },
         language: None,
+        memory: None,
     }
 }
 
@@ -188,6 +191,44 @@ fn a_changed_briefing_reaches_a_stopped_agent_at_its_next_start() {
     assert_eq!(
         fixture.view(false).delivery,
         Some(ChangeDelivery::NextStart)
+    );
+}
+
+/// 0100/FR-009.
+#[test]
+fn a_changed_pin_comes_at_the_next_start_also_to_a_running_agent() {
+    let fixture = Fixture::new();
+    let with_pins = |titles: &[&str], name| BriefingFacts {
+        memory: Some(
+            titles
+                .iter()
+                .map(|title| PinnedTitle {
+                    entry_id: "id".to_owned(),
+                    title: (*title).to_owned(),
+                })
+                .collect(),
+        ),
+        ..facts_named(name)
+    };
+    let set = |facts| *fixture.facts.0.lock().expect("facts") = Some(facts);
+    set(with_pins(&["Port"], "Ana"));
+    let given = fixture.give_current();
+    let current = fixture.service.current(fixture.agent_id).expect("current");
+    let given = GivenBriefing {
+        compared_text: Some(current.compared_text),
+        ..given
+    };
+    fixture.service.record_given(&given).expect("record");
+
+    set(with_pins(&["Port", "Branch"], "Ana"));
+    let view = fixture.view(true);
+    assert_eq!(view.state, BriefingState::Changed);
+    assert_eq!(view.delivery, Some(ChangeDelivery::NextStart));
+
+    set(with_pins(&["Port", "Branch"], "Bea"));
+    assert_eq!(
+        fixture.view(true).delivery,
+        Some(ChangeDelivery::NextUpdate)
     );
 }
 

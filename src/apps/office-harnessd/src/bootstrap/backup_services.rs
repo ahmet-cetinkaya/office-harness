@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_infrastructure::persistence::SharedConnection;
 use audit_application::commands::record_action::RecordActionHandler;
@@ -33,7 +34,7 @@ pub struct BackupServices {
 #[must_use]
 pub fn build_backup_services(
     connection: &SharedConnection,
-    holds: Arc<HoldService>,
+    (holds, texts): (Arc<HoldService>, BriefingTextGate),
     agents: Arc<dyn AgentStore>,
     templates: Arc<dyn TemplateStore>,
     record_action: RecordActionHandler,
@@ -51,6 +52,7 @@ pub fn build_backup_services(
     let bridge = Arc::new(OfficeBackupBridge::new(
         connection.handle(),
         holds,
+        texts,
         Arc::new(idle_time.clone()),
         Arc::clone(&publisher),
     ));

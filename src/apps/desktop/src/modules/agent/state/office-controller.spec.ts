@@ -131,6 +131,42 @@ describe("office controller", () => {
     expect(state().failure).toBe("no server");
   });
 
+  test("a failed read in the background shows until the next load makes it again", async () => {
+    let isConnected = true;
+    const answers = officeHandler([agent("a")]);
+    const { client, push } = fakeClient((kind) => {
+      if (!isConnected)
+        throw new CoreRequestError("not_connected", "no server");
+      return answers(kind);
+    });
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+
+    isConnected = false;
+    push({ type: "project.changed" });
+    await settle();
+    expect(state().notice).toEqual({
+      lead: "The project list did not load.",
+      message: "no server",
+    });
+
+    isConnected = true;
+    await controller.load();
+    expect(state().notice).toBeNull();
+  });
+
+  test("a load keeps the notice of an action of the person", async () => {
+    const { client } = fakeClient(officeHandler([agent("a")]));
+    const { controller, state } = observe(client);
+    await controller.load();
+    controller.showNotice("The agent was deleted.", "Its branch stays.");
+
+    await controller.load();
+
+    expect(state().notice?.lead).toBe("The agent was deleted.");
+  });
+
   test("a resync event reloads the office", async () => {
     let agents = [agent("a")];
     const { client, push } = fakeClient((kind, fields) =>

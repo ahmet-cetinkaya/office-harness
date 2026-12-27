@@ -14,6 +14,13 @@ pub const FORMAT_VERSION: u32 = 1;
 /// uses it only then, so every other file stays readable by older builds.
 pub const TEAM_WITHOUT_LEAD_VERSION: u32 = 2;
 
+/// The version of a file that holds memory entries (0100). The writer uses it
+/// only then.
+pub const MEMORY_VERSION: u32 = 3;
+
+/// The most that the memory entries may take of a file, 8 MiB.
+pub const MAX_MEMORY_BYTES: usize = 8_388_608;
+
 /// The largest file, 32 MiB. The desktop core keeps its own copy in the wire
 /// crate because it may not depend on a module crate; a host test compares both.
 pub const MAX_FILE_BYTES: usize = 33_554_432;

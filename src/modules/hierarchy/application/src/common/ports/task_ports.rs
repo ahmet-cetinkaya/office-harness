@@ -91,6 +91,9 @@ pub struct OpenedTaskSession {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opening {
     Opened(OpenedTaskSession),
+    /// The target may not take the task any more, for example because it began
+    /// to work. Nothing was done, and a later round tries again.
+    NotNow,
     /// A task run did not start; the text says why. The office tries one
     /// more run (FR-006).
     StartFailed(String),
@@ -104,8 +107,9 @@ pub enum Opening {
 /// records every step in the action records.
 pub trait TaskSessionOpener: Send + Sync {
     /// Reopens the task's session on the target, uses the target's run, or
-    /// starts a task run.
-    fn open(&self, request: &OpenRequest<'_>) -> Opening;
+    /// starts a task run. It asks `may_still_open` once the target's status
+    /// cannot change any more, before it ends the target's run.
+    fn open(&self, request: &OpenRequest<'_>, may_still_open: &dyn Fn() -> bool) -> Opening;
 
     /// Whether the target's current run is still the one that holds the
     /// opened task session: a person may start or continue another session

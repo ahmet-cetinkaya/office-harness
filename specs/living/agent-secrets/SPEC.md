@@ -25,7 +25,7 @@ Modified requirements:
 |---|---|---|
 | 0026/FR-017, 0026/FR-018 | 0049 | Change 0026, Requirements |
 | 0026/FR-005, 0026/FR-007 | 0074 | Change 0026, Requirements |
-| 0026/FR-012 | 0090, 0096 | Change 0026, Requirements |
+| 0026/FR-012 | 0090, 0096, 0107 | Change 0026, Requirements |
 | 0026/FR-009, 0026/FR-019 | 0096 | Change 0026, Requirements |
 | 0026/A13 | 0096 | Change 0026, Assumptions |
 
@@ -42,6 +42,7 @@ Changes of other capabilities that this file names:
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0049: [Settings and About](../settings-and-about/SPEC.md)
 - 0068, 0073, 0079: [Agent briefing](../agent-briefing/SPEC.md)
+- 0107: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0074, 0102: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 
 ## Change 0026: Secrets that reach running agents
@@ -72,9 +73,10 @@ Today the person gives an agent an API key as an environment variable in the age
   - (f) a directive (0012): its entry in a target's queue, the text typed into the target's terminal, and its record entries;
   - (g) the name, objective, and startup prompt that an agent gives to a new agent or a temp (0002, 0020), as stored and as typed, and the finished temp records (0020);
   - (h) events and answers that the office sends to a client and that carry text from (a) to (g) or (i);
-  - (i) the title and the body of a card, a comment, and the name of an attachment that an agent sends (0030, 0090), and the old and new values of the activity entries made from them.
+  - (i) the title and the body of a card, a comment, and the name of an attachment that an agent sends (0030, 0090), and the old and new values of the activity entries made from them;
+  - (j) the content and the file name of a document of a Needs you item, and the choices of a report, before the office keeps them and again each time before it shows them (0107/FR-004).
 
-  It does not cover the live stream to an attached terminal (A3), text that the person typed in the desktop app other than a briefing text (0096/FR-001, 0096/FR-002), the content of an attachment file (0090/FR-012), or text other than a briefing text that the office stored before the secret was saved (A13). (modified by 0090, 0096)
+  It does not cover the live stream to an attached terminal (A3), text that the person typed in the desktop app other than a briefing text (0096/FR-001, 0096/FR-002), the content of an attachment file (0090/FR-012), or text other than a briefing text that the office stored before the secret was saved (A13). (modified by 0090, 0096, 0107)
 - **0026/FR-013** (US5): THE SYSTEM SHALL NOT put a value, or any part of it, in the server log, in an error text, in a panic message, in a refusal reason, or in a debug print, and SHALL ask the OS not to write a memory dump of the server process where the OS lets a process do so (A5).
 - **0026/FR-014** (US5): THE SYSTEM SHALL NOT include a secret name, value, or grant in a template, in an export of templates (0009), or in any other file the person can export.
 - **0026/FR-015** (US4): WHEN the store is locked or its store key is lost, THE SYSTEM SHALL let the person reset the store after a confirmation that names how many secrets it will remove. A reset removes every secret, grant, and the store key, and the next save creates a new store key under FR-003.
@@ -279,4 +281,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0080-agent-private-files - 2026-12-20 - updated the threat row T3 and A2; the change itself is folded into [Private files out of the agents' reach](../agent-confinement/SPEC.md)
 - 0096-secret-in-stored-text - 2026-12-23 - modified 0026/FR-009, 0026/FR-012, 0026/FR-019, 0026/A13, and, in [Agent briefing](../agent-briefing/SPEC.md), 0068/A4 and 0073/FR-010
 - 0102-session-rename - 2026-12-23 - 0102/FR-008 replaces the values in the session names in the step of 0096/FR-002; the change itself is folded into [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0107-needs-you-documents - 2026-12-27 - modified 0026/FR-012; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

@@ -213,6 +213,10 @@ impl PersonInput {
                     NextKept::Over => return,
                 };
                 pace.wait_before(&input);
+                // A key for an ended session is no typing in the next one.
+                if !person_input.is_sending(agent_id, id) {
+                    return;
+                }
                 person_input.stamp(agent_id, &input);
                 if runtime.write_to_run(agent_id, run, &input).is_err() {
                     // The session ended, and its input with it.
@@ -259,6 +263,10 @@ impl PersonInput {
             }
             None => NextKept::NoneYet,
         }
+    }
+
+    fn is_sending(&self, agent_id: AgentId, id: u64) -> bool {
+        self.of_sending(agent_id, Some(id), |_| ()).is_some()
     }
 
     fn forget_sending(&self, agent_id: AgentId, id: u64) {

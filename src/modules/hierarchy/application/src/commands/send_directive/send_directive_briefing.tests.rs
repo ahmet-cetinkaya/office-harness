@@ -13,6 +13,13 @@ use crate::common::ports::{BriefingText, StartBriefing, StartHolds, UnreadableBr
 const FIRST: &str = "You are Member, member in this office.";
 const SECOND: &str = "You are Member, team lead in this office.";
 
+const PINNED: &str = "\nPinned: ";
+
+/// The text before the pinned titles, which give no update.
+fn compared(text: &str) -> &str {
+    text.split_once(PINNED).map_or(text, |(before, _)| before)
+}
+
 /// What the fake answers to type.
 #[derive(Default, Clone)]
 enum Typed {
@@ -67,17 +74,24 @@ impl BriefingTexts for FakeBriefingTexts {
                 Typed::Nothing => None,
             },
             is_note: !matches!(typed, Typed::Current),
+            compared_text: compared(&text).to_owned(),
             text,
             cut_parts: Vec::new(),
             parts: Vec::new(),
         })
     }
 
-    fn given(&self, _agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing> {
+    fn is_given(
+        &self,
+        _agent_id: AgentId,
+        briefing: &BriefingText,
+    ) -> Result<bool, UnreadableBriefing> {
         if self.given_unreadable.load(Ordering::SeqCst) {
             return Err(UnreadableBriefing);
         }
-        Ok(locked(&self.given).clone())
+        Ok(locked(&self.given)
+            .as_deref()
+            .is_some_and(|given| compared(given) == briefing.compared_text))
     }
 
     fn record_given(
@@ -108,7 +122,11 @@ fn briefing_harness(family: &Family, texts: &Arc<FakeBriefingTexts>) -> Harness 
 /// build, no push.
 fn push_current(harness: &Harness, family: &Family, texts: &FakeBriefingTexts) -> bool {
     let current = locked(&texts.current).clone();
-    current.is_some_and(|text| harness.handler.push_briefing_update(family.member, &text))
+    current.is_some_and(|text| {
+        harness
+            .handler
+            .push_briefing_update(family.member, &text, compared(&text))
+    })
 }
 
 fn batch_start() -> StartBriefing {
@@ -456,6 +474,28 @@ fn a_withdraw_refuses_the_briefing_of_now_not_the_older_listed_text() {
     assert!(!push_current(&harness, &family, &texts));
 }
 
+/// The queued text holds what the comparison leaves out, so the text alone
+/// would not keep the update out.
+#[test]
+fn a_withdraw_while_no_briefing_can_be_built_keeps_the_update_out() {
+    let family = family();
+    let with_pin = format!("{FIRST}{PINNED}Port");
+    let texts = FakeBriefingTexts::with_current(&with_pin);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    let update = waiting_update(&harness, &family);
+    texts.set_current(None);
+
+    harness
+        .handler
+        .withdraw_by_person(family.member, update.entry_id, update.version)
+        .expect("withdrawn");
+
+    texts.set_current(Some(&with_pin));
+    assert!(!push_current(&harness, &family, &texts));
+}
+
 #[test]
 fn the_update_of_a_start_waits_behind_an_entry_whose_typing_began() {
     let family = family();
@@ -633,6 +673,22 @@ fn an_update_that_does_not_show_says_why_and_is_not_typed_again_until_it_changes
     assert!(!push_current(&harness, &family, &texts));
     texts.set_current(Some(SECOND));
     assert!(push_current(&harness, &family, &texts));
+}
+
+#[test]
+fn a_briefing_whose_typing_broke_before_the_text_is_typed_again() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    *locked(&harness.writer.breaks) = true;
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), [FIRST]);
 }
 
 /// 0110: a briefing that a person interrupted waits until it changes; one that
@@ -861,4 +917,36 @@ fn a_start_text_whose_typing_failed_is_typed_again_although_an_earlier_session_g
 
     assert_eq!(locked(&texts.recorded).clone(), vec![FIRST.to_owned()]);
     assert!(harness.handler.holds_given_briefing(family.member));
+}
+
+/// 0100/FR-009.
+#[test]
+fn a_change_of_the_pins_after_the_typed_briefing_gives_no_update() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(FIRST);
+    let harness = briefing_harness(&family, &texts);
+    assert!(push_current(&harness, &family, &texts));
+    harness.deliver_all();
+
+    texts.set_current(Some(&format!("{FIRST}{PINNED}Port")));
+
+    assert!(!push_current(&harness, &family, &texts));
+    assert_eq!(harness.texts_written(), vec![FIRST.to_owned()]);
+}
+
+#[test]
+fn an_update_that_differs_from_the_given_briefing_only_in_its_pins_leaves_untyped() {
+    let family = family();
+    let texts = FakeBriefingTexts::with_current(SECOND);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    texts.set_given(FIRST);
+    texts.set_current(Some(&format!("{FIRST}{PINNED}Port")));
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
 }

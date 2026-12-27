@@ -19,6 +19,7 @@ use support::hook_client::HookPoster;
 use support::office_client::{Client, Office};
 
 const QUIET_PERIOD_MS: u64 = 400;
+const AGENTS: usize = 10;
 const IDLE_MINUTES: &str = "5";
 /// One minute of the idle setting; 5 minutes pass in half a second.
 const MINUTE: Duration = Duration::from_millis(100);
@@ -28,7 +29,7 @@ const WAIT_LIMIT: Duration = Duration::from_secs(20);
 /// Longer than the quiet period and than three idle times.
 const WATCH: Duration = Duration::from_millis(1_800);
 /// "y" and Enter, as the CLI's terminal receives a person's line.
-const TYPED_ANSWER: &str = "eQo=";
+const TYPED_ANSWER: &str = "eQ0=";
 /// Draws a sign that moves every 0.1 s until it is killed.
 const SIGN: &str =
     "sign() { while :; do for s in a b c; do printf '\\033[4;1H%s' $s; sleep 0.1; done; done; }";
@@ -148,6 +149,42 @@ async fn a_question_on_a_still_screen_asks_and_leaves_a_plain_wait_with_no_new_n
     wait_for_item_kinds(&mut client, &["waiting_for_input"]).await;
     assert_eq!(client.status_of(&agent).await, "waiting_for_input");
     assert_eq!(asks_and_waits(&mut client).await, (1, 0));
+    office.serving.stop().await;
+}
+
+/// 0112/SC-001 and SC-002. The quiet period is shorter than the second after
+/// which a question counts as gone, so the office always sees its end late.
+#[tokio::test]
+async fn ten_agents_sleep_with_their_items_after_their_questions_and_not_before() {
+    let office = office_with_short_times().await;
+    office.clis.add("test-cli", &asks_on_a_still_screen());
+    let mut client = office.client().await;
+    let mut agents = Vec::new();
+    for index in 0..AGENTS {
+        let agent = client
+            .create_agent(&office, &format!("Ana {index}"), "test-cli", None)
+            .await;
+        client.start(&agent).await;
+        agents.push(agent);
+    }
+    wait_for_item_kinds(&mut client, &["permission_asked"; AGENTS]).await;
+    client.set_setting("idle_sleep_minutes", IDLE_MINUTES).await;
+
+    let watch_ends = Instant::now() + WATCH;
+    while Instant::now() < watch_ends {
+        for agent in &agents {
+            assert_eq!(client.status_of(agent).await, "waiting_for_input");
+        }
+        tokio::time::sleep(POLL).await;
+    }
+
+    for agent in &agents {
+        answer_the_question(&mut client, agent).await;
+    }
+    for agent in &agents {
+        client.wait_for_status(agent, "asleep").await;
+    }
+    wait_for_item_kinds(&mut client, &["waiting_for_input"; AGENTS]).await;
     office.serving.stop().await;
 }
 

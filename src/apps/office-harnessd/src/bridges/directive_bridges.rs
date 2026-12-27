@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::fmt::Write as _;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -33,6 +34,7 @@ use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId};
 use sha2::{Digest, Sha256};
 use terminal_application::common::interfaces::TerminalRuntime;
+use terminal_application::common::models::RunId;
 use terminal_domain::services::{
     OpencodeStartScreen, QuestionMarkers, shows_open_question_with, shows_typed_text,
 };
@@ -518,12 +520,31 @@ impl DirectiveWriterBridge {
         // Stamped before the paste, so a sign-in watch never reads the
         // directive as the CLI's own screen (0019 A5).
         self.person_input.directive_typed(agent_id);
+        let typing = panic::catch_unwind(AssertUnwindSafe(|| {
+            self.paste_and_enter(agent_id, text, &before, run, sending)
+        }));
+        // The text may stand at the line with no Enter, so the next one must
+        // not join it.
+        typing.unwrap_or_else(|_| {
+            self.leave_text(agent_id, run);
+            Ok(Delivery::Unsubmitted)
+        })
+    }
+
+    fn paste_and_enter(
+        &self,
+        agent_id: AgentId,
+        text: &str,
+        before: &ScreenView,
+        run: Option<RunId>,
+        sending: Option<u64>,
+    ) -> Result<Delivery, String> {
         self.runtime
             .paste(agent_id, text)
             .map_err(|error| error.to_string())?;
         let is_interrupted =
             || sending.is_some_and(|id| self.person_input.is_interrupted(agent_id, id));
-        let may_enter = self.text_showed(agent_id, &before, text, is_interrupted)
+        let may_enter = self.text_showed(agent_id, before, text, is_interrupted)
             && sending.is_none_or(|id| self.person_input.begin_enter(agent_id, id));
         if may_enter {
             self.person_input.office_line_sending(agent_id);
@@ -537,14 +558,18 @@ impl DirectiveWriterBridge {
         }
         // Noted before the kept input follows, so an Enter in it ends the
         // wait of this text (0110/PB-5).
-        if let Some(run) = run {
-            self.person_input.office_text_left(agent_id, run);
-        }
+        self.leave_text(agent_id, run);
         Ok(if is_interrupted() {
             Delivery::Interrupted
         } else {
             Delivery::Unsubmitted
         })
+    }
+
+    fn leave_text(&self, agent_id: AgentId, run: Option<RunId>) {
+        if let Some(run) = run {
+            self.person_input.office_text_left(agent_id, run);
+        }
     }
 
     /// Reads the screen until the typed text shows and the pause before the
@@ -945,6 +970,7 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
             | Origin::References
+            | Origin::MemoryReview
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
             | Origin::BriefingUpdate
@@ -1038,6 +1064,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
         Origin::References => REFERENCES_LABEL.to_owned(),
+        Origin::MemoryReview => "memory review".to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),
         Origin::SessionRename(_) => "name command".to_owned(),
     }
@@ -1090,6 +1117,7 @@ impl BriefingTextsBridge {
         };
         let current = Briefing {
             text: briefing.text,
+            compared_text: briefing.compared_text,
             cut_parts: briefing
                 .cut_parts
                 .iter()
@@ -1117,6 +1145,7 @@ impl BriefingTextsBridge {
         GivenBriefing {
             agent_id,
             text: current.text,
+            compared_text: Some(current.compared_text),
             given_at: self.clock.now(),
             way: BriefingWay::Typed,
             source,
@@ -1155,6 +1184,7 @@ fn briefing_text(briefing: Briefing, holding: Holding<'_>) -> BriefingText {
             .map(|part| (part.name.as_str().to_owned(), part.text.clone()))
             .collect(),
         text: briefing.text,
+        compared_text: briefing.compared_text,
         typed,
         is_note,
     }
@@ -1176,7 +1206,7 @@ impl BriefingTexts for BriefingTextsBridge {
         let holds = session_holds(holds);
         match self.briefing.current(agent_id) {
             Ok(briefing) => {
-                // A store that cannot be read is reported by `given`.
+                // A store that cannot be read is reported by `is_given`.
                 let given = self.briefing.given(agent_id).ok().flatten();
                 Some(briefing_text(briefing, holds.holding(given.as_ref())))
             }
@@ -1187,9 +1217,15 @@ impl BriefingTexts for BriefingTextsBridge {
         }
     }
 
-    fn given(&self, agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing> {
+    fn is_given(
+        &self,
+        agent_id: AgentId,
+        briefing: &BriefingText,
+    ) -> Result<bool, UnreadableBriefing> {
         match self.briefing.given(agent_id) {
-            Ok(given) => Ok(given.map(|given| given.text)),
+            Ok(given) => Ok(given.is_some_and(|given| {
+                given.needs_no_update_to(&briefing.text, &briefing.compared_text)
+            })),
             Err(error) => {
                 self.report_storage(&error);
                 Err(UnreadableBriefing)

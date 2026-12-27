@@ -10,13 +10,13 @@ use std::sync::Arc;
 use agent_application::common::interfaces::Clock;
 use audit_application::commands::record_action::RecordActionHandler;
 use audit_domain::{ActionKind, ActionRecord, ActionResult};
-use backup_application::{BackupError, BackupRecorder};
+use backup_application::{BackupError, BackupRecorder, MemorySummary};
 use backup_domain::Counts;
 use kernel::Actor;
 
 use super::SystemClock;
 use super::office_backup_bridge::{
-    OfficeChange, OfficeChangePublisher, REFUSED_RESULT, counts_detail, import_record,
+    OfficeChange, OfficeChangePublisher, REFUSED_RESULT, file_detail, import_record,
 };
 use super::office_backup_rules_bridge::storage_error;
 
@@ -39,13 +39,13 @@ impl OfficeBackupJournal {
 }
 
 impl BackupRecorder for OfficeBackupJournal {
-    fn record_export(&self, counts: &Counts) -> Result<(), BackupError> {
+    fn record_export(&self, counts: &Counts, memory: &MemorySummary) -> Result<(), BackupError> {
         self.append_and_publish(&ActionRecord {
             actor: Actor::User,
             target_agent_id: None,
             action: ActionKind::Export,
             result: ActionResult::Ok,
-            detail: Some(counts_detail(counts)),
+            detail: Some(file_detail(counts, memory)),
             actor_label: None,
             at: Clock::now(&SystemClock),
         })

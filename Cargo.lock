@@ -2854,6 +2854,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "memory-application"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "memory-domain",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "memory-domain"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "memory-infrastructure"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "memory-application",
+ "memory-domain",
+ "rusqlite",
+ "tempfile",
+]
+
+[[package]]
+name = "memory-presentation"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "memory-application",
+ "memory-domain",
+ "serde_json",
+ "wire",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3406,6 +3447,7 @@ dependencies = [
  "directories",
  "futures-util",
  "gethostname",
+ "gtk",
  "nix 0.28.0",
  "objc2",
  "objc2-app-kit",
@@ -3426,6 +3468,7 @@ dependencies = [
  "tokio-tungstenite",
  "ts-rs",
  "wire",
+ "zbus 5.19.0",
 ]
 
 [[package]]
@@ -3465,6 +3508,10 @@ dependencies = [
  "hierarchy-presentation",
  "jiff",
  "kernel",
+ "memory-application",
+ "memory-domain",
+ "memory-infrastructure",
+ "memory-presentation",
  "nix 0.28.0",
  "notification-application",
  "notification-domain",

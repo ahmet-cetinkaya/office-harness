@@ -109,6 +109,7 @@ enum OriginBody {
     },
     Answer(Box<AnswerBody>),
     References,
+    MemoryReview,
     BriefingUpdate,
     SessionRename {
         run_id: String,
@@ -210,6 +211,7 @@ impl OriginBody {
                 },
             })),
             Origin::References => Self::References,
+            Origin::MemoryReview => Self::MemoryReview,
             Origin::BriefingUpdate => Self::BriefingUpdate,
             Origin::SessionRename(rename) => Self::SessionRename {
                 run_id: rename.run_id.clone(),
@@ -256,6 +258,7 @@ impl OriginBody {
                 },
             }),
             Self::References => Origin::References,
+            Self::MemoryReview => Origin::MemoryReview,
             Self::BriefingUpdate => Origin::BriefingUpdate,
             Self::SessionRename {
                 run_id,
@@ -316,15 +319,16 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         | Origin::StartupReport { .. }
         | Origin::Answer(_)
         | Origin::References
+        | Origin::MemoryReview
         | Origin::BriefingUpdate
         | Origin::SessionRename(_) => (None, None),
     }
 }
 
 /// The origins that a server restart drops: the startup report is made again
-/// by each start (0088/D7).
+/// by each start (0088/D7), and a restart ends every review (0101/D8).
 const fn is_not_kept(origin: &Origin) -> bool {
-    matches!(origin, Origin::StartupReport { .. })
+    matches!(origin, Origin::StartupReport { .. } | Origin::MemoryReview)
 }
 
 fn encode_body(entry: &WaitingDirective) -> Result<String, String> {
@@ -380,7 +384,7 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
     // cannot get their exemptions (0055 and 0091 data models, 0074 D4).
     let is_person_origin = matches!(
         origin,
-        Origin::Answer(_) | Origin::References | Origin::OfficeNotice { .. }
+        Origin::Answer(_) | Origin::References | Origin::MemoryReview | Origin::OfficeNotice { .. }
     );
     // The person and an agent both rename a session (0102/FR-001).
     let is_person_allowed = is_person_origin || origin.rename().is_some();

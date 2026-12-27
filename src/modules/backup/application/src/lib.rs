@@ -10,6 +10,7 @@ mod error;
 mod export_service;
 mod import_result;
 mod import_service;
+mod memory_summary;
 mod name_collision;
 mod notice;
 mod ports;
@@ -17,17 +18,18 @@ mod preview;
 mod slots;
 
 pub use error::BackupError;
-pub use export_service::{ExportChunk, ExportPrepared, ExportService};
+pub use export_service::{ExportChunk, ExportDone, ExportPrepared, ExportService};
 pub use import_result::{
     AgentEnvironment, AgentHeld, HeldBy, ImportResult, LinksNotCarried, NotCarriedLink, ScheduleOff,
 };
 pub use import_service::{CheckedImport, ImportService};
+pub use memory_summary::{MemoryLeftOut, MemorySummary};
 pub use notice::ExportNotice;
 pub use ports::{
     BackupRecorder, OfficeRead, OfficeRules, OfficeSnapshot, OfficeWriter, WriteOutcome,
 };
 pub use preview::{
-    Preview, PreviewAgent, PreviewCounts, PreviewHold, PreviewProject, PreviewSchedule,
-    PreviewSetting, PreviewTarget, PreviewTemplate,
+    Preview, PreviewAgent, PreviewCounts, PreviewHold, PreviewMemory, PreviewProject,
+    PreviewSchedule, PreviewSetting, PreviewTarget, PreviewTemplate,
 };
 pub use slots::{ImportSlot, ImportSlotContent, SLOT_LIFETIME, SlotClock, SlotHolder};

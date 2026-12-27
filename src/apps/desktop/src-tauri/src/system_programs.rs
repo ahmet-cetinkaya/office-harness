@@ -2,7 +2,8 @@
 
 //! Starts programs of the person's system: the browser, the mail and PDF
 //! programs, and the code editor. From an `AppImage` they start without the
-//! variables that point at its own libraries, because these do not fit them.
+//! variables that point at its own libraries, because these do not fit them,
+//! and always without the variable for the file dialogs of the app.
 
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -27,23 +28,36 @@ const FAILURE_POLL: Duration = Duration::from_millis(20);
 /// The reason of the first launcher that failed, when no launcher of the
 /// system opened the target.
 pub fn open_with_default_program(target: impl AsRef<OsStr>) -> io::Result<()> {
-    match AppImage::of_this_process() {
-        Some(app_image) => open_from_app_image(
-            open::commands(target),
-            &app_image.changes_for_outside(std::env::vars_os()),
-        ),
-        None if cfg!(target_os = "linux") => {
-            open::that_detached_with_timeout(target, FAILURE_WINDOW)
-        }
-        None => open::that_detached(target),
+    let changes = changes_for_outside();
+    if !changes.is_empty() {
+        open_with_changes(open::commands(target), &changes)
+    } else if cfg!(target_os = "linux") {
+        open::that_detached_with_timeout(target, FAILURE_WINDOW)
+    } else {
+        open::that_detached(target)
     }
 }
 
-/// Gives the program the environment that it would have without the
-/// `AppImage` that this process runs from, if there is one.
-pub fn leave_app_image(command: &mut Command) {
-    if let Some(app_image) = AppImage::of_this_process() {
-        leave(command, &app_image.changes_for_outside(std::env::vars_os()));
+/// What must change in the environment of this process for a program of the
+/// person: a new value, or `None` to remove the variable.
+fn changes_for_outside() -> Vec<(OsString, Option<OsString>)> {
+    #[cfg_attr(not(target_os = "linux"), expect(unused_mut))]
+    let mut changes = AppImage::of_this_process().map_or_else(Vec::new, |app_image| {
+        app_image.changes_for_outside(std::env::vars_os())
+    });
+    #[cfg(target_os = "linux")]
+    if crate::file_dialogs::is_set_by_app() {
+        changes.push((crate::file_dialogs::PORTAL_VARIABLE.into(), None));
+    }
+    changes
+}
+
+/// Gives the program the environment that it would have without this app and
+/// the `AppImage` that it runs from, if there is one.
+pub fn leave_app(command: &mut Command) {
+    let changes = changes_for_outside();
+    if !changes.is_empty() {
+        leave(command, &changes);
     }
 }
 
@@ -62,7 +76,7 @@ fn leave(command: &mut Command, changes: &[(OsString, Option<OsString>)]) {
 }
 
 /// What `open::that_detached_with_timeout` does, which takes no environment.
-fn open_from_app_image(
+fn open_with_changes(
     launchers: Vec<Command>,
     changes: &[(OsString, Option<OsString>)],
 ) -> io::Result<()> {

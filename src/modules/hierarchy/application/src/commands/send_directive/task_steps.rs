@@ -81,17 +81,25 @@ impl SendDirectiveHandler {
         {
             return self.queue.release(head.target);
         }
-        let opening = task_opener.open(&OpenRequest {
+        let request = OpenRequest {
             delivery_id: &task.delivery_id,
             task_id: &task.task_id,
             task_name: &task.name,
             sender,
             target: head.target,
             retry_after,
-        });
+        };
+        let opening = task_opener.open(&request, &|| self.may_still_deliver(head));
         match opening {
             Opening::Opened(opened) => {
                 self.keep_task_step(head.target, task, TaskStep::Opened(opened));
+                self.queue.release(head.target);
+            }
+            Opening::NotNow => {
+                // A retry stays begun, as after its first start.
+                if retry_after.is_none() {
+                    self.queue.end_typing_begun(head.target, head.entry_id);
+                }
                 self.queue.release(head.target);
             }
             Opening::StartFailed(reason) if retry_after.is_none() => {
@@ -136,10 +144,11 @@ impl SendDirectiveHandler {
             self.queue.release(head.target);
             return;
         }
-        self.forget_task_step(task);
         let input = format!("{}{}", opened.input_before_task, head.text);
         task_opener.before_submit(head.target, opened);
         let typed = self.type_claimed(head.target, &input, Some(&head.text));
+        // Not before the typing: a panic on the way abandons the step.
+        self.forget_task_step(task);
         if typed == Ok(Delivery::Submitted) {
             task_opener.submitted(head.target, opened, &head.text);
         } else {

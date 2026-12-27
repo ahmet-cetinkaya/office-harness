@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::{HashMap, HashSet};
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -16,9 +17,9 @@ pub use self::waiting_list::{
     DisplaySender, EntryKind, ListedEntry, ListedReason, ListedTask, WaitingList,
 };
 use super::directive_queue::{
-    AnswerEntry, AnswerPush, DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT,
-    QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, TakeBackMiss, WaitingDirective,
-    at_least,
+    AnswerEntry, AnswerPush, BrokenAt, DirectivePush, DirectiveQueue, EntryRefusal, Origin,
+    QUEUE_LIMIT, QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, TakeBackMiss,
+    WaitingDirective, at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::archive::ArchivingList;
@@ -28,8 +29,8 @@ use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     AnswerOutcomes, AnswerSessions, BriefingTexts, Delivery, DirectiveClock, DirectiveJournal,
     DirectiveReceipt, DirectiveTarget, DirectiveWriter, EntryWakeCause, HeldLine, KeptChange,
-    KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange, Readiness,
-    ReceiverWakes, Receiving, ReferenceOutcomes, ReportJournal, ScheduledOutcome,
+    KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts, NameCommands, PersonChange,
+    PersonMessageOutcomes, Readiness, ReceiverWakes, Receiving, ReportJournal, ScheduledOutcome,
     ScheduledOutcomes, StartBriefing, StartHolds, TaskRegistry, TaskSessionOpener, TempObjectives,
     WaitCause,
 };
@@ -134,6 +135,18 @@ const KEPT_RECHECK_PERIOD: Duration = Duration::from_secs(1);
 /// The run result reason and the record text of a scheduled entry whose
 /// typing the end of the server cut off (0063 contracts section 4).
 const CUT_OFF_REASON: &str = "the background server ended during typing";
+
+/// The reason when an entry left the queue because its delivery round
+/// panicked.
+const ROUND_BROKE: &str = "the office had an internal error";
+
+/// Runs one typing. A panic in it is a failed typing, so the steps after a
+/// typing run and nothing of the target stays taken.
+fn typed_or_broken(
+    type_text: impl FnOnce() -> Result<Delivery, String>,
+) -> Result<Delivery, String> {
+    panic::catch_unwind(AssertUnwindSafe(type_text)).unwrap_or_else(|_| Err(ROUND_BROKE.to_owned()))
+}
 
 /// The reason that the record of an answer gives when the person takes it
 /// out of the waiting list (0055/D5).
@@ -312,7 +325,7 @@ pub struct SendDirectiveHandler {
     report_journal: Option<Arc<dyn ReportJournal>>,
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
     answer_outcomes: Option<Arc<dyn AnswerOutcomes>>,
-    reference_outcomes: Option<Arc<dyn ReferenceOutcomes>>,
+    person_message_outcomes: Option<Arc<dyn PersonMessageOutcomes>>,
     answer_sessions: Option<Arc<dyn AnswerSessions>>,
     name_commands: Option<Arc<dyn NameCommands>>,
     task_registry: Option<Arc<dyn TaskRegistry>>,
@@ -347,10 +360,13 @@ pub struct SendDirectiveHandler {
     /// (0044/FR-002).
     unwithdrawn_archived: Mutex<HashSet<AgentId>>,
     briefing_texts: Option<Arc<dyn BriefingTexts>>,
-    /// For each agent, the briefing that needs no update: the one being
-    /// typed or typed last, or the one the person withdrew (0068/D8, PB-2).
+    /// For each agent, the compared text of the briefing that needs no
+    /// update: the one being typed or typed last, or the one the person withdrew (0068/D8, PB-2).
     /// Its lock also makes the check and the push of an update one step.
     settled_briefings: Mutex<HashMap<AgentId, String>>,
+    /// For each agent, its briefing update queued last and the compared text
+    /// of that briefing, for a withdraw at which no briefing can be built.
+    queued_briefings: Mutex<HashMap<AgentId, (EntryId, String)>>,
     /// For each agent, the queued entry that carries the briefing of its
     /// last start, which is typed even when it equals the given one: the new
     /// conversation has not seen it (0068 FR-002).
@@ -409,7 +425,7 @@ impl SendDirectiveHandler {
             report_journal: None,
             scheduled_outcomes: None,
             answer_outcomes: None,
-            reference_outcomes: None,
+            person_message_outcomes: None,
             answer_sessions: None,
             name_commands: None,
             task_registry: None,
@@ -425,6 +441,7 @@ impl SendDirectiveHandler {
             unwithdrawn_archived: Mutex::default(),
             briefing_texts,
             settled_briefings: Mutex::default(),
+            queued_briefings: Mutex::default(),
             start_briefings: Mutex::default(),
             sessions_without_given: Mutex::default(),
             unqueued_starts: Mutex::default(),
@@ -493,8 +510,11 @@ impl SendDirectiveHandler {
     /// Reports what became of a references message of the person (0091/D12);
     /// without it the outcomes of a references message are not recorded.
     #[must_use]
-    pub fn with_reference_outcomes(mut self, outcomes: Arc<dyn ReferenceOutcomes>) -> Self {
-        self.reference_outcomes = Some(outcomes);
+    pub fn with_person_message_outcomes(
+        mut self,
+        outcomes: Arc<dyn PersonMessageOutcomes>,
+    ) -> Self {
+        self.person_message_outcomes = Some(outcomes);
         self
     }
 
@@ -960,15 +980,65 @@ impl SendDirectiveHandler {
         target: AgentId,
         text: &str,
     ) -> Result<QueuedAnswer, HierarchyApplicationError> {
+        self.queue_person_message(target, text, Origin::References)
+    }
+
+    /// Puts the person's request to review a memory in its target's queue
+    /// (0101/FR-009), as `queue_references` does with its message.
+    ///
+    /// # Errors
+    /// The errors of `queue_references`.
+    pub fn queue_review_request(
+        &self,
+        target: AgentId,
+        text: &str,
+    ) -> Result<QueuedAnswer, HierarchyApplicationError> {
+        self.queue_person_message(target, text, Origin::MemoryReview)
+    }
+
+    /// Takes the review request `entry_id` back out of the queue of `target`
+    /// because its review ended, and says whether it still waited there. The
+    /// caller holds no lock of the queue.
+    pub fn withdraw_review_request(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+        reason: &str,
+    ) -> bool {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.queue
+            .remove_by_office(target, entry_id)
+            .is_some_and(|removed| self.person_message_left(&removed, reason))
+    }
+
+    /// Takes the waiting directive of a schedule run back out of the queue of
+    /// `target` because the review that it asks for ended (0101/FR-010). The
+    /// run settles as withdrawn. The caller holds no lock of the queue.
+    pub fn withdraw_run(&self, target: AgentId, run: i64, reason: &str) {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_of_run = |entry: &WaitingDirective| matches!(entry.origin, Origin::Scheduled { run_id, .. } if run_id == run);
+        let waiting = self.queue.waiting_of(target);
+        let entry = waiting.iter().find(|entry| is_of_run(entry));
+        let removed = entry.and_then(|entry| self.queue.remove_by_office(target, entry.entry_id));
+        if let Some(removed) = removed {
+            self.withdrawn(&removed, reason);
+        }
+    }
+
+    fn queue_person_message(
+        &self,
+        target: AgentId,
+        text: &str,
+        origin: Origin,
+    ) -> Result<QueuedAnswer, HierarchyApplicationError> {
         validate_directive_text(text)?;
-        let entry = self.entry(
-            Sender::Person,
-            String::new(),
-            target,
-            text,
-            Origin::References,
-            false,
-        );
+        let entry = self.entry(Sender::Person, String::new(), target, text, origin, false);
         match self.queue.push(entry.clone()) {
             DirectivePush::Added { position } => Ok(QueuedAnswer { entry, position }),
             refused => Err(self.push_refusal(target, refused)),
@@ -1258,7 +1328,7 @@ impl SendDirectiveHandler {
     /// task directive ends as cut off, and the run of a scheduled entry
     /// settles `unsubmitted` (0063/D9 step 5). An answer goes to
     /// `AnswerOutcomes` only (0055/D6), a references message to
-    /// `ReferenceOutcomes` only (0091/D12), and a briefing update has no record
+    /// `PersonMessageOutcomes` only (0091/D12), and a briefing update has no record
     /// (0068/D8). The caller removes the row.
     pub fn cut_off_at_start(&self, entry: &WaitingDirective) {
         if entry.origin.is_briefing_update() {
@@ -1270,8 +1340,8 @@ impl SendDirectiveHandler {
             }
             return;
         }
-        if entry.origin.is_references() {
-            if let Some(outcomes) = &self.reference_outcomes {
+        if entry.origin.is_person_message() {
+            if let Some(outcomes) = &self.person_message_outcomes {
                 outcomes.cut_off(entry);
             }
             return;
@@ -1413,7 +1483,9 @@ impl SendDirectiveHandler {
                 .briefing_texts
                 .as_ref()
                 .and_then(|texts| texts.current(target, self.session_holds(target)))
-                .map_or_else(|| entry.text.clone(), |briefing| briefing.text);
+                .map(|briefing| briefing.compared_text)
+                .or_else(|| self.compared_text_queued(target, entry_id))
+                .unwrap_or_else(|| entry.text.clone());
             settled.insert(target, refused);
         }
         drop(settled);
@@ -1454,6 +1526,11 @@ impl SendDirectiveHandler {
             .person_changes
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let waiting = self.queue.waiting_of(target);
+        let asked = waiting.iter().find(|entry| entry.entry_id == entry_id);
+        if asked.is_some_and(|entry| self.has_fixed_text(entry)) {
+            return Err(EntryRefusal::NotEditable);
+        }
         let edited = self
             .queue
             .replace_text_by_person(target, entry_id, version, text, text_check)?;
@@ -1466,6 +1543,14 @@ impl SendDirectiveHandler {
             },
         );
         Ok(edited.entry.version)
+    }
+
+    /// Whether `entry` is the directive of a run whose text the office fixes.
+    pub(super) fn has_fixed_text(&self, entry: &WaitingDirective) -> bool {
+        match (&entry.origin, &self.scheduled_outcomes) {
+            (Origin::Scheduled { run_id, .. }, Some(outcomes)) => outcomes.has_fixed_text(*run_id),
+            _ => false,
+        }
     }
 
     /// Stores the new text of an edited temp objective, whoever queued it:
@@ -1761,10 +1846,14 @@ impl SendDirectiveHandler {
     /// The line of a target that is ready to be typed into, held until it
     /// drops. `None` when the target is not ready or a person was faster.
     fn free_line(&self, target: AgentId) -> Option<Box<dyn HeldLine>> {
-        if self.targets.readiness(target) != Ok(Readiness::Ready) {
-            return None;
-        }
-        self.writer.hold_line(target, false)
+        let look = panic::catch_unwind(AssertUnwindSafe(|| {
+            (self.targets.readiness(target) == Ok(Readiness::Ready))
+                .then(|| self.writer.hold_line(target, false))
+                .flatten()
+        }));
+        // After a panic the text waits in the queue, whose rounds end what
+        // breaks in them.
+        look.unwrap_or(None)
     }
 
     /// Delivers `input` under the target's claim and ends it. The receipt
@@ -1778,9 +1867,12 @@ impl SendDirectiveHandler {
         input: &str,
         task_text: Option<&str>,
     ) -> Result<Delivery, String> {
-        let delivery = self.writer.deliver(target, input);
+        let delivery = typed_or_broken(|| self.writer.deliver(target, input));
         if let (Some(task_text), Ok(Delivery::Submitted)) = (task_text, &delivery) {
-            self.receipt.received(target, task_text);
+            // The text is sent, so a panic here changes nothing of its outcome.
+            let _ = panic::catch_unwind(AssertUnwindSafe(|| {
+                self.receipt.received(target, task_text);
+            }));
         }
         self.queue.finish(target, self.clock.steady_now());
         delivery
@@ -1789,7 +1881,7 @@ impl SendDirectiveHandler {
     /// Types the line of an answer under the target's claim and ends it. No
     /// receipt follows: an answer is no task text (0055/PB-4).
     fn type_answer(&self, answer: &WaitingDirective) -> Result<Delivery, String> {
-        let delivery = self.writer.deliver_answer(answer);
+        let delivery = typed_or_broken(|| self.writer.deliver_answer(answer));
         self.queue.finish(answer.target, self.clock.steady_now());
         delivery
     }
@@ -1819,23 +1911,32 @@ impl SendDirectiveHandler {
             .any(|entry| entry.origin.is_briefing_update())
     }
 
-    /// Puts one briefing update with `briefing`, the briefing the office
-    /// would give now, into `target`'s queue, and says whether it went in.
+    /// Puts one briefing update with `text`, the briefing the office would
+    /// give now, into `target`'s queue, and says whether it went in.
+    /// `compared_text` is that of the briefing.
     /// At most one waits; none goes in for the briefing being typed or the
     /// one the person withdrew, or for an agent asleep or going to sleep
     /// (0068/FR-004), and a full queue keeps it out until there is room: the
     /// watch tries on each pass (0068/D8, PB-2).
-    pub fn push_briefing_update(&self, target: AgentId, briefing: &str) -> bool {
+    pub fn push_briefing_update(&self, target: AgentId, text: &str, compared_text: &str) -> bool {
         if self.targets.is_asleep(target) {
             return false;
         }
         let settled = self.settled_briefings();
-        let is_settled = settled.get(&target).is_some_and(|text| text == briefing);
+        let is_settled = settled
+            .get(&target)
+            .is_some_and(|settled| settled == compared_text);
         if is_settled || self.has_briefing_update_waiting(target) {
             return false;
         }
-        let entry = self.briefing_update_entry(target, briefing);
-        matches!(self.queue.push(entry), DirectivePush::Added { .. })
+        let entry = self.briefing_update_entry(target, text);
+        let entry_id = entry.entry_id;
+        let is_added = matches!(self.queue.push(entry), DirectivePush::Added { .. });
+        if is_added {
+            self.queued_briefings()
+                .insert(target, (entry_id, compared_text.to_owned()));
+        }
+        is_added
     }
 
     /// Puts the briefing update of a start before every waiting entry of
@@ -1894,6 +1995,8 @@ impl SendDirectiveHandler {
         let is_added = matches!(self.queue.push_at_head(entry), DirectivePush::Added { .. });
         if is_added {
             self.start_briefings().insert(target, (entry_id, start));
+            self.queued_briefings()
+                .insert(target, (entry_id, briefing.compared_text));
         }
         is_added
     }
@@ -1978,6 +2081,19 @@ impl SendDirectiveHandler {
         )
     }
 
+    fn compared_text_queued(&self, target: AgentId, entry_id: EntryId) -> Option<String> {
+        self.queued_briefings()
+            .get(&target)
+            .filter(|(queued_id, _)| *queued_id == entry_id)
+            .map(|(_, compared_text)| compared_text.clone())
+    }
+
+    fn queued_briefings(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, (EntryId, String)>> {
+        self.queued_briefings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn settled_briefings(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, String>> {
         self.settled_briefings
             .lock()
@@ -2028,22 +2144,65 @@ impl SendDirectiveHandler {
             return;
         }
         let claim = self.queue.claim_head(target, self.clock.steady_now());
-        for directive in &claim.expired {
+        let Some(head) = &claim.head else {
+            return self.record_expired(&claim.expired);
+        };
+        let round = panic::catch_unwind(AssertUnwindSafe(|| {
+            self.record_expired(&claim.expired);
+            self.deliver_claimed(head);
+        }));
+        if let Err(fault) = round {
+            self.end_broken_round(head, claim.number);
+            panic::resume_unwind(fault);
+        }
+    }
+
+    fn record_expired(&self, expired: &[WaitingDirective]) {
+        for directive in expired {
             self.withdrawn(directive, EXPIRED);
         }
-        let Some(head) = claim.head else {
-            return;
-        };
-        if self.is_stale_answer(&head) {
-            return self.withdraw_head(&head, SESSION_CHANGED);
+    }
+
+    /// Ends what a round left when it panicked, so that the next texts of the
+    /// target go on and a server stop does not wait for it. The entry leaves
+    /// the queue with a record: a second try could break in the same way, or
+    /// type the text twice.
+    fn end_broken_round(&self, head: &WaitingDirective, claim: u64) {
+        match self.queue.break_claim(head, claim) {
+            BrokenAt::Untyped => {
+                if self.queue.take_head_untyped(head) {
+                    self.withdrawn(head, ROUND_BROKE);
+                }
+            }
+            BrokenAt::Typing => self.settle_typed(head, Err(ROUND_BROKE.to_owned())),
+            BrokenAt::Typed => self.queue.typed_settled(head.target, head.entry_id),
         }
-        let readiness = if self.delivers_in_steps(&head) {
-            self.targets.readiness_for_task(target)
+    }
+
+    /// Whether the target takes the head now.
+    fn readiness_for(&self, head: &WaitingDirective) -> Result<Readiness, String> {
+        let readiness = if self.delivers_in_steps(head) {
+            self.targets.readiness_for_task(head.target)
         } else {
-            self.targets.readiness(target)
+            self.targets.readiness(head.target)
         };
-        match self.after_failed_start(&head, readiness) {
-            Ok(Readiness::Ready) => self.deliver_head(&head),
+        self.after_failed_start(head, readiness)
+    }
+
+    /// Whether the round's checks of the head still hold: the target is free,
+    /// and neither the tree nor a hold refuses the head.
+    fn may_still_deliver(&self, head: &WaitingDirective) -> bool {
+        self.readiness_for(head) == Ok(Readiness::Ready)
+            && matches!(self.recheck(head), Recheck::Allowed)
+    }
+
+    fn deliver_claimed(&self, head: &WaitingDirective) {
+        let target = head.target;
+        if self.is_stale_answer(head) {
+            return self.withdraw_head(head, SESSION_CHANGED);
+        }
+        match self.readiness_for(head) {
+            Ok(Readiness::Ready) => self.deliver_head(head),
             Ok(Readiness::Gone) => {
                 self.queue.release(target);
                 self.drain_gone(target);
@@ -2186,10 +2345,10 @@ impl SendDirectiveHandler {
                 let typed = if head.origin.answer().is_some() {
                     self.type_answer(head)
                 } else {
-                    // A report and a references message are no task text
-                    // (0015 PB-3, 0091/D12).
+                    // A report and a message of the person are no task text
+                    // (0015 PB-3, 0091/D12, 0101/FR-009).
                     let task_text = (head.origin.report_text().is_none()
-                        && !head.origin.is_references())
+                        && !head.origin.is_person_message())
                     .then_some(head.text.as_str());
                     self.type_claimed(target, &head.text, task_text)
                 };
@@ -2221,16 +2380,15 @@ impl SendDirectiveHandler {
             return;
         };
         // A store that cannot be read: the next round tries again.
-        let Ok(given) = texts.given(target) else {
+        let Ok(is_given) = texts.is_given(target, &briefing) else {
             self.queue.release(target);
             return;
         };
         let is_settled = self
             .settled_briefings()
             .get(&target)
-            .is_some_and(|text| *text == briefing.text);
-        let is_given =
-            self.holds_given_briefing(target) && given.as_deref() == Some(briefing.text.as_str());
+            .is_some_and(|settled| *settled == briefing.compared_text);
+        let is_given = is_given && self.holds_given_briefing(target);
         if start.is_none() && (is_settled || is_given) {
             self.drop_briefing_update(head);
             return;
@@ -2259,7 +2417,7 @@ impl SendDirectiveHandler {
             self.queue.release(target);
             return;
         }
-        settled.insert(target, briefing.text.clone());
+        settled.insert(target, briefing.compared_text.clone());
         drop(settled);
         let typed = self.type_claimed(target, &current.text, None);
         self.forget_start_of(&current);
@@ -2272,7 +2430,7 @@ impl SendDirectiveHandler {
             // unless the person withdrew that text meanwhile.
             Err(_) => {
                 let mut settled = self.settled_briefings();
-                if settled.get(&target) == Some(&briefing.text) {
+                if settled.get(&target) == Some(&briefing.compared_text) {
                     settled.remove(&target);
                 }
             }
@@ -2322,8 +2480,8 @@ impl SendDirectiveHandler {
             self.queue.typed_settled(head.target, head.entry_id);
             return;
         }
-        if head.origin.is_references() {
-            self.settle_typed_references(head, typed);
+        if head.origin.is_person_message() {
+            self.settle_typed_message(head, typed);
             self.queue.typed_settled(head.target, head.entry_id);
             return;
         }
@@ -2362,9 +2520,9 @@ impl SendDirectiveHandler {
         }
     }
 
-    /// Tells `ReferenceOutcomes` how the typing of a references message went.
-    fn settle_typed_references(&self, message: &WaitingDirective, typed: Result<Delivery, String>) {
-        let Some(outcomes) = &self.reference_outcomes else {
+    /// Tells `PersonMessageOutcomes` how the typing of a references message went.
+    fn settle_typed_message(&self, message: &WaitingDirective, typed: Result<Delivery, String>) {
+        let Some(outcomes) = &self.person_message_outcomes else {
             return;
         };
         match typed {
@@ -2469,6 +2627,7 @@ impl SendDirectiveHandler {
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
             | Origin::References
+            | Origin::MemoryReview
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
             | Origin::BriefingUpdate => None,
@@ -2563,17 +2722,18 @@ impl SendDirectiveHandler {
     /// Sends an answer or a references message that left the queue untyped to
     /// its outcome port, and says whether `directive` was one of them.
     fn person_message_withdrawn(&self, directive: &WaitingDirective, reason: &str) -> bool {
-        self.answer_withdrawn(directive, reason) || self.references_withdrawn(directive, reason)
+        self.answer_withdrawn(directive, reason) || self.person_message_left(directive, reason)
     }
 
-    /// Sends a references message that left the queue untyped to
-    /// `ReferenceOutcomes`, the one place that records it (0091/D12), and says
+    /// Sends a references message or a review request that left the queue
+    /// untyped to
+    /// `PersonMessageOutcomes`, the one place that records it (0091/D12), and says
     /// whether `directive` was one. It never reaches the directive journal.
-    fn references_withdrawn(&self, directive: &WaitingDirective, reason: &str) -> bool {
-        if !directive.origin.is_references() {
+    fn person_message_left(&self, directive: &WaitingDirective, reason: &str) -> bool {
+        if !directive.origin.is_person_message() {
             return false;
         }
-        if let Some(outcomes) = &self.reference_outcomes {
+        if let Some(outcomes) = &self.person_message_outcomes {
             outcomes.withdrawn(directive, reason);
         }
         true

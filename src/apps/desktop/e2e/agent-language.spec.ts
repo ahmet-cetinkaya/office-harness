@@ -11,6 +11,7 @@ import { expectNoViolations, openWindow } from "./support/window-fixtures";
 const PHONE = { width: 360, height: 800 };
 const UPDATE_NOTE =
   "Each running agent gets a briefing update, which takes one turn of it.";
+const NOT_SAVED = "Not saved yet.";
 const NOT_LISTED =
   "Your system language is not in the list, so agents get no language. Pick one.";
 
@@ -66,8 +67,14 @@ test.describe("on a system in Turkish", () => {
       card.getByText("Agents talk to you in Turkish."),
     ).toBeVisible();
     expect(await savedLanguages(page)).toEqual([]);
+    await expect(card.getByText(NOT_SAVED)).toBeVisible();
+
+    await chooseOption(field, "");
+    await expect(card.getByText(NOT_SAVED)).toHaveCount(0);
+    await chooseOption(field, "de");
 
     await save.click();
+    await expect(card.getByText(NOT_SAVED)).toHaveCount(0);
     await expect(card.getByText("Agents talk to you in German.")).toBeVisible();
     await expect(card.getByRole("status")).toHaveText(
       "The agent language was saved.",
@@ -78,7 +85,7 @@ test.describe("on a system in Turkish", () => {
     ]);
 
     await chooseOption(field, "");
-    await expect(card.getByRole("status")).toHaveCount(0);
+    await expect(card.getByRole("status")).toHaveText(NOT_SAVED);
     await save.click();
     await expect(
       card.getByText("Agents talk to you in Turkish."),

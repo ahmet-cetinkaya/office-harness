@@ -23,7 +23,7 @@ use tokio::time::sleep;
 
 use super::{
     Claim, GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, ScheduleBridge, WakeCause, WakeTicket,
-    lasting_agent, take_recorded_events,
+    lasting_agent, memory_scope_of, take_recorded_events,
 };
 use crate::server::WakeResult;
 
@@ -477,6 +477,18 @@ impl ScheduleBridge {
             text: schedule.text.clone(),
             run_id: run.0,
         };
+        if let Some(scope) = &schedule.reviewed_scope {
+            let opened = self
+                .parts
+                .reviews
+                .open_for_run(&memory_scope_of(scope), target, run.0);
+            if let Err(reason) = opened {
+                return Some(Queued {
+                    ended: Ended::skipped(reason),
+                    waits_for_wake: false,
+                });
+            }
+        }
         // Registered first: the delivery thread may settle the entry before
         // this call returns.
         self.register_waiting(run, schedule, target);
@@ -514,12 +526,18 @@ impl ScheduleBridge {
             ),
             Ok(ScheduledQueue::Asleep) => {
                 self.forget_waiting(run);
+                self.parts.reviews.run_failed(run.0);
                 return None;
             }
             Err(error) => (self.ended_by(&error, target), false),
         };
         if ended.result != RunResult::Waiting {
             self.forget_waiting(run);
+        }
+        match ended.result {
+            RunResult::Waiting => {}
+            RunResult::Submitted => self.parts.reviews.run_given(run.0),
+            _ => self.parts.reviews.run_failed(run.0),
         }
         Some(Queued {
             ended,

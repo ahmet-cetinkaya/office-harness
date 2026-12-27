@@ -73,6 +73,7 @@ impl BriefingStart {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedBriefing {
     pub text: String,
+    pub compared_text: String,
     pub way: BriefingWay,
     pub reason: Option<String>,
     pub cut_parts: Vec<CutPart>,
@@ -128,6 +129,7 @@ pub fn plan_briefing(briefings: &dyn Briefings, facts: &StartFacts<'_>) -> Brief
         return BriefingStart {
             to_keep: Some(PlannedBriefing {
                 text: String::new(),
+                compared_text: String::new(),
                 way: choice.way,
                 reason: choice.reason.map(str::to_owned),
                 cut_parts: Vec::new(),
@@ -292,6 +294,7 @@ fn plan_way(
     };
     let planned = PlannedBriefing {
         text: current.text,
+        compared_text: current.compared_text,
         way: choice.way,
         reason: choice.reason.map(str::to_owned),
         cut_parts: current.cut_parts,

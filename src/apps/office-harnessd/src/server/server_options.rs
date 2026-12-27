@@ -11,6 +11,10 @@ pub const MAX_CONCURRENT_HANDSHAKES: usize = 8;
 /// How long a bulk resume watches each start for an end by itself (0013 A2).
 pub const RESUME_CHECK_PERIOD: Duration = Duration::from_secs(20);
 
+/// How often the office looks which memories are due for their daily check
+/// (0101 D6).
+pub const MEMORY_CHECK_TICK: Duration = Duration::from_mins(1);
+
 /// How often the idle sleep looks at the agents. Four looks a minute keep
 /// a sleep within 60 seconds of the idle time (0018/FR-002).
 pub const IDLE_SLEEP_TICK: Duration = Duration::from_secs(15);
@@ -60,6 +64,8 @@ pub struct ServerOptions {
     pub max_concurrent_handshakes: usize,
     /// The check period of a bulk resume and of a wake; tests shorten it.
     pub resume_check_period: Duration,
+    /// How often the daily check of the memories looks; tests shorten it.
+    pub memory_check_tick: Duration,
     /// How often the idle sleep looks at the agents; tests shorten it.
     pub idle_sleep_tick: Duration,
     /// One minute of the idle time setting; tests shorten it so a 5-minute
@@ -103,6 +109,7 @@ impl Default for ServerOptions {
             auth_timeout: wire::AUTH_TIMEOUT,
             max_concurrent_handshakes: MAX_CONCURRENT_HANDSHAKES,
             resume_check_period: RESUME_CHECK_PERIOD,
+            memory_check_tick: MEMORY_CHECK_TICK,
             idle_sleep_tick: IDLE_SLEEP_TICK,
             idle_sleep_minute: IDLE_SLEEP_MINUTE,
             temp_tick: TEMP_TICK,

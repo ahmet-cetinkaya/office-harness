@@ -72,6 +72,9 @@ pub enum Origin {
     /// The message that sends the person's line references to an agent
     /// (0091/D12); the `text` of the entry is the whole message.
     References,
+    /// The person's request to review a memory (0101/FR-009). A restart ends
+    /// the review, so it drops the entry.
+    MemoryReview,
     /// The line that tells an agent the outcome of its confirmation request
     /// (0074 D4); `text` holds ids and fixed words only, never a name.
     OfficeNotice { text: String },
@@ -153,6 +156,7 @@ impl Origin {
             | Self::TaskDirective(_)
             | Self::Answer(_)
             | Self::References
+            | Self::MemoryReview
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
             | Self::BriefingUpdate
@@ -178,6 +182,7 @@ impl Origin {
             | Self::TaskDirective(_)
             | Self::Answer(_)
             | Self::References
+            | Self::MemoryReview
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
             | Self::BriefingUpdate
@@ -197,6 +202,7 @@ impl Origin {
             | Self::Scheduled { .. }
             | Self::TaskDirective(_)
             | Self::References
+            | Self::MemoryReview
             | Self::OfficeNotice { .. }
             | Self::StartupReport { .. }
             | Self::BriefingUpdate
@@ -217,6 +223,12 @@ impl Origin {
     #[must_use]
     pub const fn is_references(&self) -> bool {
         matches!(self, Self::References)
+    }
+
+    /// Whether the host records this entry through `PersonMessageOutcomes`.
+    #[must_use]
+    pub const fn is_person_message(&self) -> bool {
+        matches!(self, Self::References | Self::MemoryReview)
     }
 
     /// The task of a task directive.
@@ -289,12 +301,13 @@ impl WaitingDirective {
 
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8). A
-    /// references message is built from the tray, so it is not edited either
-    /// (0091/D12), and a name command shows the stored name (0102/FR-003).
+    /// references message is built from the tray and the office fixes the text
+    /// of a review request, so they are not edited either (0091/D12,
+    /// 0101/FR-009), and a name command shows the stored name (0102/FR-003).
     pub(super) fn is_editable(&self) -> bool {
         self.origin.report_text().is_none()
             && !self.origin.is_briefing_update()
-            && !self.origin.is_references()
+            && !self.origin.is_person_message()
             && self.origin.rename().is_none()
     }
 
@@ -515,6 +528,18 @@ pub struct HeadClaim {
     /// The head the caller now owns the delivery of, still in the queue; the
     /// caller ends the claim with `take_head`, `finish`, or `release`.
     pub head: Option<WaitingDirective>,
+    /// Tells this claim from later ones of the same target.
+    pub number: u64,
+}
+
+/// How far a delivery had come with its entry when it broke off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrokenAt {
+    /// The entry was not taken for typing, so nothing of it is typed.
+    Untyped,
+    Typing,
+    /// The typing had ended, and its outcome was being recorded.
+    Typed,
 }
 
 #[derive(Default)]
@@ -527,6 +552,8 @@ struct TargetQueue {
     /// One delivery per target at a time, so its writes and receipts keep
     /// their order (0011 D2) without one lock across every target.
     delivering: bool,
+    /// The number of the latest claim.
+    claim: u64,
     last_typed: Option<Timestamp>,
     /// Entries that `take_head` took for typing whose outcome `typed_settled`
     /// has not recorded yet. A later round may overwrite `typing` before an
@@ -627,6 +654,7 @@ impl TargetQueue {
 
     fn start_claim(&mut self) {
         self.delivering = true;
+        self.claim += 1;
         self.claim_took_entry = false;
     }
 
@@ -1064,6 +1092,7 @@ impl DirectiveQueue {
                 claim.head = queue.waiting.front().cloned();
                 if claim.head.is_some() {
                     queue.start_claim();
+                    claim.number = queue.claim;
                 }
             }
             claim
@@ -1403,6 +1432,32 @@ impl DirectiveQueue {
             }
         }
         self.work.notify_all();
+    }
+
+    /// Ends the claim `number` of a delivery that broke off, unless it ended
+    /// before, and says how far the delivery had come. An entry that was taken
+    /// for typing stays in `typing` until `typed_settled`.
+    pub fn break_claim(&self, head: &WaitingDirective, number: u64) -> BrokenAt {
+        let mut queues = self.locked();
+        let Some(queue) = queues.by_target.get_mut(&head.target) else {
+            return BrokenAt::Untyped;
+        };
+        let is_taken = queue
+            .typing
+            .as_ref()
+            .is_some_and(|typing| typing.entry_id == head.entry_id);
+        let holds_claim = queue.delivering && queue.claim == number;
+        if holds_claim {
+            queue.delivering = false;
+            queue.claim_took_entry = false;
+        }
+        drop(queues);
+        self.work.notify_all();
+        match (is_taken, holds_claim) {
+            (false, _) => BrokenAt::Untyped,
+            (true, true) => BrokenAt::Typing,
+            (true, false) => BrokenAt::Typed,
+        }
     }
 
     /// Puts the task directive that waits right behind a briefing update at the

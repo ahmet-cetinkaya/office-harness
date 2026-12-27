@@ -246,6 +246,23 @@ fn a_new_session_gets_none_of_the_kept_keys() {
     assert_eq!(terminal.written(), ["\r"]);
 }
 
+/// A kept Enter waits up to a second, and the session can end in that time.
+#[test]
+fn a_kept_key_of_an_ended_session_is_no_typing_in_the_next_one() {
+    let terminal = Terminal::open(true, LONG_WAIT);
+    let line = terminal.holds_line();
+    terminal.types(b"x");
+    terminal.types(b"\r");
+    drop(line);
+    terminal.wait_for_written(&["x"]);
+    terminal.input.session_started(terminal.agent);
+
+    thread::sleep(Duration::from_millis(300));
+
+    assert_eq!(terminal.input.since_last_input(terminal.agent), None);
+    assert_eq!(terminal.written(), ["x"]);
+}
+
 #[test]
 fn ctrl_c_before_the_text_types_nothing_of_it() {
     let terminal = Terminal::open(true, LONG_WAIT);

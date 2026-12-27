@@ -12,14 +12,14 @@ use backup_domain::{
 use hierarchy_domain::AgentAction;
 use hierarchy_infrastructure::persistence::backup_store as hierarchy_store;
 use hierarchy_infrastructure::persistence::{HierarchyBackupRows, TeamBackupRow};
-use kernel::AgentId;
+use kernel::{AgentId, NoRedaction};
 use rusqlite::types::Value;
 use rusqlite::{Connection, params};
 
 use crate::bridges::office_backup_bridge::OfficeChange;
 use crate::bridges::office_backup_fixtures::{
     AGENT_COUNT, Harness, IMPORTED_AT, ManualClock, expected_after_import, golden_document,
-    schedule, us1_document,
+    memory_document, schedule, us1_document,
 };
 use crate::bridges::office_import_plan::ImportPlan;
 
@@ -34,7 +34,7 @@ const SEVEN_KINDS: [&str; 7] = [
 ];
 
 /// Every table that an import writes into, for the failure seam.
-const WRITTEN_TABLES: [&str; 13] = [
+const WRITTEN_TABLES: [&str; 16] = [
     "agent_projects",
     "agent_agents",
     "agent_office_additions",
@@ -47,6 +47,9 @@ const WRITTEN_TABLES: [&str; 13] = [
     "template_templates",
     "board_cards",
     "schedule_schedules",
+    "memory_entries",
+    "memory_versions",
+    "memory_proposals",
     "audit_actions",
 ];
 
@@ -93,7 +96,7 @@ fn seed_one(harness: &Harness, kind: &str) {
         "teams" => return seed_team(harness),
         other => panic!("no such kind: {other}"),
     }
-    let plan = ImportPlan::of(&document, IMPORTED_AT).expect("plan");
+    let plan = ImportPlan::of(&document, IMPORTED_AT, &NoRedaction).expect("plan");
     let mut connection = harness.lock();
     let transaction = connection.transaction().expect("transaction");
     plan.write_into(&transaction).expect("seed");
@@ -495,7 +498,7 @@ fn the_action_record_holds_one_import_and_one_create_for_each_agent_with_counts_
         detail.as_deref(),
         Some(
             "projects 3, agents 12, teams 2, templates 4, schedules 5, cards 30, tasks 2, \
-             task sessions 3"
+             task sessions 3, memory entries 0"
         )
     );
     assert!(entries[1..].iter().all(|(action, result, actor, detail)| {
@@ -535,7 +538,8 @@ fn a_failure_at_any_write_rolls_everything_back() {
         }
     }
     let before = harness.row_counts();
-    let document = us1_document();
+    let mut document = us1_document();
+    document.memory_entries = memory_document().memory_entries;
 
     let mut failures = 0;
     loop {
@@ -660,4 +664,33 @@ fn the_result_text_stays_until_the_slot_lifetime_is_over() {
     );
     assert_eq!(result.counts.agents, 12);
     assert_eq!(result.agents_held.len(), 2);
+}
+
+/// 0100/FR-008: scopes, states, pins, changes, the kinds of the authors, and
+/// the word of the person come back; earlier versions do not.
+#[test]
+fn the_memory_comes_back_as_the_file_holds_it() {
+    let document = memory_document();
+    let harness = imported(&document);
+
+    let read = harness.bridge.read().expect("read");
+
+    assert_eq!(read.document.memory_entries, document.memory_entries);
+    assert_eq!(read.document.version, document.version);
+    assert_eq!(harness.count_where("memory_entries", "version <> 1"), 0);
+    assert_eq!(
+        harness.count_where("memory_versions", "1 = 1"),
+        harness.count_where("memory_entries", "1 = 1")
+    );
+    // A replace by an agent waits for the person where it did before.
+    assert_eq!(
+        harness.count_where("memory_entries", "has_person_word = 1 AND pinned_at > 0"),
+        1
+    );
+    let entries = audit_entries(&harness.lock());
+    let detail = entries[0].3.as_deref().expect("detail");
+    assert!(
+        detail.ends_with("memory entries 5; pinned: \"Dates are stored in UTC\""),
+        "{detail}"
+    );
 }

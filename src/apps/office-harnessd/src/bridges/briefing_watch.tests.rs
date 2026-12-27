@@ -58,6 +58,7 @@ impl CountingFacts {
             "Office".to_owned(),
             None,
             None,
+            None,
         ))
     }
 }
@@ -232,6 +233,7 @@ fn facts_with_default(role: BriefingRole, default_text: &str) -> BriefingFacts {
         &snapshot,
         &HashMap::from([(agent.id, agent.clone())]),
         "Office".to_owned(),
+        None,
         None,
         None,
     );

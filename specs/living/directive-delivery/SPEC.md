@@ -367,7 +367,7 @@ Exact, estimated, and late session, permission ask, and report are as defined in
 
 | Term | Meaning |
 |---|---|
-| Unsent person text | Text that a person typed at the input line of a CLI and has not sent with Enter or cleared with Ctrl+C or Ctrl+U (0012 A5). The office reads it from the keys alone. A key whose effect it cannot follow, such as an arrow or a lone Escape, counts as text. An answer key stops counting as FR-001 says. |
+| Unsent person text | Text that a person typed at the input line of a CLI and has not sent with Enter or cleared with Ctrl+C or Ctrl+U (0012 A5). The office reads it from the keys alone. A key whose effect it cannot follow, such as an arrow or a lone Escape, counts as text. Ctrl+J, and a backslash right before Enter, count as a new line in the message, not as sending it. In a program that sends the message in the second case, the text counts as unsent until the next Enter. An answer key stops counting as FR-001 says. |
 | Question, exact session | Open from a permission ask until the next report that the office applies to the session, then over. A new ask is also a report and opens a new question. The first key still ends the shown ask (0024/FR-013), but not the question. The screen never ends it, also when the session turns late. |
 | Question, any other session | Open while a question line (0093 Terms) shows on the screen; over when none has shown for 1 second. |
 | Question keys | The person's keys that reach the terminal while a question is open; on the screen, while its question line shows. All keys of one question are one run. |

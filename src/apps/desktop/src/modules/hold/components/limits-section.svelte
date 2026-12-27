@@ -9,9 +9,7 @@
     LIMIT_MAX,
     LIMIT_MIN,
     LIMIT_SETTINGS,
-    SCHEDULE_SETTINGS,
-    STRUCTURE_SETTINGS,
-    TEMP_SETTINGS,
+    SETTING_GROUPS,
   } from "../models/limits";
   import type { HoldController } from "../state/hold-controller";
 
@@ -81,39 +79,19 @@
           />
         {/each}
       </div>
-      <h4 class="text-[13px] font-semibold text-fg">Temporary agents</h4>
-      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-        {#each TEMP_SETTINGS as setting (setting.key)}
-          <TextField
-            label={setting.label}
-            hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
-            errorId={invalidKey === setting.key ? ERROR_ID : undefined}
-            bind:value={values[setting.key]}
-          />
-        {/each}
-      </div>
-      <h4 class="text-[13px] font-semibold text-fg">Schedules</h4>
-      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-        {#each SCHEDULE_SETTINGS as setting (setting.key)}
-          <TextField
-            label={setting.label}
-            hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
-            errorId={invalidKey === setting.key ? ERROR_ID : undefined}
-            bind:value={values[setting.key]}
-          />
-        {/each}
-      </div>
-      <h4 class="text-[13px] font-semibold text-fg">Office structure</h4>
-      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-        {#each STRUCTURE_SETTINGS as setting (setting.key)}
-          <TextField
-            label={setting.label}
-            hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
-            errorId={invalidKey === setting.key ? ERROR_ID : undefined}
-            bind:value={values[setting.key]}
-          />
-        {/each}
-      </div>
+      {#each SETTING_GROUPS as group (group.heading)}
+        <h4 class="text-[13px] font-semibold text-fg">{group.heading}</h4>
+        <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+          {#each group.settings as setting (setting.key)}
+            <TextField
+              label={setting.label}
+              hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
+              errorId={invalidKey === setting.key ? ERROR_ID : undefined}
+              bind:value={values[setting.key]}
+            />
+          {/each}
+        </div>
+      {/each}
       {#if failure !== null}
         <FailureMessage
           id={ERROR_ID}

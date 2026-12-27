@@ -1547,6 +1547,7 @@ impl Briefings for FakeBriefings {
     fn current(&self, _agent_id: AgentId) -> Result<Briefing, ApplicationError> {
         let text = self.text.lock().expect("text").clone();
         text.map(|text| Briefing {
+            compared_text: text.clone(),
             text,
             cut_parts: Vec::new(),
             parts: Vec::new(),

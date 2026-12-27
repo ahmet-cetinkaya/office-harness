@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,9 +26,11 @@ pub const PASTE_MODE_OFF: &str =
 pub const PERSON_ACTED: &str = "the person typed or clicked before the name command was sent, so it waits at the input line; directives wait until the line is clear";
 pub const COMMAND_STAYED: &str = "the name command could not be removed from the input line; directives wait until the line is clear";
 pub const NOT_SENT: &str = "the CLI did not take the name command, so it waits at the input line; directives wait until the line is clear";
+pub const OFFICE_BROKE: &str = "the office had an internal error after it typed the name command, so it may wait at the input line; directives wait until the line is clear";
 const NOT_RUNNING: &str = "the agent does not run";
 
 /// One text at the input line, with how often it showed there before.
+#[derive(Clone)]
 struct LineText {
     text: String,
     shown_before: usize,
@@ -118,11 +121,25 @@ impl NameCommandWriter {
     }
 
     /// Sends the pasted command, or removes it when the line does not show it
-    /// in time.
+    /// in time. After a panic the command counts as left at the line.
     ///
     /// # Errors
     /// The runtime's message when a key could not be written.
     pub fn settle(&self, agent_id: AgentId, pasted: PastedCommand) -> Result<NameTyping, String> {
+        let (run, whole) = (pasted.run, pasted.whole.clone());
+        let settling =
+            panic::catch_unwind(AssertUnwindSafe(|| self.send_or_remove(agent_id, pasted)));
+        settling.unwrap_or_else(|_| {
+            self.leave(agent_id, run, whole, false);
+            Ok(NameTyping::OfficeOnly(OFFICE_BROKE.to_owned()))
+        })
+    }
+
+    fn send_or_remove(
+        &self,
+        agent_id: AgentId,
+        pasted: PastedCommand,
+    ) -> Result<NameTyping, String> {
         let is_shown = self.wait_until(|| self.shows(agent_id, &pasted.whole));
         let keys = if is_shown {
             ENTER.to_vec()

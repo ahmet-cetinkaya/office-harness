@@ -15,8 +15,9 @@ use schedule_application::common::models::{
     HISTORY_LIMIT, NewRun, RunId, RunOutcome, RunResult, RunVia, ScheduleRun,
 };
 use schedule_domain::{
-    Actor, ChangeKind, Changer, LastTemp, OffReason, Repeat, Schedule, ScheduleCap, ScheduleChange,
-    Target, TempTemplate, parse_time, parse_weekday, time_text, weekday_code,
+    Actor, ChangeKind, Changer, LastTemp, OffReason, Repeat, ReviewedKind, ReviewedScope, Schedule,
+    ScheduleCap, ScheduleChange, Target, TempTemplate, parse_time, parse_weekday, time_text,
+    weekday_code,
 };
 
 /// One shared SQLite connection, the way the host app hands the database to
@@ -28,7 +29,7 @@ const SELECT_SCHEDULE: &str = "SELECT id, name, text, target_agent_id, repeat_ki
      last_missed, off_reason, notified_since_success, target_kind, temp_parent_id, \
      temp_cli_command, temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name, \
      maker_kind, maker_agent_id, maker_name, changer_kind, changer_agent_id, changer_name, \
-     version FROM schedule_schedules";
+     version, reviewed_kind, reviewed_id FROM schedule_schedules";
 const SELECT_RUN: &str = "SELECT id, schedule_id, due, started, via, result, reason, queue_entry, \
      temp_id, temp_name FROM schedule_runs";
 const UPSERT_SCHEDULE: &str = "INSERT INTO schedule_schedules \
@@ -36,9 +37,10 @@ const UPSERT_SCHEDULE: &str = "INSERT INTO schedule_schedules \
       repeat_days, repeat_hours, switched_on, anchor, next_due, last_handled_due, last_missed, \
       off_reason, notified_since_success, target_kind, temp_parent_id, temp_cli_command, \
       temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name, maker_kind, \
-      maker_agent_id, maker_name, changer_kind, changer_agent_id, changer_name, version) \
+      maker_agent_id, maker_name, changer_kind, changer_agent_id, changer_name, version, \
+      reviewed_kind, reviewed_id) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
-      ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31) \
+      ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33) \
      ON CONFLICT(id) DO UPDATE SET name = ?2, name_key = ?3, text = ?4, target_agent_id = ?5, \
       repeat_kind = ?6, repeat_date = ?7, repeat_time = ?8, repeat_days = ?9, repeat_hours = ?10, \
       switched_on = ?11, anchor = ?12, next_due = ?13, last_handled_due = ?14, last_missed = ?15, \
@@ -342,6 +344,17 @@ fn decode_temp(
     }
 }
 
+pub(super) fn decode_reviewed(
+    kind: Option<&str>,
+    id: Option<String>,
+) -> Result<Option<ReviewedScope>, ScheduleApplicationError> {
+    let (Some(kind), Some(id)) = (kind, id) else {
+        return Ok(None);
+    };
+    let kind = ReviewedKind::parse(kind).ok_or_else(|| corrupt("reviewed kind", kind))?;
+    Ok(Some(ReviewedScope { kind, id }))
+}
+
 struct ScheduleRow {
     id: String,
     name: String,
@@ -363,6 +376,8 @@ struct ScheduleRow {
     changer_agent_id: Option<String>,
     changer_name: Option<String>,
     version: i64,
+    reviewed_kind: Option<String>,
+    reviewed_id: Option<String>,
 }
 
 impl ScheduleRow {
@@ -403,6 +418,8 @@ impl ScheduleRow {
             changer_agent_id: row.get(27)?,
             changer_name: row.get(28)?,
             version: row.get(29)?,
+            reviewed_kind: row.get(30)?,
+            reviewed_id: row.get(31)?,
         })
     }
 
@@ -445,6 +462,7 @@ impl ScheduleRow {
             )?,
             version: u32::try_from(self.version)
                 .map_err(|_| corrupt("version", &self.version.to_string()))?,
+            reviewed_scope: decode_reviewed(self.reviewed_kind.as_deref(), self.reviewed_id)?,
         })
     }
 }
@@ -654,6 +672,11 @@ fn upsert_schedule(transaction: &Transaction<'_>, schedule: &Schedule) -> rusqli
             changer.agent_id,
             changer.name,
             schedule.version,
+            schedule
+                .reviewed_scope
+                .as_ref()
+                .map(|scope| scope.kind.as_str()),
+            schedule.reviewed_scope.as_ref().map(|scope| &scope.id),
         ],
     )?;
     Ok(())

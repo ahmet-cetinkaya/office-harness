@@ -31,6 +31,9 @@ pub enum AgentAction {
     /// project, a team, a lead, a place, or a confirmed-action request. A
     /// read of the structure counts nothing.
     StructureChange,
+    /// One kept write of an agent into the memory of a project or a team
+    /// (0100). A read of the memory counts nothing.
+    MemoryWrite,
 }
 
 /// Timestamps of passed actions inside a rolling window, per key. Only
@@ -108,6 +111,7 @@ pub struct RateWindows {
     board_changes: SlidingWindows<AgentId>,
     schedule_changes: SlidingWindows<AgentId>,
     structure_changes: SlidingWindows<AgentId>,
+    memory_writes: SlidingWindows<AgentId>,
 }
 
 impl RateWindows {
@@ -199,6 +203,15 @@ impl RateWindows {
                 }
                 self.structure_changes.record(caller, now_millis);
             }
+            AgentAction::MemoryWrite => {
+                if self
+                    .memory_writes
+                    .is_full(caller, limits.memory_write, now_millis)
+                {
+                    return Err(refusal(LimitKind::MemoryWrite, limits));
+                }
+                self.memory_writes.record(caller, now_millis);
+            }
         }
         Ok(())
     }
@@ -241,6 +254,14 @@ impl RateWindows {
     /// does for the board.
     pub fn release_structure_change(&mut self, caller: AgentId, taken_at: Timestamp) {
         self.structure_changes
+            .release(caller, taken_at.as_unix_millis());
+    }
+
+    /// Gives back the memory-write slot that `try_take` took at `taken_at`,
+    /// for a request that kept nothing, as `release_board_change` does for
+    /// the board.
+    pub fn release_memory_write(&mut self, caller: AgentId, taken_at: Timestamp) {
+        self.memory_writes
             .release(caller, taken_at.as_unix_millis());
     }
 

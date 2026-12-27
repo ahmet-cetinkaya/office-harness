@@ -9,7 +9,7 @@ use crate::validation::{
     NAME_FIELD, PARENT_FIELD, REPEAT_FIELD, TARGET_FIELD, TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD,
     TEXT_FIELD,
 };
-use crate::{Actor, Changer, Repeat};
+use crate::{Actor, Changer, Repeat, ReviewedScope};
 
 /// Why the office switched a schedule off by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,9 +41,11 @@ pub enum OffReason {
     /// The schedule came in from an office file and waits for the person to
     /// switch it on.
     Imported,
+    /// The team whose memory it reviews is archived (0101/FR-010).
+    ScopeArchived,
 }
 
-const ALL_OFF_REASONS: [OffReason; 12] = [
+const ALL_OFF_REASONS: [OffReason; 13] = [
     OffReason::TargetDeleted,
     OffReason::TimeMissed,
     OffReason::ParentRemoved,
@@ -56,6 +58,7 @@ const ALL_OFF_REASONS: [OffReason; 12] = [
     OffReason::TemplateRefused,
     OffReason::AgentArchived,
     OffReason::Imported,
+    OffReason::ScopeArchived,
 ];
 
 impl OffReason {
@@ -74,6 +77,7 @@ impl OffReason {
             Self::TemplateRefused => "template_refused",
             Self::AgentArchived => "agent_archived",
             Self::Imported => "imported",
+            Self::ScopeArchived => "scope_archived",
         }
     }
 
@@ -100,6 +104,7 @@ impl OffReason {
                 | Self::TemplateRefused
                 | Self::AgentArchived
                 | Self::Imported
+                | Self::ScopeArchived
         )
     }
 }
@@ -133,6 +138,8 @@ pub struct Schedule {
     /// Starts at 1 and rises by one with each kept change by a window, an
     /// agent, or the office; a run never raises it.
     pub version: u32,
+    /// Set for a weekly review of a memory (0101/FR-010).
+    pub reviewed_scope: Option<ReviewedScope>,
 }
 
 /// The version of a schedule that no change has touched.

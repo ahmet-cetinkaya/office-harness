@@ -5,6 +5,7 @@
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import {
     countsText,
+    memoryInFileText,
     sizeText,
     type PreparedExport,
   } from "../models/office-result";
@@ -40,6 +41,7 @@
         <li>{kind}</li>
       {/each}
     </ul>
+    <p class="text-ui text-fg">{memoryInFileText(prepared.memory_left_out)}</p>
   </section>
   <section aria-labelledby="export-changed" class="flex flex-col gap-1">
     <h3 id="export-changed" class="text-ui font-semibold text-fg">

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! A session that cannot start hidden still starts, not hidden, and the
-//! office records why (0080/FR-009, D5 as amended). These tests need the
+//! office records why, once more when the reason comes late (0080/FR-009, D5 as amended). These tests need the
 //! `confine-fault` feature, which makes the shim's stage fail on purpose.
 
 #![cfg(all(target_os = "linux", feature = "confine-fault"))]
@@ -140,6 +140,73 @@ async fn a_status_that_never_comes_is_a_check_that_timed_out() {
     office.serving.stop().await;
 }
 
+/// Notes each request to end and goes on, so that a second one shows.
+const CLI_THAT_COUNTS_ITS_STOPS: &str = "counting-cli";
+
+#[tokio::test]
+async fn a_late_start_status_makes_the_session_hidden_and_a_stop_ask_it_once() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    let stops = office.records_path().join("stops");
+    office.clis.add(
+        CLI_THAT_COUNTS_ITS_STOPS,
+        &format!(
+            "trap 'echo stop >> {}' TERM\necho up\nwhile :; do sleep 0.2; done",
+            stops.display()
+        ),
+    );
+    write_fault(&office, "slow");
+    let mut client = office.client().await;
+    let mut listener = office.client().await;
+    let agent = client
+        .create_agent(&office, "Ana", CLI_THAT_COUNTS_ITS_STOPS, None)
+        .await;
+    client.start(&agent).await;
+    // The late status can come before a request could ask for this state.
+    let timed_out = protection_event(&mut listener, "not_hidden").await;
+    assert_eq!(timed_out["reason"], "the check timed out");
+
+    let answer = protection_after_change(&mut listener, &mut client, "hidden_file_reads").await;
+
+    assert_eq!(answer["reason"], Value::Null);
+    assert_eq!(protection_of(&office), [Protection::Hidden]);
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    stop(&mut client, &agent).await;
+    let noted = fs::read_to_string(&stops).expect("stops");
+    assert_eq!(noted.lines().count(), 1, "{noted}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_late_refusal_shows_and_records_its_reason_as_one_in_time_does() {
+    if !support::confine_gate::can_confine() {
+        return;
+    }
+    let office = Office::open().await;
+    write_fault(&office, "slow mount-refused");
+    let mut client = office.client().await;
+    let mut listener = office.client().await;
+    let agent = start_agent(&office, &mut client).await;
+    // The late status can come before a request could ask for this state.
+    let timed_out = protection_event(&mut listener, "not_hidden").await;
+    assert_eq!(timed_out["reason"], "the check timed out");
+
+    let answer = protection_after_change(&mut listener, &mut client, "not_hidden").await;
+
+    assert_eq!(answer["reason"], "this system does not allow it");
+    let details = not_hidden_details(&actions_of(&mut client, &agent).await);
+    assert_eq!(details.len(), 2, "{details:?}");
+    assert!(
+        details
+            .iter()
+            .any(|detail| detail.contains("mount-refused")),
+        "{details:?}"
+    );
+    office.serving.stop().await;
+}
+
 /// The status address on the command line of the session's shim.
 fn status_address_of(root: u32) -> Option<String> {
     let line = command_line(root);
@@ -242,21 +309,27 @@ async fn stop(client: &mut Client, agent: &str) {
     client.wait_for_status(agent, "stopped").await;
 }
 
-/// The state that the event and then the request tell, once both agree.
+async fn protection_event(listener: &mut Client, wanted: &str) -> Value {
+    loop {
+        let event = listener.next_event("protection.changed").await;
+        if event["state"] == wanted {
+            return event;
+        }
+    }
+}
+
+/// The state that the event and then the request tell. Only for a state that
+/// stays until the test itself changes it.
 async fn protection_after_change(
     listener: &mut Client,
     client: &mut Client,
     wanted: &str,
 ) -> Value {
-    loop {
-        let event = listener.next_event("protection.changed").await;
-        if event["state"] == wanted {
-            let answer = protection_of_office(client).await;
-            assert_eq!(answer["state"], wanted, "{answer}");
-            assert_eq!(answer["reason"], event["reason"], "{answer} {event}");
-            return answer;
-        }
-    }
+    let event = protection_event(listener, wanted).await;
+    let answer = protection_of_office(client).await;
+    assert_eq!(answer["state"], wanted, "{answer}");
+    assert_eq!(answer["reason"], event["reason"], "{answer} {event}");
+    answer
 }
 
 #[tokio::test]

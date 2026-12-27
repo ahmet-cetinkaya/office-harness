@@ -40,6 +40,7 @@ impl From<OffReason> for SwitchRefusal {
             | OffReason::TemplateRefused
             | OffReason::AgentArchived
             | OffReason::Imported
+            | OffReason::ScopeArchived
             | OffReason::SwitchedOffByPerson => Self::OfficeOff,
         }
     }
@@ -73,6 +74,9 @@ pub enum ScheduleApplicationError {
     /// The schedule, or the new target, is outside what the agent may change.
     #[error("the schedule is outside what the agent may change")]
     OutOfReach,
+    /// A weekly review of a memory (0101/FR-010).
+    #[error("only the person changes the schedule of a memory review")]
+    ReviewIsThePersons,
     #[error("a switch on is refused: {0}")]
     SwitchRefused(SwitchRefusal),
     #[error(

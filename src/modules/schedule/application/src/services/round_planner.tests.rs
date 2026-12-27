@@ -18,6 +18,7 @@ fn schedule(repeat: Repeat, handled_through: i64) -> Schedule {
         text: "go".to_owned(),
         target: Target::Agent(AgentId::from_u128(2)),
         last_temp: None,
+        reviewed_scope: None,
         repeat,
         switched_on: true,
         anchor: at(NOW),

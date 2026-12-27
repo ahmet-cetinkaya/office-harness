@@ -18,6 +18,7 @@
     problemsOfField,
     problemText,
     REPEAT_KINDS,
+    reviewedScopeText,
     TARGET_KINDS,
     WEEKDAYS,
     type FieldName,
@@ -120,17 +121,29 @@
       errorId={errorId("name")}
       bind:value={values.name}
     />
-    <TextField
-      label="Text sent to the target"
-      errorId={errorId("text")}
-      bind:value={values.text}
-    />
-    <SelectField
-      label={FIELD_LABELS.target_kind}
-      options={[...TARGET_KINDS]}
-      value={values.targetKind}
-      onchange={(kind) => (values.targetKind = kind as TargetKind)}
-    />
+    {#if values.reviewedScope !== null}
+      <div class="flex flex-col gap-1 text-ui">
+        <p class="font-semibold text-fg">Text sent to the target</p>
+        <p class="[overflow-wrap:anywhere] text-fg">{values.text}</p>
+        <p class="text-mut">
+          The office fixes this text, because the schedule reviews {reviewedScopeText(
+            values.reviewedScope,
+          )}. It runs once a week.
+        </p>
+      </div>
+    {:else}
+      <TextField
+        label="Text sent to the target"
+        errorId={errorId("text")}
+        bind:value={values.text}
+      />
+      <SelectField
+        label={FIELD_LABELS.target_kind}
+        options={[...TARGET_KINDS]}
+        value={values.targetKind}
+        onchange={(kind) => (values.targetKind = kind as TargetKind)}
+      />
+    {/if}
     {#if isNewTemp}
       {#if hasNoLead}
         <p role="status" class="text-ui font-medium text-bad">
@@ -173,12 +186,21 @@
         bind:value={values.targetAgentId}
       />
     {/if}
-    <SelectField
-      label={FIELD_LABELS.repeat}
-      options={[...REPEAT_KINDS]}
-      value={values.kind}
-      onchange={(kind) => (values.kind = kind as RepeatKind)}
-    />
+    {#if values.reviewedScope !== null}
+      <SelectField
+        label="Day"
+        options={WEEKDAYS.map(({ code, label }) => ({ value: code, label }))}
+        value={values.days[0] ?? ""}
+        onchange={(day) => (values.days = [day as WeekdayCode])}
+      />
+    {:else}
+      <SelectField
+        label={FIELD_LABELS.repeat}
+        options={[...REPEAT_KINDS]}
+        value={values.kind}
+        onchange={(kind) => (values.kind = kind as RepeatKind)}
+      />
+    {/if}
 
     {#if values.kind === "once"}
       <TextField
@@ -188,7 +210,7 @@
         bind:value={values.date}
       />
     {/if}
-    {#if values.kind === "weekly"}
+    {#if values.kind === "weekly" && values.reviewedScope === null}
       <fieldset class="flex flex-col gap-1">
         <legend class="text-ui font-medium text-fg">Days</legend>
         {#each WEEKDAYS as day (day.code)}

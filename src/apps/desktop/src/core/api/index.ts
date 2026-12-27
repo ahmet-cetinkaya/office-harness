@@ -7,6 +7,7 @@ export {
   NOT_CONNECTED,
   capLimit,
   conflictCurrent,
+  conflictMemoryCount,
   fieldFailures,
   reasonText,
   toCoreRequestError,
@@ -23,12 +24,15 @@ export {
 export { hasDrawingNote, setDrawingNote } from "./drawing-notes";
 export {
   createTauriCoreClient,
+  namesOfDroppedFiles,
   openAttachmentCopy,
   openInEditor,
   openBodyLink,
   openRepositoryLink,
   readAppVersion,
+  exportMemoryFolder,
   pickFolder,
+  readDroppedFile,
   readMachineName,
   saveAttachmentCopy,
   setAppIcon,

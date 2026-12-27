@@ -22,6 +22,7 @@ mod board_journal;
 mod briefing_facts;
 mod briefing_watch;
 mod change_entries;
+mod commands_on_the_way;
 mod current_sessions;
 mod definition_agent_settings_source;
 mod directive_bridges;
@@ -33,6 +34,11 @@ mod hook_status_bridge;
 mod idle_sleep_gate;
 mod instructions_files;
 mod kept_entry_journal;
+mod memory_news;
+mod memory_reach;
+mod memory_refusals;
+mod memory_reviews;
+mod memory_scopes;
 mod model_list_bridge;
 mod name_command_steps;
 mod name_command_writer;
@@ -50,6 +56,7 @@ mod office_import_plan;
 mod options_retry;
 mod pending_retries;
 mod person_input;
+mod person_message_relay;
 mod person_refusal_journal;
 mod person_reports;
 mod place_change_bridges;
@@ -61,6 +68,7 @@ mod rate_limit_source;
 mod redacting_stores;
 mod reference_outcomes;
 mod references_bridge;
+mod reviewed_memories;
 mod role_requests;
 mod saved_output;
 mod schedule_agent_changes;
@@ -141,6 +149,11 @@ pub use idle_sleep_gate::{
 };
 pub use instructions_files::InstructionsFiles;
 pub use kept_entry_journal::KeptEntryJournal;
+pub use memory_news::MemoryNews;
+pub use memory_reach::MemoryReach;
+pub use memory_refusals::{MemoryRefusals, RefusalRecord};
+pub use memory_reviews::{MemoryReviews, ReviewServices};
+pub use memory_scopes::{DeleteTarget, DeleteTurn, EXPECTED_ENTRIES_FIELD, MemoryScopes};
 pub use model_list_bridge::ModelListBridge;
 pub use name_command_writer::NameCommandWriter;
 pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
@@ -160,6 +173,7 @@ pub use pending_retries::{
     RefusedOption, SpawnedRun,
 };
 pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput, PersonLine};
+pub use person_message_relay::PersonMessageRelay;
 pub use person_refusal_journal::PersonRefusalJournal;
 pub use person_reports::PersonReportsBridge;
 pub use place_change_bridges::{PlaceChangeJournalBridge, ProjectsBridge, TempAgentsBridge};
@@ -171,6 +185,7 @@ pub use reference_outcomes::{ReferenceOutcomesBridge, SETTLED_EVENT as REFERENCE
 pub use references_bridge::{
     AcceptedReferences, ReferencesBridge, ReferencesFailure, ReferencesRequest, ReferencesServices,
 };
+pub use reviewed_memories::{ReviewedMemoriesBridge, memory_scope_of, reviewed_scope_of};
 pub use role_requests::{AgentCreatorBridge, RoleRequestsBridge};
 pub use saved_output::{SavedOutputError, SavedOutputs};
 pub use schedule_agent_changes::{AgentChange, DELETED, kind_words};

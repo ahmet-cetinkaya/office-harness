@@ -3,6 +3,7 @@
 use agent_application::common::models::AnswerEvent;
 
 use super::*;
+use crate::server::{EventHub, recorded_and_published};
 
 #[test]
 fn each_task_session_action_maps_to_its_kind() {
@@ -87,4 +88,28 @@ fn each_structure_action_maps_to_its_kind() {
     for (action, wire) in mapped {
         assert_eq!(action_kind(action).as_str(), wire);
     }
+}
+
+#[test]
+fn the_records_before_a_panic_reach_the_clients() {
+    let hub = EventHub::new();
+    let mut events = hub.subscribe();
+
+    let work = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        recorded_and_published(&hub, || {
+            RECORDED.with(|recorded| {
+                let record = Event::new("action.recorded", serde_json::Map::new());
+                recorded.borrow_mut().push(record);
+            });
+            panic!("the work broke");
+        })
+    }));
+
+    assert!(work.is_err());
+    assert!(
+        events
+            .try_recv()
+            .expect("an event")
+            .contains("action.recorded")
+    );
 }

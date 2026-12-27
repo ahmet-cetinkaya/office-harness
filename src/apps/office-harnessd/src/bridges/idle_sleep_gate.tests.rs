@@ -80,12 +80,22 @@ fn screen_of(rows: &[&str]) -> FixedScreen {
 }
 
 fn item_of(kind: AttentionKind) -> NeedsYouItem {
+    recorded(None, kind)
+}
+
+fn recorded(existing: Option<NeedsYouItem>, kind: AttentionKind) -> NeedsYouItem {
     let event = AttentionEvent {
         kind,
         detail: None,
         at: NOW,
     };
-    record_event(None, agent(), event, None)
+    record_event(existing, agent(), event, None)
+}
+
+/// The item after a question that came to the screen and left it.
+fn asked_and_ended(existing: Option<NeedsYouItem>) -> NeedsYouItem {
+    let asked = recorded(existing, AttentionKind::PermissionAsked);
+    recorded(Some(asked), AttentionKind::WaitingForInput)
 }
 
 fn verdict(items: &[NeedsYouItem], runtime: &FixedScreen) -> Result<(), String> {
@@ -130,6 +140,50 @@ fn an_agent_without_an_item_may_sleep_whatever_its_screen_shows() {
 fn a_plain_waiting_item_on_a_clear_screen_does_not_keep_the_agent_awake() {
     let items = [item_of(AttentionKind::WaitingForInput)];
     assert_eq!(verdict(&items, &screen_of(&["ready", "> "])), Ok(()));
+}
+
+/// 0018/FR-002 (b), changed by 0112: only the latest event says whether a question is
+/// open.
+#[test]
+fn an_item_keeps_the_agent_awake_only_until_its_last_question_ended() {
+    let clear = screen_of(&["ready", "> "]);
+    let blocked = Err(WAITS_IN_NEEDS_YOU.to_owned());
+    let asks = item_of(AttentionKind::PermissionAsked);
+    assert_eq!(verdict(std::slice::from_ref(&asks), &clear), blocked);
+
+    let ended = asked_and_ended(None);
+    assert_eq!(verdict(std::slice::from_ref(&ended), &clear), Ok(()));
+
+    let asks_again = recorded(Some(ended), AttentionKind::PermissionAsked);
+    assert_eq!(verdict(&[asks_again], &clear), blocked);
+}
+
+/// 0112/SC-003: the end of a question does not free an item with another
+/// cause.
+#[test]
+fn an_ended_question_does_not_hide_an_earlier_cause() {
+    let clear = screen_of(&["ready", "> "]);
+    let report = ItemReport::new("question".to_owned(), "pick one".to_owned(), NOW);
+    let mut items = vec![record_report(None, agent(), report, None)];
+    items.extend(
+        [
+            AttentionKind::Bell,
+            AttentionKind::Failed,
+            AttentionKind::Exited,
+            AttentionKind::AutoHold,
+            AttentionKind::ResumeHold,
+            AttentionKind::LeftoverKept,
+        ]
+        .map(item_of),
+    );
+    for item in items {
+        let cause = item.latest.kind;
+        assert_eq!(
+            verdict(&[asked_and_ended(Some(item))], &clear),
+            Err(WAITS_IN_NEEDS_YOU.to_owned()),
+            "{cause:?}"
+        );
+    }
 }
 
 #[test]
