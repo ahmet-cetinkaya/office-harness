@@ -144,6 +144,15 @@ fn store_of(office: &Office) -> Arc<dyn HierarchyStore> {
 /// Gives an agent its team through the same store the server built, so the
 /// members that it creates sit under it.
 fn place_lead_with_team(office: &Office, lead_agent_id: &str, team_name: &str) {
+    place_lead_with_team_of_project(office, lead_agent_id, team_name, None);
+}
+
+fn place_lead_with_team_of_project(
+    office: &Office,
+    lead_agent_id: &str,
+    team_name: &str,
+    project_id: Option<&str>,
+) {
     hierarchy_application::CreateTeamHandler::new(
         store_of(office),
         std::sync::Arc::new(office_harnessd::bridges::SystemClock),
@@ -151,7 +160,7 @@ fn place_lead_with_team(office: &Office, lead_agent_id: &str, team_name: &str) {
     .handle(
         &hierarchy_application::commands::create_team::CreateTeamRequest {
             name: team_name.to_owned(),
-            project_id: None,
+            project_id: project_id.map(|id| id.parse().expect("project id")),
             lead_agent_id: lead_agent_id.parse().expect("agent id"),
         },
     )
@@ -522,6 +531,43 @@ async fn a_lead_creates_three_member_temps_and_each_done_report_reaches_the_lead
             .then_some(())
     })
     .await;
+    fixture.office.serving.stop().await;
+}
+
+/// The guide of a lead names no folder for a temp: it then means the folder of
+/// the team's project (0020/FR-002).
+#[tokio::test]
+async fn a_temp_of_a_lead_without_a_folder_gets_its_own_worktree_of_the_teams_project() {
+    let mut fixture = Fixture::open().await;
+    let project = fixture
+        .client
+        .ask(
+            "project.create",
+            json!({"name": "Site", "folder": fixture.repository()}),
+        )
+        .await;
+    let project_id = project["result"]["id"].as_str().expect("project id");
+    fixture.add_cli("lead", READY);
+    let lead = fixture
+        .client
+        .create_agent(&fixture.office, "lead", "lead", None)
+        .await;
+    place_lead_with_team_of_project(&fixture.office, &lead, "lead team", Some(project_id));
+    fixture.client.start(&lead).await;
+    let sender = sender_of(fixture.records(), "lead").await;
+    fixture.add_cli("scout", READY);
+
+    let created = call(
+        &sender,
+        "agent.create",
+        &json!({"name": "scout", "command": "scout", "temp": true, "objective": "look"}),
+    )
+    .await;
+
+    assert_eq!(created["ok"], true, "{created}");
+    assert!(folder_of(&created["result"]).is_dir(), "{created}");
+    assert_eq!(created["result"]["project_id"], project_id, "{created}");
+    assert!(fixture.branches().contains("office-harness/scout"));
     fixture.office.serving.stop().await;
 }
 

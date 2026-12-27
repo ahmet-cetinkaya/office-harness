@@ -13,11 +13,12 @@ use hierarchy_application::commands::send_directive::{
 };
 use hierarchy_application::commands::send_report::{Report, ReportDelivery};
 use hierarchy_application::common::errors::HierarchyApplicationError;
+use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::{
     AgentAction, HierarchyError, Hold, ReportKind, ReportReceiver, Role, TeamId, TreeRow,
     check_descendant, is_descendant_of, lead_in_team, report_receiver,
 };
-use kernel::{Actor, AgentId, TextRedactor, Timestamp, visible_text};
+use kernel::{Actor, AgentId, ProjectId, TextRedactor, Timestamp, visible_text};
 use notification_domain::DocumentFormat;
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -1066,9 +1067,10 @@ async fn with_temp_choice(
     }
     let temps = state.temps.clone();
     let gateway = state.agents.clone();
+    let tree = Arc::clone(&state.hierarchy_tree);
     let chosen = spawn_blocking(move || {
         let caller_is_temp = temps.is_temp(caller);
-        choose_temp(&gateway, caller_is_temp, fields)
+        choose_temp(&gateway, &tree, caller_is_temp, fields)
     })
     .await
     .map_err(|error| format!("the request task failed: {error}"))
@@ -1082,6 +1084,7 @@ async fn with_temp_choice(
 
 fn choose_temp(
     gateway: &crate::server::AgentGateway,
+    tree: &TreeQuery,
     caller_is_temp: bool,
     mut fields: serde_json::Map<String, Value>,
 ) -> Result<serde_json::Map<String, Value>, String> {
@@ -1098,7 +1101,7 @@ fn choose_temp(
         Some(Value::Bool(choice)) => choice,
         Some(_) => return Err("own_worktree is not true or false".to_owned()),
     };
-    if own_worktree && let Some(info) = worktree_info(gateway, &fields) {
+    if own_worktree && let Some(info) = worktree_info(gateway, tree, &fields) {
         fields.insert("own_worktree".to_owned(), Value::Bool(true));
         fields.insert("base".to_owned(), info.base);
         fields.insert("branch_name".to_owned(), info.branch_name);
@@ -1118,6 +1121,7 @@ struct RepositoryInfo {
 /// makes no worktree, and any error of its own fields shows in its answer.
 fn worktree_info(
     gateway: &crate::server::AgentGateway,
+    tree: &TreeQuery,
     create: &serde_json::Map<String, Value>,
 ) -> Option<RepositoryInfo> {
     let mut fields = serde_json::Map::new();
@@ -1129,6 +1133,14 @@ fn worktree_info(
         if let Some(value) = create.get(from) {
             fields.insert(to.to_owned(), value.clone());
         }
+    }
+    if fields.get("project_id").is_none_or(Value::is_null)
+        && let Some(project_id) = project_of_new_member(tree, create)
+    {
+        fields.insert(
+            "project_id".to_owned(),
+            Value::String(project_id.to_string()),
+        );
     }
     let answer = gateway.run(&Request {
         id: 0,
@@ -1142,6 +1154,28 @@ fn worktree_info(
         base: result.get("base").cloned().unwrap_or(Value::Null),
         branch_name: result.get("branch_name").cloned().unwrap_or(Value::Null),
     })
+}
+
+/// The project that the create gives a member of a lead's team, whose folder
+/// a create without a folder means (0001 A6). The guide of a lead names
+/// neither of them for a temp.
+fn project_of_new_member(
+    tree: &TreeQuery,
+    create: &serde_json::Map<String, Value>,
+) -> Option<ProjectId> {
+    let lead = parent_in_role(create)?;
+    tree.fetch()
+        .ok()?
+        .teams
+        .iter()
+        .find(|branch| {
+            branch
+                .lead
+                .as_ref()
+                .is_some_and(|agent| agent.agent_id == lead)
+        })?
+        .team
+        .project_id()
 }
 
 /// Answers, logs, and journals a request whose target lies outside the
