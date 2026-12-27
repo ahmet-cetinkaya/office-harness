@@ -115,7 +115,7 @@ pub fn seed(
             transaction
                 .execute(
                     "INSERT INTO memory_versions SELECT id, version, title, text, kind, source, \
-                     author_kind, author_id, author_name, has_person_word, changed_at \
+                     author_kind, author_id, author_name, has_person_word, changed_at, 0 \
                      FROM memory_entries WHERE id = ?1",
                     [&id],
                 )

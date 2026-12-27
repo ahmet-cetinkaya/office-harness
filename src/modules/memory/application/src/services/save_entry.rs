@@ -218,6 +218,7 @@ impl SaveEntry {
             author: request.author,
             has_person_word,
             written_at: request.at,
+            is_undo: false,
         };
         self.store.replace(entry.id, &version)?;
         Ok(Saved {

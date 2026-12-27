@@ -117,8 +117,8 @@ fn keep_version(
     let content = &version.content;
     transaction.execute(
         "INSERT INTO memory_versions (entry_id, number, title, text, kind, source, author_kind, \
-         author_id, author_name, has_person_word, written_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+         author_id, author_name, has_person_word, written_at, is_undo) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             entry_id,
             version.number,
@@ -131,6 +131,7 @@ fn keep_version(
             version.author.name,
             version.has_person_word,
             version.written_at.as_unix_millis(),
+            version.is_undo,
         ],
     )?;
     Ok(())

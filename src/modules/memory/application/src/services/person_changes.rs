@@ -228,6 +228,7 @@ impl PersonChanges {
             author: proposal.author,
             has_person_word: edited.is_none(),
             written_at: at,
+            is_undo: false,
         };
         let mut steps = match edited {
             None => vec![EntryStep::ReplaceVersion {
@@ -366,6 +367,7 @@ fn version_of_person(number: u32, content: Content, at: Timestamp) -> EntryVersi
         author: Author::person(),
         has_person_word: true,
         written_at: at,
+        is_undo: false,
     }
 }
 

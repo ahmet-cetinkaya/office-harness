@@ -122,6 +122,7 @@ fn revert_step(revert: &Revert, at: Timestamp) -> EntryStep {
         version: EntryVersion {
             number: revert.entry.version + 1,
             written_at: at,
+            is_undo: true,
             ..revert.earlier.clone()
         },
     }

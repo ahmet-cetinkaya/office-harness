@@ -202,7 +202,7 @@ impl MemoryStore for MemoryRepository {
     ) -> Result<usize, MemoryApplicationError> {
         self.count(
             "SELECT COUNT(*) FROM memory_versions WHERE entry_id = ?1 AND number > 1 \
-             AND has_person_word = 0 AND written_at > ?2",
+             AND has_person_word = 0 AND is_undo = 0 AND written_at > ?2",
             params![id.to_string(), since.as_unix_millis()],
         )
     }
@@ -254,7 +254,7 @@ impl MemoryStore for MemoryRepository {
              (SELECT version.entry_id FROM memory_versions AS version \
              JOIN memory_entries AS entry ON entry.id = version.entry_id \
              WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 \
-             AND version.author_id = ?3 AND version.written_at >= ?4)"
+             AND version.author_id = ?3 AND version.is_undo = 0 AND version.written_at >= ?4)"
         );
         let found = self.list(
             &query,

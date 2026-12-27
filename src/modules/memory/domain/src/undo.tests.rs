@@ -38,6 +38,17 @@ fn version(number: u32, title: &str, author: Author, time: i64) -> EntryVersion 
         has_person_word: author.is_person(),
         author,
         written_at: at(time),
+        is_undo: false,
+    }
+}
+
+/// The version that an undo makes of an earlier one.
+fn brought_back(earlier: &EntryVersion, number: u32, time: i64) -> EntryVersion {
+    EntryVersion {
+        number,
+        written_at: at(time),
+        is_undo: true,
+        ..earlier.clone()
     }
 }
 
@@ -209,17 +220,9 @@ fn the_waiting_proposals_of_the_agent_go_and_those_of_an_archived_entry_too() {
 #[test]
 fn an_undo_that_ran_leaves_nothing_to_undo() {
     let mut memory = Memory::default();
-    let mut brought_back = version(1, "a", agent(BEN), 10);
-    brought_back.number = 3;
-    brought_back.written_at = at(200);
-    memory.entry(
-        1,
-        vec![
-            version(1, "a", agent(BEN), 10),
-            version(2, "a", agent(ADA), 110),
-            brought_back,
-        ],
-    );
+    let right = version(1, "a", agent(BEN), 10);
+    let undone = brought_back(&right, 3, 200);
+    memory.entry(1, vec![right, version(2, "a", agent(ADA), 110), undone]);
     memory
         .entry(2, vec![version(1, "b", agent(ADA), 110)])
         .state = EntryState::Archived;
@@ -228,6 +231,44 @@ fn an_undo_that_ran_leaves_nothing_to_undo() {
 
     assert!(plan.is_empty());
     assert_eq!(plan.kept, Vec::new());
+}
+
+/// The words that the first undo took away stay away, whoever wrote the ones
+/// that it brought back.
+#[test]
+fn a_later_undo_does_not_undo_an_earlier_one() {
+    for author in [ADA, BEN] {
+        let mut memory = Memory::default();
+        let right = version(1, "a", agent(author), 10);
+        let undone = brought_back(&right, 3, 200);
+        memory.entry(1, vec![right, version(2, "a", agent(ADA), 110), undone]);
+
+        let source = UndoSource {
+            entries: memory.entries,
+            versions: memory.versions,
+            proposals: Vec::new(),
+        };
+        let plan = UndoPlan::of(source, author, at(150));
+
+        assert_eq!(plan, UndoPlan::default(), "{author}");
+    }
+}
+
+#[test]
+fn a_version_of_an_undo_is_no_later_change_of_its_author() {
+    let mut memory = Memory::default();
+    let right = version(1, "a", agent(BEN), 10);
+    let undone = brought_back(&right, 3, 200);
+    let again = version(4, "a", agent(ADA), 210);
+    memory.entry(
+        1,
+        vec![right, version(2, "a", agent(ADA), 110), undone, again],
+    );
+
+    let plan = memory.plan();
+
+    assert_eq!(plan.kept, Vec::new());
+    assert_eq!(plan.reverted[0].earlier.number, 1);
 }
 
 #[test]
