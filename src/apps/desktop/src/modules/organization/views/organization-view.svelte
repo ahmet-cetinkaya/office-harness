@@ -21,6 +21,7 @@
     roleText,
   } from "../../hierarchy";
   import { INITIAL_HOLD, type HoldSnapshot } from "../../hold";
+  import { memoryMarkText, NO_NEWS } from "../../memory";
   import { eventText, type NeedsYouItem } from "../../needs-you";
   import {
     agentHierarchy,
@@ -112,6 +113,8 @@
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
   let holdSnapshot = $state<HoldSnapshot>(INITIAL_HOLD);
   $effect(() => store.hold.subscribe((next) => (holdSnapshot = next)));
+  let memoryNews = $state.raw(NO_NEWS);
+  $effect(() => store.memory.subscribe((next) => (memoryNews = next)));
 
   const collapsedKeys = new SvelteSet<string>(INITIAL_COLLAPSED_KEYS);
   const itemByAgent = $derived(
@@ -232,6 +235,12 @@
       keepAwakeText: agentKeepAwakeText(agent, countdown.now),
       archived: null,
     };
+  }
+
+  // The keys of scopes and of their rows are the same.
+  function memoryMarkOf(row: OrganizationRow): string | null {
+    const news = memoryNews.get(row.key);
+    return news === undefined ? null : memoryMarkText(news);
   }
 
   const archivedIds = $derived(
@@ -702,6 +711,7 @@
           <OrganizationRowView
             {row}
             extras={extrasOf(row)}
+            memoryMark={memoryMarkOf(row)}
             isSelected={row.key === selectedKey}
             isTabStop={row.key === tabStopKey}
             isFocused={hasTreeFocus && row.key === focusedKey}

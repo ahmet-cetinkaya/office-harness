@@ -358,6 +358,7 @@
     void panel.setup.watch();
     void panel.backup.watch();
     void panel.protection.watch();
+    void panel.memory.watch();
     void osNotificationTap();
   });
 
@@ -372,6 +373,7 @@
     void panel.board.load();
     void panel.schedules.refresh();
     void panel.setup.connect();
+    void panel.memory.load();
   }
 
   // The office is loaded again on each new connection, because events that

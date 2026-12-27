@@ -1,10 +1,30 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script module lang="ts">
+  type PlaceTab = "overview" | "memory";
+
+  const PLACE_TABS: readonly PlaceTab[] = ["overview", "memory"];
+  const PLACE_TAB_LABELS: Record<PlaceTab, string> = {
+    overview: "Overview",
+    memory: "Memory",
+  };
+  const PLACE_TABPANEL_ID = "place-tabpanel";
+  const placeTabId = (name: PlaceTab): string => `place-tab-${name}`;
+</script>
+
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import Announcer from "$shared/ui/announcer.svelte";
   import Button from "$shared/ui/button.svelte";
+  import TabStrip from "$shared/ui/tab-strip.svelte";
   import { listStatusText } from "../../agent";
   import type { HierarchyController, HierarchyTree } from "../../hierarchy";
+  import {
+    MemoryTab,
+    newsText,
+    NO_MEMORY_NEWS,
+    NO_NEWS,
+    scopeKey,
+  } from "../../memory";
   import type { NeedsYouItem } from "../../needs-you";
   import { effectiveChoice, type PanelStore } from "../../panel";
   import {
@@ -46,6 +66,7 @@
   const HEADING_CLASS = "text-[13px] font-semibold text-fg";
   const LABEL_CLASS = "text-mut";
   const MISSING_FOLDER_ID = "place-folder-missing";
+  const MEMORY_LINE_ID = "place-memory-line";
   /** The tab stop of the Organization tree, where focus goes when the item is gone. */
   const TREE_TAB_STOP = '[role="tree"] [role="treeitem"][tabindex="0"]';
 
@@ -114,6 +135,18 @@
       });
     return () => (isCurrent = false);
   });
+
+  let memoryNews = $state.raw(NO_NEWS);
+  $effect(() => store.memory.subscribe((next) => (memoryNews = next)));
+  const placeNews = $derived(memoryNews.get(scopeKey(place)) ?? NO_MEMORY_NEWS);
+
+  /** The page opens on Overview each time a place is selected (0101/A2). */
+  let tab = $state<PlaceTab>("overview");
+  async function openMemory(): Promise<void> {
+    tab = "memory";
+    await tick();
+    document.getElementById(placeTabId("memory"))?.focus();
+  }
 
   let heading = $state<HTMLElement>();
   onMount(() => {
@@ -210,167 +243,205 @@
       <PlaceIcon kind={place.kind} />
       {team !== null ? `Team ${team.name}` : `Project ${project?.name}`}
     </h2>
-    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 p-3 text-ui">
-      <dt class={LABEL_CLASS}>Name</dt>
-      <dd class="flex min-w-0">
-        {#if isRenaming}
-          <RenameField
-            label={`New name for ${place.kind} ${placeName}`}
-            currentName={placeName}
-            rename={(name, expectedName) =>
-              renameTarget(place, name, expectedName, store, hierarchy)}
-            onclose={closeRename}
-            onleave={() => (isRenaming = false)}
-          />
-        {:else}
-          {placeName}
-        {/if}
-      </dd>
-      {#if team !== null}
-        <dt class={LABEL_CLASS}>Project</dt>
-        <dd class="flex flex-wrap items-center gap-2">
-          {projectNameOf(team.project_id)}
-          <Button
-            variant="secondary"
-            size="compact"
-            onclick={() =>
-              (placeRequest = { kind: "move_team", teamId: team.id })}
-          >
-            Move to
-          </Button>
-        </dd>
-        <dt class={LABEL_CLASS}>Lead</dt>
-        <dd class="flex flex-wrap items-center gap-2">
-          {#if team.lead === null}
-            {NO_LEAD_TEXT}
-          {:else}
-            {lead === null
-              ? team.lead.id
-              : `${lead.name}, ${listStatusText(lead, office.stoppingAgentIds.has(lead.id))}`}
+    <div class="self-start px-3 pt-3">
+      <TabStrip
+        label={`${place.kind === "team" ? "Team" : "Project"} parts`}
+        {tab}
+        tabs={PLACE_TABS}
+        labels={PLACE_TAB_LABELS}
+        tabId={placeTabId}
+        panelId={PLACE_TABPANEL_ID}
+        onshow={(next) => (tab = next)}
+      />
+    </div>
+    <div
+      role="tabpanel"
+      id={PLACE_TABPANEL_ID}
+      aria-labelledby={placeTabId(tab)}
+    >
+      {#if tab === "memory"}
+        <MemoryTab memory={store.memory} scope={place} />
+      {:else}
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 p-3 text-ui">
+          <dt class={LABEL_CLASS}>Name</dt>
+          <dd class="flex min-w-0">
+            {#if isRenaming}
+              <RenameField
+                label={`New name for ${place.kind} ${placeName}`}
+                currentName={placeName}
+                rename={(name, expectedName) =>
+                  renameTarget(place, name, expectedName, store, hierarchy)}
+                onclose={closeRename}
+                onleave={() => (isRenaming = false)}
+              />
+            {:else}
+              {placeName}
+            {/if}
+          </dd>
+          {#if team !== null}
+            <dt class={LABEL_CLASS}>Project</dt>
+            <dd class="flex flex-wrap items-center gap-2">
+              {projectNameOf(team.project_id)}
+              <Button
+                variant="secondary"
+                size="compact"
+                onclick={() =>
+                  (placeRequest = { kind: "move_team", teamId: team.id })}
+              >
+                Move to
+              </Button>
+            </dd>
+            <dt class={LABEL_CLASS}>Lead</dt>
+            <dd class="flex flex-wrap items-center gap-2">
+              {#if team.lead === null}
+                {NO_LEAD_TEXT}
+              {:else}
+                {lead === null
+                  ? team.lead.id
+                  : `${lead.name}, ${listStatusText(lead, office.stoppingAgentIds.has(lead.id))}`}
+              {/if}
+              <Button
+                variant="secondary"
+                size="compact"
+                onclick={() =>
+                  (placeRequest = {
+                    kind: team.lead === null ? "add_lead" : "change_lead",
+                    teamId: team.id,
+                  })}
+              >
+                {team.lead === null ? "Add lead" : "Change lead"}
+              </Button>
+            </dd>
+          {:else if project !== null}
+            <dt class={LABEL_CLASS}>Folder</dt>
+            <dd class="flex min-w-0 flex-col gap-1">
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="truncate font-mono" title={project.folder}>
+                  {project.folder}
+                </span>
+                <span class="shrink-0">
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    describedby={isFolderMissing
+                      ? MISSING_FOLDER_ID
+                      : undefined}
+                    onclick={() =>
+                      (placeRequest = {
+                        kind: "change_folder",
+                        projectId: project.id,
+                      })}
+                  >
+                    Change folder
+                  </Button>
+                </span>
+              </span>
+              {#if isFolderMissing}
+                <span id={MISSING_FOLDER_ID}>
+                  This folder does not exist on this machine.
+                </span>
+              {/if}
+            </dd>
+          {/if}
+          <dt class={LABEL_CLASS}>Agents</dt>
+          <dd>{counts === null ? "0 agents" : countsText(counts)}</dd>
+          {#if project !== null}
+            <dt class={LABEL_CLASS}>Teams</dt>
+            <dd>
+              {projectTeams.length === 0
+                ? "none"
+                : projectTeams.map((known) => known.name).join(", ")}
+            </dd>
+          {/if}
+          <dt class={LABEL_CLASS}>Memory</dt>
+          <dd class="flex flex-wrap items-center gap-2">
+            <span id={MEMORY_LINE_ID}>{newsText(placeNews)}</span>
+            <Button
+              variant="secondary"
+              size="compact"
+              describedby={MEMORY_LINE_ID}
+              onclick={() => void openMemory()}
+            >
+              Open
+            </Button>
+          </dd>
+        </dl>
+        <div class="flex flex-wrap gap-2 p-3">
+          {#if team !== null}
+            <Button
+              variant="secondary"
+              size="compact"
+              onclick={() =>
+                (placeRequest = { kind: "add_member", teamId: team.id })}
+            >
+              Add member
+            </Button>
+          {:else if project !== null}
+            <Button
+              variant="secondary"
+              size="compact"
+              onclick={() =>
+                (placeRequest = { kind: "new_team", projectId: project.id })}
+            >
+              New team
+            </Button>
+            <Button
+              variant="secondary"
+              size="compact"
+              onclick={() =>
+                (placeRequest = { kind: "new_agent", projectId: project.id })}
+            >
+              New agent
+            </Button>
           {/if}
           <Button
             variant="secondary"
             size="compact"
             onclick={() =>
               (placeRequest = {
-                kind: team.lead === null ? "add_lead" : "change_lead",
-                teamId: team.id,
+                kind: "from_template",
+                projectId: projectIdOfPlace,
+                teamId: team?.id ?? null,
               })}
           >
-            {team.lead === null ? "Add lead" : "Change lead"}
+            From template
           </Button>
-        </dd>
-      {:else if project !== null}
-        <dt class={LABEL_CLASS}>Folder</dt>
-        <dd class="flex min-w-0 flex-col gap-1">
-          <span class="flex min-w-0 items-center gap-2">
-            <span class="truncate font-mono" title={project.folder}>
-              {project.folder}
-            </span>
-            <span class="shrink-0">
-              <Button
-                variant="secondary"
-                size="compact"
-                describedby={isFolderMissing ? MISSING_FOLDER_ID : undefined}
-                onclick={() =>
-                  (placeRequest = {
-                    kind: "change_folder",
-                    projectId: project.id,
-                  })}
-              >
-                Change folder
-              </Button>
-            </span>
-          </span>
-          {#if isFolderMissing}
-            <span id={MISSING_FOLDER_ID}>
-              This folder does not exist on this machine.
-            </span>
+          <Button
+            bind:element={renameButton}
+            variant="secondary"
+            size="compact"
+            onclick={() => (isRenaming = true)}
+          >
+            Rename
+          </Button>
+          {#if team !== null}
+            <Button
+              variant="outline-danger"
+              size="compact"
+              onclick={() =>
+                (placeRequest = { kind: "delete_team", teamId: team.id })}
+            >
+              Delete team
+            </Button>
+          {:else if project !== null}
+            <Button
+              variant="outline-danger"
+              size="compact"
+              onclick={() =>
+                (placeRequest = {
+                  kind: "delete_project",
+                  projectId: project.id,
+                })}
+            >
+              Delete project
+            </Button>
           {/if}
-        </dd>
-      {/if}
-      <dt class={LABEL_CLASS}>Agents</dt>
-      <dd>{counts === null ? "0 agents" : countsText(counts)}</dd>
-      {#if project !== null}
-        <dt class={LABEL_CLASS}>Teams</dt>
-        <dd>
-          {projectTeams.length === 0
-            ? "none"
-            : projectTeams.map((known) => known.name).join(", ")}
-        </dd>
-      {/if}
-    </dl>
-    <div class="flex flex-wrap gap-2 p-3">
-      {#if team !== null}
-        <Button
-          variant="secondary"
-          size="compact"
-          onclick={() =>
-            (placeRequest = { kind: "add_member", teamId: team.id })}
-        >
-          Add member
-        </Button>
-      {:else if project !== null}
-        <Button
-          variant="secondary"
-          size="compact"
-          onclick={() =>
-            (placeRequest = { kind: "new_team", projectId: project.id })}
-        >
-          New team
-        </Button>
-        <Button
-          variant="secondary"
-          size="compact"
-          onclick={() =>
-            (placeRequest = { kind: "new_agent", projectId: project.id })}
-        >
-          New agent
-        </Button>
-      {/if}
-      <Button
-        variant="secondary"
-        size="compact"
-        onclick={() =>
-          (placeRequest = {
-            kind: "from_template",
-            projectId: projectIdOfPlace,
-            teamId: team?.id ?? null,
-          })}
-      >
-        From template
-      </Button>
-      <Button
-        bind:element={renameButton}
-        variant="secondary"
-        size="compact"
-        onclick={() => (isRenaming = true)}
-      >
-        Rename
-      </Button>
-      {#if team !== null}
-        <Button
-          variant="outline-danger"
-          size="compact"
-          onclick={() =>
-            (placeRequest = { kind: "delete_team", teamId: team.id })}
-        >
-          Delete team
-        </Button>
-      {:else if project !== null}
-        <Button
-          variant="outline-danger"
-          size="compact"
-          onclick={() =>
-            (placeRequest = { kind: "delete_project", projectId: project.id })}
-        >
-          Delete project
-        </Button>
+        </div>
+        {#if placeResult !== null}
+          <p data-place-result class="px-3 text-ui text-mut">{placeResult}</p>
+        {/if}
       {/if}
     </div>
-    {#if placeResult !== null}
-      <p data-place-result class="px-3 text-ui text-mut">{placeResult}</p>
-    {/if}
   {/if}
 </section>
 

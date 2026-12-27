@@ -40,6 +40,7 @@ import {
   type FileFixture,
   type FixtureContent,
 } from "./file-fixture";
+import type {} from "./mock-memory";
 
 /** One seeded agent with the fields the 0003 suites assert on. The mock
  * answers them on every agent it returns; left out, the office holds none. */
@@ -4715,6 +4716,12 @@ export async function installMockCore(
       if (setupRefusal !== undefined) {
         setupRefusals.delete(kind);
         refuse("invalid", setupRefusal);
+      }
+      if (
+        kind.startsWith("memory.") &&
+        !kind.startsWith("memory.delete_question.")
+      ) {
+        return window.__mockMemory?.answer(kind, fields) ?? { scopes: [] };
       }
       switch (kind) {
         case "office.protection":
