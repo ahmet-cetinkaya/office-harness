@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use kernel::Timestamp;
+use memory_domain::{EntryState, EntryVersion, MemoryEntry, MemoryId, Proposal, Scope};
+
+use crate::common::errors::MemoryApplicationError;
+
+/// The kept entries. Each write is one step: it is kept whole or not at all,
+/// and it removes what is then over a cap of 0100/FR-007. Every method fails
+/// only with `Storage`.
+#[allow(clippy::missing_errors_doc, reason = "the trait names the one error")]
+pub trait MemoryStore: Send + Sync {
+    fn entry(&self, id: MemoryId) -> Result<Option<MemoryEntry>, MemoryApplicationError>;
+
+    /// The kept versions of an entry, the newest first.
+    fn versions(&self, id: MemoryId) -> Result<Vec<EntryVersion>, MemoryApplicationError>;
+
+    /// The changes that were proposed for an entry, the newest first.
+    fn proposals(&self, entry_id: MemoryId) -> Result<Vec<Proposal>, MemoryApplicationError>;
+
+    /// The active entry of the scope whose title has this key.
+    fn active_titled(
+        &self,
+        scope: &Scope,
+        title_key: &str,
+    ) -> Result<Option<MemoryId>, MemoryApplicationError>;
+
+    /// Every active entry of the scope.
+    fn active_entries(&self, scope: &Scope) -> Result<Vec<MemoryEntry>, MemoryApplicationError>;
+
+    /// The pinned active entries of every scope, the newest pin first.
+    fn pinned_entries(&self) -> Result<Vec<MemoryEntry>, MemoryApplicationError>;
+
+    fn active_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
+
+    /// Proposed entries and proposed changes in the scope.
+    fn waiting_count_in(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
+
+    /// Proposed entries and proposed changes of the agent in every scope.
+    fn waiting_count_of(&self, agent_id: &str) -> Result<usize, MemoryApplicationError>;
+
+    /// How often agents replaced the entry after `since`.
+    fn agent_replaces_after(
+        &self,
+        id: MemoryId,
+        since: Timestamp,
+    ) -> Result<usize, MemoryApplicationError>;
+
+    /// Keeps a new entry and its first version.
+    fn insert(&self, entry: &MemoryEntry) -> Result<(), MemoryApplicationError>;
+
+    /// Keeps the time of the last read of an entry.
+    fn mark_read(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError>;
+
+    /// Makes `version` the current one of an entry.
+    fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError>;
+
+    fn propose_change(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError>;
+
+    fn set_state(
+        &self,
+        id: MemoryId,
+        state: EntryState,
+        at: Timestamp,
+    ) -> Result<(), MemoryApplicationError>;
+
+    fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError>;
+
+    /// Every scope that has an entry.
+    fn scopes(&self) -> Result<Vec<Scope>, MemoryApplicationError>;
+
+    /// The entries of the scope in every state.
+    fn entry_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
+
+    /// Removes every entry of the scope with its versions and proposals.
+    fn delete_scope(&self, scope: &Scope) -> Result<(), MemoryApplicationError>;
+
+    /// Replaces values in the texts of every entry, version, and proposal in
+    /// every state, within the rules of 0100/D10, and says how many changed.
+    fn replace_values(
+        &self,
+        replace: &dyn Fn(&str) -> String,
+    ) -> Result<usize, MemoryApplicationError>;
+}

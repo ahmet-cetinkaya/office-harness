@@ -30,6 +30,7 @@ fn wide_limits() -> RateLimits {
         board_change: 100,
         schedule_change: 100,
         structure_change: 100,
+        memory_write: 100,
     }
 }
 
@@ -590,4 +591,35 @@ fn a_released_structure_slot_is_free_again_in_the_window() {
         ),
         Ok(())
     );
+}
+
+#[test]
+fn a_memory_write_over_the_limit_passes_once_a_slot_is_given_back() {
+    let limits = RateLimits {
+        memory_write: 20,
+        ..wide_limits()
+    };
+    assert_passes_limit_then_refuses(
+        AgentAction::MemoryWrite,
+        &limits,
+        LimitKind::MemoryWrite,
+        20,
+    );
+
+    let one = RateLimits {
+        memory_write: 1,
+        ..wide_limits()
+    };
+    let mut windows = RateWindows::default();
+    for second in 0..2 {
+        windows
+            .try_take(
+                id(SENDER),
+                AgentAction::MemoryWrite,
+                &one,
+                at_seconds(second),
+            )
+            .expect("free slot");
+        windows.release_memory_write(id(SENDER), at_seconds(second));
+    }
 }

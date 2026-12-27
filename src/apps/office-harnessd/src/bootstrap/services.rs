@@ -24,6 +24,9 @@ use hierarchy_infrastructure::persistence::migrations::{
     LEDGER_TABLE as HIERARCHY_LEDGER_TABLE, SCRIPTS as HIERARCHY_SCRIPTS,
 };
 use kernel::TextRedactor;
+use memory_infrastructure::persistence::{
+    LEDGER_TABLE as MEMORY_LEDGER_TABLE, SCRIPTS as MEMORY_SCRIPTS,
+};
 use notification_application::commands::needs_you::NeedsYouClearReason;
 use notification_infrastructure::persistence::{
     LEDGER_TABLE as NOTIFICATION_LEDGER_TABLE, SCRIPTS as NOTIFICATION_SCRIPTS,
@@ -42,12 +45,12 @@ use template_infrastructure::persistence::{
 use super::start_maintenance::clear_freed_text;
 use super::{
     AccessServices, AgentServices, BackupServices, BoardServices, HierarchyServices, LoginSetup,
-    NotificationServices, ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts,
-    TemplateServices, TerminalServices, build_access_services, build_agent_services,
-    build_backup_services, build_board_services, build_hierarchy_services,
-    build_notification_services, build_schedule_services, build_secret_services,
-    build_template_services, build_terminal_services, open_database, refuse_memory_dumps,
-    run_migrations,
+    MemoryServices, NotificationServices, ScheduleServices, SecretServices, ServerLog,
+    StartupError, StorageAlerts, TemplateServices, TerminalServices, build_access_services,
+    build_agent_services, build_backup_services, build_board_services, build_hierarchy_services,
+    build_memory_services, build_notification_services, build_schedule_services,
+    build_secret_services, build_template_services, build_terminal_services, open_database,
+    refuse_memory_dumps, run_migrations,
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
@@ -79,6 +82,7 @@ pub struct Services {
     pub template: TemplateServices,
     pub schedule: ScheduleServices,
     pub board: BoardServices,
+    pub memory: MemoryServices,
     /// The data folder as an agent may not reach it through the server
     /// (0080/FR-001).
     pub data_folder: DataFolderGuard,
@@ -136,6 +140,7 @@ pub fn migrate_all(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
     run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
+    run_migrations(connection, MEMORY_LEDGER_TABLE, MEMORY_SCRIPTS, &[])?;
     // The hierarchy ledger guards no hand-edited data, so it needs no checks.
     run_migrations(connection, HIERARCHY_LEDGER_TABLE, HIERARCHY_SCRIPTS, &[])?;
     Ok(())
@@ -359,6 +364,12 @@ pub fn start_with(
         .connect(Arc::new(BriefingQueueBridge::new(
             &hierarchy.send_directive,
         )));
+    let memory = build_memory_services(
+        &connection,
+        (Arc::clone(&hierarchy.tree), Arc::clone(&agent_bridge_store)),
+        agent.briefing_texts.clone(),
+        (storage_alerts.clone(), log),
+    );
     let secret = build_secret_services(
         &connection,
         config,
@@ -369,7 +380,7 @@ pub fn start_with(
             &connection,
             Arc::clone(&agent_bridge_store),
             Arc::clone(&agent.handlers),
-            needs_you_bridge.clone(),
+            (needs_you_bridge.clone(), Arc::clone(&memory.replace_values)),
             events.clone(),
             (storage_alerts.clone(), log.clone()),
         )),
@@ -395,7 +406,7 @@ pub fn start_with(
     )?;
     let backup = build_backup_services(
         &connection,
-        Arc::clone(&hierarchy.holds),
+        (Arc::clone(&hierarchy.holds), memory.texts.clone()),
         Arc::clone(&agent_bridge_store),
         Arc::clone(&template.templates),
         agent.record_action.clone(),
@@ -417,6 +428,7 @@ pub fn start_with(
         template,
         schedule,
         board,
+        memory,
         data_folder,
         documents,
         secret,

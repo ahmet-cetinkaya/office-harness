@@ -4,7 +4,7 @@
 //! the kinds, the fields each takes and no others, and the shape of each
 //! answer.
 
-use backup_application::{ExportNotice, ExportPrepared};
+use backup_application::{ExportNotice, ExportPrepared, MemoryLeftOut, MemorySummary};
 use backup_domain::Counts;
 use serde_json::{Map, Value, json};
 use wire::Request;
@@ -114,6 +114,14 @@ pub(crate) fn counts_json(counts: &Counts) -> Value {
         "cards": counts.cards,
         "tasks": counts.tasks,
         "task_sessions": counts.task_sessions,
+        "memory_entries": counts.memory_entries,
+    })
+}
+
+pub(crate) fn memory_json(memory: &MemorySummary) -> Value {
+    json!({
+        "pinned_titles": memory.pinned_titles,
+        "left_out": memory.left_out.map(MemoryLeftOut::as_str),
     })
 }
 
@@ -132,5 +140,6 @@ pub(crate) fn prepared_json(prepared: &ExportPrepared) -> Value {
         "size_bytes": prepared.size_bytes,
         "notice": notice_json(&prepared.notice),
         "counts": counts_json(&prepared.counts),
+        "memory": memory_json(&prepared.memory),
     })
 }

@@ -8,6 +8,9 @@ use backup_domain::{
     Project, Repeat, RepeatKind, Schedule, Target, Task, TaskSession, Team, Template, TemplateKind,
     read,
 };
+use backup_domain::{
+    MemoryAuthor, MemoryAuthorKind, MemoryEntry, MemoryKind, MemoryScope, MemoryState,
+};
 use serde_json::json;
 
 use super::*;
@@ -35,7 +38,7 @@ struct CountingRecorder {
 }
 
 impl BackupRecorder for CountingRecorder {
-    fn record_export(&self, counts: &Counts) -> Result<(), BackupError> {
+    fn record_export(&self, counts: &Counts, _memory: &MemorySummary) -> Result<(), BackupError> {
         self.recorded.lock().unwrap().push(counts.clone());
         Ok(())
     }
@@ -328,13 +331,16 @@ fn chunks_come_in_order_and_the_last_is_marked() {
 fn done_records_once_with_counts_only() {
     let fixture = fixture(office_with_every_kind(), 0);
     let prepared = fixture.service.prepare().unwrap();
-    let counts = fixture.service.done(&prepared.export_id).unwrap();
-    assert_eq!(counts, prepared.counts);
+    let done = fixture.service.done(&prepared.export_id).unwrap();
+    assert_eq!(done.counts, prepared.counts);
     assert_eq!(
         fixture.service.done(&prepared.export_id),
         Err(BackupError::UnknownExport)
     );
-    assert_eq!(*fixture.recorder.recorded.lock().unwrap(), vec![counts]);
+    assert_eq!(
+        *fixture.recorder.recorded.lock().unwrap(),
+        vec![done.counts]
+    );
 }
 
 #[test]
@@ -397,4 +403,86 @@ fn two_exports_of_one_office_are_equal_byte_for_byte() {
     let first_bytes = whole_text(&fixture.service, &first.export_id);
     let second = fixture.service.prepare().unwrap();
     assert_eq!(first_bytes, whole_text(&fixture.service, &second.export_id));
+}
+
+fn memory_entry(title: &str, text: String) -> MemoryEntry {
+    MemoryEntry {
+        scope: MemoryScope::Project("p1".to_owned()),
+        state: MemoryState::Active,
+        title: title.to_owned(),
+        text,
+        kind: MemoryKind::Fact,
+        source: None,
+        author: MemoryAuthor {
+            kind: MemoryAuthorKind::Person,
+            name: "You".to_owned(),
+        },
+        has_person_word: true,
+        changed_at: 3,
+        pinned_at: Some(4),
+        changes: Vec::new(),
+    }
+}
+
+fn office_with_memory(texts: impl IntoIterator<Item = String>) -> OfficeDocument {
+    let mut document = office_with_every_kind();
+    document.memory_entries = texts
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| memory_entry(&format!("Entry\u{7} {index}"), text))
+        .collect();
+    document
+}
+
+/// The whole text of a prepared export, read as the office reads a file.
+fn exported(fixture: &Fixture, export_id: &str) -> OfficeDocument {
+    let mut bytes = Vec::new();
+    for index in 0.. {
+        let chunk = fixture.service.chunk(export_id, index).unwrap();
+        bytes.extend(chunk.data);
+        if chunk.last {
+            break;
+        }
+    }
+    backup_domain::read(&bytes).unwrap()
+}
+
+#[test]
+fn the_memory_is_in_a_file_of_its_own_version_and_its_pinned_titles_are_told() {
+    let fixture = fixture(office_with_memory(["one".to_owned()]), 0);
+
+    let prepared = fixture.service.prepare().unwrap();
+
+    assert_eq!(prepared.counts.memory_entries, 1);
+    assert_eq!(prepared.memory.pinned_titles, ["Entry␇ 0"]);
+    assert_eq!(prepared.memory.left_out, None);
+    let file = exported(&fixture, &prepared.export_id);
+    assert_eq!(file.version, backup_domain::MEMORY_VERSION);
+    assert_eq!(file.memory_entries.len(), 1);
+}
+
+/// 0100/FR-008: said before the write and in the result, and the file is one
+/// that an older build reads.
+#[test]
+fn a_memory_that_is_too_large_is_left_out_and_said_so() {
+    let over_its_part = office_with_memory([
+        "m".repeat(MAX_MEMORY_BYTES / 2),
+        "n".repeat(MAX_MEMORY_BYTES / 2),
+    ]);
+    let mut over_the_file = office_with_memory(["m".repeat(4_096)]);
+    over_the_file.agents[0].startup_prompt = Some("p".repeat(MAX_FILE_BYTES - 5_000));
+    for document in [over_its_part, over_the_file] {
+        let fixture = fixture(document, 0);
+
+        let prepared = fixture.service.prepare().unwrap();
+
+        assert_eq!(prepared.memory.left_out, Some(MemoryLeftOut::TooLarge));
+        assert_eq!(prepared.memory.pinned_titles.len(), 0);
+        assert_eq!(prepared.counts.memory_entries, 0);
+        let file = exported(&fixture, &prepared.export_id);
+        assert_eq!(file.version, backup_domain::FORMAT_VERSION);
+        assert_eq!(file.memory_entries.len(), 0);
+        let done = fixture.service.done(&prepared.export_id).unwrap();
+        assert_eq!(done.memory, prepared.memory);
+    }
 }

@@ -82,6 +82,7 @@ fn given_row(case: &Case, text: &str, way: BriefingWay) -> GivenBriefing {
     GivenBriefing {
         agent_id: case.agent.id,
         text: text.to_owned(),
+        compared_text: Some(text.to_owned()),
         given_at: Timestamp::from_unix_millis(SESSION_STARTED_MILLIS),
         way,
         source: BriefingSource::SessionStart,

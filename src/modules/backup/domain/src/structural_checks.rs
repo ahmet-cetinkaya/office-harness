@@ -12,7 +12,9 @@ use serde_json::Value;
 
 use crate::links::Link;
 use crate::placeholders::is_named_placeholder;
-use crate::records::{Agent, Hold, Maker, OfficeDocument, Schedule, Target, TemplateKind};
+use crate::records::{
+    Agent, Hold, Maker, MemoryEntry, MemoryScope, OfficeDocument, Schedule, Target, TemplateKind,
+};
 use crate::refusal::Refusal;
 use crate::string_walk::first_string_where;
 
@@ -193,6 +195,18 @@ fn check_links(document: &OfficeDocument, refs: &Refs<'_>) -> Result<(), Refusal
             "agent",
             &session.agent,
             &refs.agents,
+        )?;
+    }
+    for (index, entry) in document.memory_entries.iter().enumerate() {
+        let (reference, known) = match &entry.scope {
+            MemoryScope::Project(reference) => (reference, &refs.projects),
+            MemoryScope::Team(reference) => (reference, &refs.teams),
+        };
+        resolve_optional(
+            &format!("memory_entries[{index}]"),
+            "scope",
+            Some(reference),
+            known,
         )?;
     }
     Ok(())
@@ -411,6 +425,25 @@ fn check_times(document: &OfficeDocument, now_ms: i64) -> Result<(), Refusal> {
         let record = format!("task_sessions[{index}]");
         check(record.clone(), "started_at", session.started_at)?;
         check(record, "last_used_at", session.last_used_at)?;
+    }
+    for (index, entry) in document.memory_entries.iter().enumerate() {
+        check_memory_times(index, entry, &check)?;
+    }
+    Ok(())
+}
+
+fn check_memory_times(
+    index: usize,
+    entry: &MemoryEntry,
+    check: &impl Fn(String, &str, i64) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    let record = format!("memory_entries[{index}]");
+    check(record.clone(), "changed_at", entry.changed_at)?;
+    if let Some(pinned_at) = entry.pinned_at {
+        check(record.clone(), "pinned_at", pinned_at)?;
+    }
+    for change in &entry.changes {
+        check(record.clone(), "changes.made_at", change.made_at)?;
     }
     Ok(())
 }

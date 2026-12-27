@@ -183,7 +183,7 @@ fn a_data_folder_entry_in_neither_list_fails() {
 
 #[test]
 fn the_carried_lines_are_sorted_and_name_columns_and_settings() {
-    let lines = carried_lines();
+    let lines = carried_lines(backup_domain::FORMAT_VERSION);
 
     assert!(lines.is_sorted(), "the lines are in order");
     assert!(lines.contains(&"column agent_agents.name".to_owned()));
@@ -243,22 +243,22 @@ fn lines_changed_without_a_new_version(lines: &[String], snapshot: &[String]) ->
 }
 
 #[test]
-fn the_carried_lines_equal_the_snapshot_of_the_current_format_version() {
-    let gaps = lines_changed_without_a_new_version(
-        &carried_lines(),
-        &snapshot_of(backup_domain::FORMAT_VERSION),
-    );
+fn the_carried_lines_equal_the_snapshot_of_their_format_version() {
+    for version in [backup_domain::FORMAT_VERSION, backup_domain::MEMORY_VERSION] {
+        let gaps =
+            lines_changed_without_a_new_version(&carried_lines(version), &snapshot_of(version));
 
-    assert!(
-        gaps.is_empty(),
-        "change FORMAT_VERSION and add its snapshot: {gaps:#?}"
-    );
+        assert!(
+            gaps.is_empty(),
+            "add a format version and its snapshot: {gaps:#?}"
+        );
+    }
 }
 
 #[test]
 fn a_changed_carried_line_with_the_same_format_version_fails() {
     let snapshot = snapshot_of(backup_domain::FORMAT_VERSION);
-    let mut lines = carried_lines();
+    let mut lines = carried_lines(backup_domain::FORMAT_VERSION);
     lines.push("column agent_agents.extra".to_owned());
     lines.retain(|line| line != "column agent_agents.name");
 
@@ -297,7 +297,7 @@ fn the_keep_awake_switch_is_not_carried_and_its_state_table_is_runtime_state() {
         .expect("the state table is listed");
     assert!(matches!(state_table.1, TableCoverage::NotCarried(_)));
     assert!(
-        !carried_lines()
+        !carried_lines(backup_domain::FORMAT_VERSION)
             .iter()
             .any(|line| line.contains("keep_awake")),
         "no keep-awake line is carried"

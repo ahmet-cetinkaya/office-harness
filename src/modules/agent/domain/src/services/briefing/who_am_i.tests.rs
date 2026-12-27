@@ -47,6 +47,7 @@ fn facts() -> BriefingFacts {
             server_file: "OFFICE_HARNESS_SERVER_FILE".to_owned(),
         },
         language: None,
+        memory: None,
     }
 }
 

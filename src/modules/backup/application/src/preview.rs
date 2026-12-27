@@ -15,6 +15,7 @@ use kernel::visible_text;
 use serde::{Deserialize, Serialize};
 
 use crate::error::BackupError;
+use crate::memory_summary::pinned_titles;
 
 /// The two switches that let agents act on schedules and definitions. A
 /// person who turned one off must see it first (SC-012).
@@ -28,6 +29,7 @@ const FOLDER_OF_ANOTHER_SYSTEM: &str = "is not an absolute path on this system. 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preview {
     pub counts: PreviewCounts,
+    pub memory: PreviewMemory,
     pub projects: Vec<PreviewProject>,
     pub agents: Vec<PreviewAgent>,
     pub schedules: Vec<PreviewSchedule>,
@@ -45,6 +47,13 @@ pub struct PreviewCounts {
     pub cards: u64,
     pub tasks: u64,
     pub task_sessions: u64,
+    pub memory_entries: u64,
+}
+
+/// The memory entries that the briefing of an agent will name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviewMemory {
+    pub pinned_titles: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +130,10 @@ impl Preview {
                 cards: document.cards.len() as u64,
                 tasks: document.tasks.len() as u64,
                 task_sessions: document.task_sessions.len() as u64,
+                memory_entries: document.memory_entries.len() as u64,
+            },
+            memory: PreviewMemory {
+                pinned_titles: pinned_titles(document),
             },
             projects: document
                 .projects

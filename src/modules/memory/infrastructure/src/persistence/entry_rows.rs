@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The columns of the entry tables as values of the domain. Stored words are
+//! not checked against the text rules again: a replaced secret may have made
+//! one longer.
+
+use std::str::FromStr;
+
+use kernel::Timestamp;
+use memory_domain::{Author, Content, EntryVersion, MemoryEntry, Proposal, Scope};
+use rusqlite::Row;
+use rusqlite::types::Type;
+
+/// The words and the author, in the order that `content` and `author` read.
+pub(super) const SELECT_ENTRY: &str = "SELECT title, text, kind, source, author_kind, author_id, \
+     author_name, id, scope_kind, scope_id, state, version, has_person_word, changed_at, \
+     last_read_at, pinned_at FROM memory_entries";
+pub(super) const SELECT_VERSION: &str = "SELECT title, text, kind, source, author_kind, author_id, \
+     author_name, number, has_person_word, written_at FROM memory_versions";
+pub(super) const SELECT_PROPOSAL: &str = "SELECT title, text, kind, source, author_kind, \
+     author_id, author_name, id, entry_id, base_version, made_at, state FROM memory_proposals";
+
+const REJECTED: &str = "rejected";
+
+pub(super) fn read_entry(row: &Row<'_>) -> rusqlite::Result<MemoryEntry> {
+    Ok(MemoryEntry {
+        content: content(row)?,
+        author: author(row)?,
+        id: word(row, 7)?,
+        scope: Scope {
+            kind: word(row, 8)?,
+            id: row.get(9)?,
+        },
+        state: word(row, 10)?,
+        version: row.get(11)?,
+        has_person_word: row.get(12)?,
+        changed_at: Timestamp::from_unix_millis(row.get(13)?),
+        last_read_at: row
+            .get::<_, Option<i64>>(14)?
+            .map(Timestamp::from_unix_millis),
+        pinned_at: row
+            .get::<_, Option<i64>>(15)?
+            .map(Timestamp::from_unix_millis),
+    })
+}
+
+pub(super) fn read_scope(row: &Row<'_>) -> rusqlite::Result<Scope> {
+    Ok(Scope {
+        kind: word(row, 0)?,
+        id: row.get(1)?,
+    })
+}
+
+pub(super) fn read_version(row: &Row<'_>) -> rusqlite::Result<EntryVersion> {
+    Ok(EntryVersion {
+        content: content(row)?,
+        author: author(row)?,
+        number: row.get(7)?,
+        has_person_word: row.get(8)?,
+        written_at: Timestamp::from_unix_millis(row.get(9)?),
+    })
+}
+
+pub(super) fn read_proposal(row: &Row<'_>) -> rusqlite::Result<Proposal> {
+    Ok(Proposal {
+        content: content(row)?,
+        author: author(row)?,
+        id: word(row, 7)?,
+        entry_id: word(row, 8)?,
+        base_version: row.get(9)?,
+        made_at: Timestamp::from_unix_millis(row.get(10)?),
+        is_rejected: row.get::<_, String>(11)? == REJECTED,
+    })
+}
+
+fn content(row: &Row<'_>) -> rusqlite::Result<Content> {
+    Ok(Content {
+        title: row.get(0)?,
+        text: row.get(1)?,
+        kind: word(row, 2)?,
+        source: row.get(3)?,
+    })
+}
+
+fn author(row: &Row<'_>) -> rusqlite::Result<Author> {
+    Ok(Author {
+        kind: word(row, 4)?,
+        agent_id: row.get(5)?,
+        name: row.get(6)?,
+    })
+}
+
+/// A column that holds one of a set of words, or an id.
+pub(super) fn word<T>(row: &Row<'_>, column: usize) -> rusqlite::Result<T>
+where
+    T: FromStr,
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
+    row.get::<_, String>(column)?.parse().map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(column, Type::Text, Box::new(error))
+    })
+}

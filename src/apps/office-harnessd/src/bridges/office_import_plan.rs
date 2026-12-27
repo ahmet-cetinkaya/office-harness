@@ -13,7 +13,8 @@ use board_infrastructure::persistence::backup_store::{self as board_store, Board
 use hierarchy_domain::TeamId;
 use hierarchy_infrastructure::persistence::HierarchyBackupRows;
 use hierarchy_infrastructure::persistence::backup_store as hierarchy_store;
-use kernel::{AgentId, ProjectId};
+use kernel::{AgentId, ProjectId, TextRedactor, Timestamp, visible_text};
+use memory_infrastructure::persistence::backup_store::{self as memory_store, MemoryBackupRow};
 use rusqlite::Transaction;
 use schedule_infrastructure::persistence::backup_store::{
     self as schedule_store, ScheduleBackupRows,
@@ -26,6 +27,7 @@ use super::backup_mapping::ImportIds;
 use super::backup_mapping::agents::import_agents;
 use super::backup_mapping::cards::import_cards;
 use super::backup_mapping::hierarchy::import_hierarchy;
+use super::backup_mapping::memory::import_memory;
 use super::backup_mapping::schedules::import_schedules;
 use super::backup_mapping::templates::import_templates;
 use super::office_backup_rules_bridge::storage_error;
@@ -36,13 +38,19 @@ pub(super) struct ImportPlan {
     templates: TemplateBackupRows,
     schedules: ScheduleBackupRows,
     cards: BoardBackupRows,
+    memory: Vec<MemoryBackupRow>,
     imported_at: i64,
 }
 
 impl ImportPlan {
     /// Gives every project, agent, and team its new id, then maps every
-    /// record to the rows of its module.
-    pub(super) fn of(document: &OfficeDocument, imported_at: i64) -> Result<Self, BackupError> {
+    /// record to the rows of its module. `redactor` replaces the values that
+    /// this office keeps secret in the memory entries.
+    pub(super) fn of(
+        document: &OfficeDocument,
+        imported_at: i64,
+        redactor: &dyn TextRedactor,
+    ) -> Result<Self, BackupError> {
         let ids = new_ids(document);
         let agent_names: HashMap<String, String> = document
             .agents
@@ -63,6 +71,7 @@ impl ImportPlan {
             templates: import_templates(&document.templates, imported_at),
             schedules: import_schedules(&document.schedules, &ids, &agent_names),
             cards: import_cards(&document.cards, &ids),
+            memory: import_memory(&document.memory_entries, &ids, redactor),
             imported_at,
         })
     }
@@ -74,7 +83,10 @@ impl ImportPlan {
         hierarchy_store::write(transaction, &self.hierarchy).map_err(storage_error)?;
         template_store::write(transaction, &self.templates).map_err(storage_error)?;
         board_store::write(transaction, &self.cards).map_err(storage_error)?;
-        schedule_store::write(transaction, &self.schedules, self.imported_at).map_err(storage_error)
+        schedule_store::write(transaction, &self.schedules, self.imported_at)
+            .map_err(storage_error)?;
+        let imported_at = Timestamp::from_unix_millis(self.imported_at);
+        memory_store::write(transaction, &self.memory, imported_at).map_err(storage_error)
     }
 
     /// The records that the write makes: a task session of an agent that the
@@ -89,7 +101,17 @@ impl ImportPlan {
             cards: self.cards.cards.len() as u64,
             tasks: self.agents.tasks.len() as u64,
             task_sessions: self.agents.task_sessions.len() as u64,
+            memory_entries: self.memory.len() as u64,
         }
+    }
+
+    /// The titles of the pinned memory entries, in visible form.
+    pub(super) fn pinned_titles(&self) -> Vec<String> {
+        self.memory
+            .iter()
+            .filter(|row| row.entry.pinned_at.is_some())
+            .map(|row| visible_text(&row.entry.content.title))
+            .collect()
     }
 
     /// The off reason of each schedule, in the order of the file.

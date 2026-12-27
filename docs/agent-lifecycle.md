@@ -10,6 +10,8 @@ When the background server stops while agents run (a crash, a logout, a restart 
 - The office watches each start for 20 seconds. When a continued session ends by itself in that time, the office starts the agent once in a new session. That start is in the agent's action record with the office as actor and the reason, because the CLI's earlier context was not carried over. When that new session also ends within 20 seconds, the office does not start the agent again: it puts the agent on hold with the reason and notifies you once.
 - Any end of the CLI within the 20 seconds counts, whatever its exit code. A command that ends quickly by design is started twice and then held; uncheck such agents.
 
+Each start gives the agent the briefing of that moment, with the titles that are pinned in the memory of its team and its project then. A pin that changes while the agent runs types nothing into its terminal; the agent gets it at its next start, or with the next briefing note.
+
 The shapes of the requests are in [the resume protocol](../specs/changes/archive/0013-bulk-resume/contracts/resume-protocol.md).
 
 ### Leftover processes after an unclean stop

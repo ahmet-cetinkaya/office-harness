@@ -36,6 +36,7 @@ impl RateLimitSource for SettingsRateLimits {
                 board_change: settings.limit_board_changes_per_agent,
                 schedule_change: settings.limit_schedule_changes_per_agent,
                 structure_change: settings.limit_structure_changes_per_agent,
+                memory_write: settings.limit_memory_writes_per_agent,
             },
             Err(error) => {
                 self.log.error(&format!(

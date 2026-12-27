@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 shape: full
 capability: project-team-memory
 approved_by: Ahmet Çetinkaya
