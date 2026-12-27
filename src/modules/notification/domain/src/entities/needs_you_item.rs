@@ -29,9 +29,9 @@ pub struct NeedsYouItem {
     /// The agent's latest report for the person, kept through later events
     /// until the item leaves (0015/FR-008).
     pub report: Option<ItemReport>,
-    /// The item has recorded only changes to `waiting for input`: no bell,
-    /// end, hold, or report. Such an item is the one an idle sleep may
-    /// pass over (0022 D6).
+    /// The item has recorded only waits for input and permission asks: no
+    /// bell, end, hold, or report. Nothing sets it back to true (0022 D6,
+    /// 0112).
     pub waits_only: bool,
     /// UUID v4 of the latest event; a new one at each recorded event, so an
     /// item that left and came back never repeats a shown state.
@@ -91,6 +91,14 @@ impl NeedsYouItem {
         }
         self.latest_session = session;
         self
+    }
+
+    /// A waiting item (0022 Terms, changed by 0112): every ask that it
+    /// recorded has ended, and the agent only waits. An idle sleep may pass
+    /// over it.
+    #[must_use]
+    pub fn is_waiting_item(&self) -> bool {
+        self.waits_only && self.latest.kind == AttentionKind::WaitingForInput
     }
 
     /// Whether the person may answer from this item: a report, or a wait for
@@ -264,10 +272,13 @@ pub fn record_event(
     event: AttentionEvent,
     origin: Option<NotificationId>,
 ) -> NeedsYouItem {
-    let is_wait = event.kind == AttentionKind::WaitingForInput;
+    let waits_or_asks = matches!(
+        event.kind,
+        AttentionKind::WaitingForInput | AttentionKind::PermissionAsked
+    );
     match existing {
         Some(item) => NeedsYouItem {
-            waits_only: item.waits_only && is_wait,
+            waits_only: item.waits_only && waits_or_asks,
             latest: event,
             latest_id: new_id(),
             latest_session: None,
@@ -279,7 +290,7 @@ pub fn record_event(
             latest: event,
             origin,
             report: None,
-            waits_only: is_wait,
+            waits_only: waits_or_asks,
             latest_id: new_id(),
             latest_session: None,
             answer: None,

@@ -390,7 +390,7 @@ fn item_allows_sleep(
     let Some(item) = items.iter().find(|item| item.agent_id == agent_id) else {
         return Ok(());
     };
-    if !item.waits_only {
+    if !item.is_waiting_item() {
         return Err(WAITS_IN_NEEDS_YOU.to_owned());
     }
     let screen = runtime
