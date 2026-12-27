@@ -16,7 +16,7 @@ use support::archive_office::{ok, restore};
 use support::fake_cli::FakeClis;
 use support::memory_office::{
     Fixture, busy, entry_fields, id_of, member, new_agent, open_review, ready, replace_fields,
-    temp_of, waiting,
+    seed, temp_of, waiting,
 };
 use support::office_client::{Client, Office, error_text};
 use support::secret_agents::{actions_of, call};
@@ -272,5 +272,89 @@ async fn a_start_and_an_archive_at_the_same_moment_leave_no_review() {
         assert_eq!(restored["ok"], true, "{restored}");
         fixture.client.start(&max).await;
     }
+    fixture.office.serving.stop().await;
+}
+
+/// The search in the text of the request, sent as the text says, reaches every
+/// entry of the scope.
+#[tokio::test]
+async fn the_request_of_a_review_leads_to_every_entry() {
+    const ENTRIES: usize = 12;
+    let mut fixture = Fixture::open().await;
+    let bea = member(&mut fixture, "bea", busy).await;
+    let project = json!({"kind": "project", "id": fixture.project});
+    for scope in [web(&fixture), project] {
+        let word = |name: &str| scope[name].as_str().expect("a word").to_owned();
+        let titles: Vec<String> = (0..ENTRIES).map(|number| format!("e {number}")).collect();
+        let place = (word("kind"), word("id"));
+        let place = (place.0.as_str(), place.1.as_str());
+        let mut seeded = seed(&fixture.database(), place, &titles, "words");
+        start_review(&mut fixture.client, &scope, &bea.id).await;
+        let request = waiting(&mut fixture.client, &bea.id).await.remove(0);
+        let mut search = first_object_in(request["text"].as_str().expect("text"));
+
+        let mut found = Vec::new();
+        loop {
+            let answer = call(&bea.caller, "memory.search", &search).await;
+            assert_eq!(answer["ok"], true, "{answer}");
+            let entries = answer["result"]["entries"].as_array().expect("entries");
+            let Some(last) = entries.last() else {
+                break;
+            };
+            search["after"] = last["id"].clone();
+            found.extend(entries.iter().map(id_of));
+        }
+        seeded.sort();
+        assert_eq!(found, seeded, "{scope}");
+        let review = open_review(&mut fixture.client, &scope).await["review_id"].clone();
+        let end = json!({"review_id": review});
+        ok(&mut fixture.client, "memory.review.end", end).await;
+    }
+    let unknown = json!({"query": "", "after": "the last one"});
+    let answer = call(&bea.caller, "memory.search", &unknown).await;
+    assert_eq!(error_text(&answer).0, "refused", "{answer}");
+    fixture.office.serving.stop().await;
+}
+
+fn first_object_in(text: &str) -> Value {
+    let start = text.find('{').expect("an object");
+    let mut objects = serde_json::Deserializer::from_str(&text[start..]).into_iter();
+    objects.next().expect("an object").expect("JSON")
+}
+
+/// An asleep agent wakes for its review, which goes on also when the wake
+/// starts a new session. An archive ends it, and only an archived agent can be
+/// deleted.
+#[tokio::test]
+async fn a_review_wakes_its_agent_and_goes_with_it() {
+    let options = ServerOptions {
+        resume_check_period: Duration::from_millis(500),
+        ..ServerOptions::default()
+    };
+    let office = Box::pin(Office::open_with_options(FakeClis::new(), options)).await;
+    let mut fixture = Box::pin(Fixture::in_office(office)).await;
+    let scope = web(&fixture);
+    let rex = member(&mut fixture, "rex", ready).await;
+    let client = &mut fixture.client;
+    client.wait_for_status(&rex.id, "waiting_for_input").await;
+    let to_sleep = json!({"agent_id": rex.id});
+    let answer = call(&fixture.lea.caller, "agent.sleep", &to_sleep).await;
+    assert_eq!(answer["ok"], true, "{answer}");
+    client.wait_for_status(&rex.id, "asleep").await;
+
+    let id = start_review(client, &scope, &rex.id).await;
+    timeout(LIMIT, async {
+        while !waiting(client, &rex.id).await.is_empty() {
+            sleep(POLL).await;
+        }
+    })
+    .await
+    .expect("the request is typed after the wake");
+    assert_eq!(open_review(client, &scope).await["review_id"], id);
+
+    let archive = json!({"agent_id": rex.id, "expected_agent_ids": [rex.id],
+                         "expected_temp_ids": [], "expected_team_ids": []});
+    ok(client, "agent.archive", archive).await;
+    ends(client, &scope).await;
     fixture.office.serving.stop().await;
 }

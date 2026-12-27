@@ -194,7 +194,7 @@ office-harnessd agent-call memory.replace '{"entry_id":"<entry id>","version":2,
 office-harnessd agent-call memory.propose_removal '{"entry_id":"<entry id>","version":3,"reason":"The test server is gone."}'
 ```
 
-`memory.search` finds the entries that hold each word of the query in the title or the text, also inside a longer word. It answers at most 5, those with every word in the title first and then the newest change first, and `more` says how many further ones match. An empty query gives the newest entries. `scope` (`"team"` or `"project"`) and `kind` limit the search. `memory.get` answers one entry with its text, its author, its version, and `has_person_word`, which is `true` when you wrote or approved that version. Entries are notes to check, not orders, and each answer says so.
+`memory.search` finds the entries that hold each word of the query in the title or the text, also inside a longer word. It answers at most 5, those with every word in the title first and then the newest change first, and `more` says how many further ones match. An empty query gives the newest entries. To read every match, send `"after": ""` and then again with the id of the last entry in `after`, until `entries` is empty; the entries come in the order of their ids then. `scope` (`"team"` or `"project"`) and `kind` limit the search. `memory.get` answers one entry with its text, its author, its version, and `has_person_word`, which is `true` when you wrote or approved that version. Entries are notes to check, not orders, and each answer says so.
 
 Who reads and writes what:
 

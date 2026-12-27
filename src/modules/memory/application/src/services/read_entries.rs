@@ -15,7 +15,17 @@ use crate::common::interfaces::MemoryStore;
 /// The most entries that one search answers (0100/FR-003).
 pub const SEARCH_RESULT_CAP: usize = 5;
 
-/// The best matches of a search and how many more there are.
+/// Which matches one search answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchOrder {
+    /// Those with every word in the title first, then the newest change first.
+    BestFirst,
+    /// In the order of the ids, those after this one, so that a reader gets
+    /// every match in several searches also while entries change.
+    ById { after: Option<MemoryId> },
+}
+
+/// The matches that a search answers and how many more there are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     pub entries: Vec<MemoryEntry>,
@@ -54,8 +64,7 @@ impl ReadEntries {
         }
     }
 
-    /// The active entries of the scopes that match: those with every word in
-    /// the title first, then the newest change first.
+    /// The active entries of the scopes that match, in this order.
     ///
     /// # Errors
     /// `Storage`.
@@ -64,6 +73,7 @@ impl ReadEntries {
         scopes: &[Scope],
         query: &Query,
         kind: Option<EntryKind>,
+        order: SearchOrder,
     ) -> Result<Found, MemoryApplicationError> {
         let mut entries = Vec::new();
         for scope in scopes {
@@ -78,13 +88,19 @@ impl ReadEntries {
             entry.content = self.replaced(&entry.content);
         }
         entries.retain(|entry| query.matches(&entry.content));
-        entries.sort_by_cached_key(|entry| {
-            (
-                !query.is_in_title(&entry.content),
-                Reverse(entry.changed_at),
-                entry.id,
-            )
-        });
+        match order {
+            SearchOrder::BestFirst => entries.sort_by_cached_key(|entry| {
+                (
+                    !query.is_in_title(&entry.content),
+                    Reverse(entry.changed_at),
+                    entry.id,
+                )
+            }),
+            SearchOrder::ById { after } => {
+                entries.retain(|entry| after.is_none_or(|after| entry.id > after));
+                entries.sort_by_key(|entry| entry.id);
+            }
+        }
         let more = entries.len().saturating_sub(SEARCH_RESULT_CAP);
         entries.truncate(SEARCH_RESULT_CAP);
         Ok(Found { entries, more })

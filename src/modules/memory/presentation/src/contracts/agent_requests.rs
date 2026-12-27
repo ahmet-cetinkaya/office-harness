@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use memory_application::services::SearchOrder;
 use memory_domain::{
     ContentDraft, EntryKind, MemoryId, MemoryRule, Query, Scope, ScopeChoice, ScopeKind,
 };
@@ -10,10 +11,13 @@ use super::field_reading::{FieldMap, check_names, draft, optional_text, required
 const SCOPE_FORMS: &str =
     "scope must be \"team\", \"project\", {\"team_id\": \"<id>\"}, or {\"project_id\": \"<id>\"}";
 
+const AFTER_FORMS: &str = "after must be the id of an entry, or \"\" for the first entries";
+
 pub(crate) struct SearchFields {
     pub query: Query,
     pub scope: Option<ScopeChoice>,
     pub kind: Option<EntryKind>,
+    pub order: SearchOrder,
 }
 
 /// `entry_id` is `None` for a text that is no id: the answer is then the one
@@ -52,7 +56,7 @@ impl RemovalFields {
 
 impl SearchFields {
     pub fn read(fields: &FieldMap) -> Result<Self, String> {
-        check_names(fields, &["query", "scope", "kind"])?;
+        check_names(fields, &["query", "scope", "kind", "after"])?;
         let kind = optional_text(fields, "kind")?
             .map(|kind| {
                 kind.parse()
@@ -64,6 +68,7 @@ impl SearchFields {
                 .map_err(|rule| rule.to_string())?,
             scope: scope(fields)?,
             kind,
+            order: search_order(fields)?,
         })
     }
 }
@@ -103,6 +108,18 @@ impl ReplaceFields {
 
 fn entry_id(fields: &FieldMap) -> Result<Option<MemoryId>, String> {
     Ok(required_text(fields, "entry_id")?.parse().ok())
+}
+
+/// `after` holds the last id of the page before, and is empty for the first.
+fn search_order(fields: &FieldMap) -> Result<SearchOrder, String> {
+    match optional_text(fields, "after")?.as_deref() {
+        None => Ok(SearchOrder::BestFirst),
+        Some("") => Ok(SearchOrder::ById { after: None }),
+        Some(id) => id
+            .parse()
+            .map(|id| SearchOrder::ById { after: Some(id) })
+            .map_err(|_| AFTER_FORMS.to_owned()),
+    }
 }
 
 fn scope(fields: &FieldMap) -> Result<Option<ScopeChoice>, String> {

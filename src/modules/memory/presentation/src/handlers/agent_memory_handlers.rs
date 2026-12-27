@@ -160,7 +160,9 @@ impl AgentMemoryHandlers {
             Some(choice) => vec![caller.place.scope_of(choice)?],
             None => caller.place.reach(),
         };
-        let found = self.entries.search(&scopes, &fields.query, fields.kind)?;
+        let found = self
+            .entries
+            .search(&scopes, &fields.query, fields.kind, fields.order)?;
         Ok(found_json(&found, caller))
     }
 

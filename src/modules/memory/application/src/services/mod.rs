@@ -20,7 +20,7 @@ pub use memory_lock::MemoryLock;
 pub use open_reviews::{Review, ReviewRequest};
 pub use person_changes::{ChangedEntry, Decision, EntryAtVersion, PersonChanges};
 pub use person_view::{EntryView, PersonView, ScopeView};
-pub use read_entries::{Found, ReadEntries, ReadEntry, SEARCH_RESULT_CAP};
+pub use read_entries::{Found, ReadEntries, ReadEntry, SEARCH_RESULT_CAP, SearchOrder};
 pub use replace_values::ReplaceValues;
 pub use review_scopes::{ReviewScopes, Reviewer};
 pub use save_entry::{AddRequest, RemovalRequest, ReplaceRequest, SaveEntry, Saved};

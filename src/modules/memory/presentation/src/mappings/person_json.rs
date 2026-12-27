@@ -277,7 +277,7 @@ fn review_json(review: &Review) -> Value {
     json!({
         "review_id": review.id.to_string(),
         "agent_id": review.agent_id,
-        "agent_name": review.agent_name,
+        "agent_name": visible_text(&review.agent_name),
         "started_at": review.started_at,
     })
 }

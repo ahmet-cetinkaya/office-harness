@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use kernel::visible_text;
 use memory_application::common::errors::MemoryApplicationError;
 use memory_domain::{MemoryId, Scope};
 use serde_json::{Value, json};
@@ -82,7 +83,7 @@ fn agents(host: &dyn ReviewHost, request: &Request) -> Result<Value, Failure> {
     let agents: Value = candidates
         .iter()
         .map(
-            |agent| json!({"agent_id": agent.agent_id, "name": agent.name, "status": agent.status}),
+            |agent| json!({"agent_id": agent.agent_id, "name": visible_text(&agent.name), "status": agent.status}),
         )
         .collect();
     Ok(json!({"agents": agents}))
