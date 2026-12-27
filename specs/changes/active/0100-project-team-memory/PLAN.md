@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/active/0100-project-team-memory/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-27
 ---
 
 # Plan: The memory of a project and a team (0100)

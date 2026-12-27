@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/active/0101-memory-tab-checks/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-27
 ---
 
 # Plan: The Memory tab and the checks of a memory (0101)
