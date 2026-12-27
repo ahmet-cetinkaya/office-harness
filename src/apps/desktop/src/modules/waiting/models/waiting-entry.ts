@@ -152,6 +152,7 @@ const KIND_LABELS: ReadonlyMap<
   ["briefing_update", () => "briefing update"],
   ["references", () => "References"],
   ["session_rename", () => "session name"],
+  ["memory_review", () => "memory review"],
 ]);
 
 /** One row per sender kind: how the sender reads. */
