@@ -369,6 +369,10 @@ pub(super) struct ScriptedOpener {
     before_submit: Mutex<Vec<OpenedTaskSession>>,
     submitted: Mutex<Vec<SubmittedCall>>,
     abandoned: Mutex<Vec<OpenedTaskSession>>,
+    /// Runs once, after the checks of the round and before the open.
+    before_open: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// The next submit panics before its text is typed.
+    submit_breaks: Mutex<bool>,
 }
 
 impl ScriptedOpener {
@@ -380,6 +384,8 @@ impl ScriptedOpener {
             before_submit: Mutex::new(Vec::new()),
             submitted: Mutex::new(Vec::new()),
             abandoned: Mutex::new(Vec::new()),
+            before_open: Mutex::default(),
+            submit_breaks: Mutex::default(),
         })
     }
 
@@ -405,7 +411,14 @@ impl ScriptedOpener {
 }
 
 impl TaskSessionOpener for ScriptedOpener {
-    fn open(&self, request: &OpenRequest<'_>) -> Opening {
+    fn open(&self, request: &OpenRequest<'_>, may_still_open: &dyn Fn() -> bool) -> Opening {
+        let before_open = locked(&self.before_open).take();
+        if let Some(before_open) = before_open {
+            before_open();
+        }
+        if !may_still_open() {
+            return Opening::NotNow;
+        }
         locked(&self.opens).push(OpenCall {
             delivery_id: request.delivery_id.to_owned(),
             task_id: request.task_id.to_owned(),
@@ -425,6 +438,10 @@ impl TaskSessionOpener for ScriptedOpener {
 
     fn before_submit(&self, _target: AgentId, opened: &OpenedTaskSession) {
         locked(&self.before_submit).push(opened.clone());
+        assert!(
+            !std::mem::take(&mut *locked(&self.submit_breaks)),
+            "the submit broke"
+        );
     }
 
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
@@ -833,7 +850,8 @@ fn a_task_head_asks_readiness_for_task_and_a_plain_head_asks_readiness() {
     round(&harness);
     round(&harness);
 
-    assert_eq!(*locked(&targets.asked), ["task", "task", "plain"]);
+    // The round asks, the open asks once more, and then the submit round asks.
+    assert_eq!(*locked(&targets.asked), ["task", "task", "task", "plain"]);
 }
 
 #[test]
@@ -919,6 +937,154 @@ fn a_target_that_turns_busy_during_another_opening_keeps_its_run() {
     harness.set_readiness(Readiness::Ready);
     handler.deliver_next(family.member);
     assert_eq!(opener.opens().len(), 1);
+}
+
+/// A person writes to the target while the office checks its CLI.
+#[test]
+fn a_target_that_turns_busy_right_before_the_open_keeps_its_run() {
+    let family = family();
+    let session = opened_session(&family, "");
+    let (harness, _registry, opener) =
+        with_opener(ready_harness(&family), vec![Opening::Opened(session)]);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    let targets = harness.targets.clone();
+    *locked(&opener.before_open) = Some(Box::new(move || {
+        *locked(&targets.readiness) = Readiness::Busy;
+    }));
+
+    round(&harness);
+
+    assert_eq!(opener.opens().len(), 0);
+    let entries = harness.handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].typing_begun);
+
+    harness.set_readiness(Readiness::Ready);
+    round(&harness);
+    assert_eq!(opener.opens().len(), 1);
+}
+
+#[test]
+fn a_target_that_leaves_the_sender_right_before_the_open_keeps_its_run() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(ready_harness(&family), Vec::new());
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    let store = harness.store.clone();
+    *locked(&opener.before_open) = Some(Box::new(move || locked(&store.rows).clear()));
+
+    round(&harness);
+    assert_eq!(opener.opens().len(), 0);
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+
+    round(&harness);
+    assert_eq!(opener.opens().len(), 0);
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+fn broken_round(harness: &Harness) {
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        harness.handler.deliver_waiting();
+    }));
+    assert!(round.is_err());
+}
+
+#[test]
+fn an_open_that_panics_withdraws_its_task_and_the_next_text_goes_on() {
+    let family = family();
+    let (harness, registry, opener) = with_opener(ready_harness(&family), Vec::new());
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    harness
+        .handler
+        .handle(family.lead, family.member, "ship it")
+        .expect("queued");
+    *locked(&opener.before_open) = Some(Box::new(|| panic!("the open broke")));
+
+    broken_round(&harness);
+
+    assert!(harness.handler.wait_until_idle(Duration::ZERO));
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    round(&harness);
+    assert_eq!(harness.texts_written(), ["ship it"]);
+}
+
+#[test]
+fn a_typing_that_panics_ends_with_a_record_and_the_next_text_goes_on() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    for text in ["ship it", "test it"] {
+        harness
+            .handler
+            .handle(family.lead, family.member, text)
+            .expect("queued");
+    }
+    harness.set_readiness(Readiness::Ready);
+    *locked(&harness.writer.breaks) = true;
+
+    round(&harness);
+
+    assert!(harness.handler.wait_until_idle(Duration::ZERO));
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+    assert!(
+        harness
+            .journal
+            .attempts()
+            .iter()
+            .filter_map(|attempt| attempt.failure.as_deref())
+            .any(|failure| failure.contains("internal error")),
+    );
+    round(&harness);
+    assert_eq!(harness.texts_written(), ["test it"]);
+}
+
+#[test]
+fn a_task_that_breaks_at_its_submit_abandons_the_session_that_it_opened() {
+    let family = family();
+    for breaks_before_the_typing in [true, false] {
+        let session = opened_session(&family, "");
+        let (harness, registry, opener) = with_opener(
+            ready_harness(&family),
+            vec![Opening::Opened(session.clone())],
+        );
+        send_task(&harness, &family, &named("fix login")).expect("queued");
+        round(&harness);
+        if breaks_before_the_typing {
+            *locked(&opener.submit_breaks) = true;
+            broken_round(&harness);
+        } else {
+            *locked(&harness.writer.breaks) = true;
+            round(&harness);
+        }
+
+        assert_eq!(*locked(&opener.abandoned), [session]);
+        assert_eq!(locked(&opener.submitted).len(), 0);
+        assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+        assert!(harness.handler.wait_until_idle(Duration::ZERO));
+    }
+}
+
+#[test]
+fn a_text_that_breaks_on_its_way_to_a_free_agent_leaves_nothing_taken() {
+    let family = family();
+    let harness = ready_harness(&family);
+    let send = |text| harness.handler.handle(family.lead, family.member, text);
+
+    *locked(&harness.writer.breaks) = true;
+    assert!(matches!(
+        send("ship it"),
+        Err(HierarchyApplicationError::Conflict(reason)) if reason.contains("internal error")
+    ));
+    assert!(harness.handler.wait_until_idle(Duration::ZERO));
+
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    *locked(&harness.writer.line_breaks) = true;
+    assert_eq!(
+        send("test it").expect("queued"),
+        DirectiveOutcome::Waiting { position: 1 }
+    );
+    round(&harness);
+    assert_eq!(harness.texts_written(), ["test it"]);
 }
 
 #[test]

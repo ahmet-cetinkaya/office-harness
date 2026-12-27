@@ -619,7 +619,7 @@ impl NewSessionOpener {
 }
 
 impl TaskSessionOpener for NewSessionOpener {
-    fn open(&self, _request: &OpenRequest<'_>) -> Opening {
+    fn open(&self, _request: &OpenRequest<'_>, _may_still_open: &dyn Fn() -> bool) -> Opening {
         self.change_key(None);
         self.change_key(Some(NEW_KEY));
         Opening::Opened(opened_session(&self.family, ""))
