@@ -8,8 +8,8 @@ mod hold_ports;
 #[cfg(test)]
 pub(crate) mod kept_entry_fake;
 mod kept_entry_ports;
+mod person_message_ports;
 mod place_change_ports;
-mod reference_ports;
 mod rename_ports;
 mod report_ports;
 mod subtree_ports;
@@ -32,8 +32,8 @@ pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
 pub use kept_entry_ports::{
     KeptEntryStore, KeptLoad, KeptRow, KeptRowKey, KeptStoreAlerts, LostRow,
 };
+pub use person_message_ports::PersonMessageOutcomes;
 pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};
-pub use reference_ports::ReferenceOutcomes;
 pub use rename_ports::{NameCommandEnd, NameCommands, NameTyping};
 pub use report_ports::{DeliveredReport, KeptDocument, PersonReport, PersonReports, ReportJournal};
 pub use subtree_ports::{

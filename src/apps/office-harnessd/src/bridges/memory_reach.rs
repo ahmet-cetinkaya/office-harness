@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use agent_application::common::interfaces::{AgentStore, ProjectStore};
@@ -9,7 +10,7 @@ use hierarchy_application::common::interfaces::TreeSnapshot;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::{Role, Team, TreeRow};
 use kernel::{AgentId, ProjectId};
-use memory_domain::{Author, AuthorKind, Place, Scope};
+use memory_domain::{Author, AuthorKind, Place, Scope, ScopeKind};
 use memory_presentation::AgentCaller;
 
 use super::memory_scopes::{project_scope, team_scope};
@@ -54,6 +55,56 @@ impl MemoryReach {
         let tree = self.tree_now()?;
         let projects = self.projects.list().map_err(|error| error.to_string())?;
         Ok(scope_names(&projects, &tree.teams).remove(scope))
+    }
+
+    /// The name for a line of the action record, that of an archived team too.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office.
+    pub fn recorded_name(&self, scope: &Scope) -> Result<Option<String>, String> {
+        if let Some(name) = self.scope_name(scope)? {
+            return Ok(Some(name));
+        }
+        let archived = self
+            .tree
+            .archived_teams()
+            .map_err(|error| error.to_string())?;
+        Ok(scope_names(&[], &archived).remove(scope))
+    }
+
+    /// Whether the project or the team was deleted. No archive and no restore
+    /// of a team runs during the look. The caller holds no lock of the tree.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office.
+    pub fn is_deleted(&self, scope: &Scope) -> Result<bool, String> {
+        let teams = self.tree.every_team().map_err(|error| error.to_string())?;
+        let projects = self.projects.list().map_err(|error| error.to_string())?;
+        Ok(!scope_names(&projects, &teams).contains_key(scope))
+    }
+
+    /// The folder of the project, or of the project that the team is in;
+    /// `None` for a team without one and for a scope that is not there.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office.
+    pub fn project_folder(&self, scope: &Scope) -> Result<Option<PathBuf>, String> {
+        let project = match scope.kind {
+            ScopeKind::Project => Some(scope.clone()),
+            ScopeKind::Team => self
+                .tree
+                .every_team()
+                .map_err(|error| error.to_string())?
+                .iter()
+                .find(|team| team_scope(team.id()) == *scope)
+                .and_then(Team::project_id)
+                .map(project_scope),
+        };
+        let projects = self.projects.list().map_err(|error| error.to_string())?;
+        Ok(projects
+            .into_iter()
+            .find(|known| project == Some(project_scope(known.id)))
+            .map(|known| known.folder))
     }
 
     /// The agent, its place, and the names of the scopes in its reach.

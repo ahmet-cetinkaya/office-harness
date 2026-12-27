@@ -175,6 +175,25 @@ The palette colors the whole window, not only the accent: the background, the si
 
 If office-harness is useful to you, you can support its development. Select "Support the project" at the bottom of the navigation, or in the "Links" card of the "About" view. Both open https://ahmetcetinkaya.me/donate/ in your browser. The app sends nothing else to that page. When the link does not open, the navigation shows the reason beside it.
 
+## The memory of a team and a project
+
+Each team and each project has a memory: short notes that agents and you leave for the agents that come later. Open the page of a team or a project and choose the "Memory" tab. How agents use it is in [the agent API](agent-api.md#the-memory-for-agents).
+
+- **What waits for you.** A lead and a member write to their own team at once. Every other write of an agent waits: open the entry and choose "Approve", "Edit then approve", or "Reject". A change of an entry that you wrote, approved, or pinned waits too. No agent removes an entry; it can only propose it.
+- **What is new.** The tree marks a team or a project whose memory has a new, changed, or waiting entry. The mark of new and changed entries goes when you open the tab.
+- **Your own changes.** "Add entry", "Edit", "Archive", and "Restore" work at once. "Delete permanently" cannot be undone. "Confirm" says that an entry is still right.
+- **Pin.** The titles of pinned entries are in the briefing of each agent that can read the memory. A running agent gets a new pin at its next start.
+- **Undo an agent** (under "More"). Pick an agent and a time. The list shows first what the undo does: entries that the agent added are archived, entries that it changed get their earlier text back, and its proposals are rejected. An entry that somebody else changed later stays.
+- **Export to a folder** (under "More"). The app writes one Markdown file for each active entry into a new folder. A saved secret stands in it as `[secret]`.
+
+A memory holds at most 200 active entries.
+
+**Checks.** The part "Checks" at the end of the tab helps you to keep the memory right.
+
+- **Daily check.** Once a day the office marks entries that are worth a look: two with nearly the same title, one that no agent read and you did not confirm for 90 days, and one whose source file is gone from the project folder. It uses no agent and changes nothing. The filter "Needs a look" shows them.
+- **Review with an agent.** Pick a running or asleep agent that can read the memory. It goes through all entries and proposes changes, and this uses its plan. Until it is done, all its writes to this memory wait for you, also those to its own team. The review ends with the report of the agent, with "End review", when the agent stops, when the background server stops, or after 24 hours.
+- **Weekly review.** The same on a day and at a time that you pick. It is a schedule, so it also shows in the Schedules view. There you can change its agent, day, and time, but not its text. It is off while its team is archived.
+
 ## Needs you
 
 The "Needs you" view lists the agents that wait for you. The navigation also shows a short list of them. An agent gets one item when it asks for input (it was quiet for the quiet period), asks a question on its screen ("asks permission"), rings the terminal bell, fails, exits, is put on hold by the office after it hit a limit, or sends you a report. Each item shows the agent's name, its project, what the office saw, and how long the agent has waited, as text. A deleted agent, an agent that starts working again, and an agent that you stop have no item.

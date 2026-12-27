@@ -93,7 +93,7 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
         cards: read_list(&mut sections, "cards")?,
         tasks: read_list(&mut sections, "tasks")?,
         task_sessions: read_list(&mut sections, "task_sessions")?,
-        memory_entries: if version == MEMORY_VERSION {
+        memory_entries: if sections.contains_key(MEMORY_SECTION) {
             read_list(&mut sections, MEMORY_SECTION)?
         } else {
             Vec::new()
@@ -101,6 +101,7 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
     };
     check_counts(&document)?;
     check_leads(&document)?;
+    check_reviews(&document)?;
     Ok(document)
 }
 
@@ -171,6 +172,22 @@ fn check_leads(document: &OfficeDocument) -> Result<(), Refusal> {
             format!("teams[{index}]"),
             "lead",
             "missing field",
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Only a file of `MEMORY_VERSION` names the memory of a weekly review.
+fn check_reviews(document: &OfficeDocument) -> Result<(), Refusal> {
+    if document.version == MEMORY_VERSION {
+        return Ok(());
+    }
+    let mut schedules = document.schedules.iter();
+    match schedules.position(|schedule| schedule.reviewed_scope.is_some()) {
+        Some(index) => Err(Refusal::new(
+            format!("schedules[{index}]"),
+            "reviewed_scope",
+            "unknown field",
         )),
         None => Ok(()),
     }

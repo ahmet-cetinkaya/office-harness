@@ -37,6 +37,8 @@ pub struct ChangedEntry {
     pub title: String,
     pub version: u32,
     pub state: EntryState,
+    /// The person approved it with words of their own.
+    pub is_edited: bool,
 }
 
 /// The changes and decisions of the person (0101/FR-002, FR-003). Each checks
@@ -144,6 +146,10 @@ impl PersonChanges {
         };
         let closed = self.lock.acquire();
         let proposal = self.store.proposal(item_id)?;
+        if proposal.is_none() && self.store.entry(item_id)?.is_none() {
+            // An approval removes its proposal.
+            return Err(MemoryApplicationError::NotWaiting);
+        }
         let entry = self.shown_entry(EntryAtVersion {
             id: proposal
                 .as_ref()
@@ -176,6 +182,7 @@ impl PersonChanges {
         let version = version_of_person(entry.version + 1, content, at);
         let mut approved = changed(entry, EntryState::Active);
         approved.version = version.number;
+        approved.is_edited = true;
         approved.title.clone_from(&version.content.title);
         // The version first: another active entry can have the proposed title.
         self.store.apply(&[
@@ -204,13 +211,16 @@ impl PersonChanges {
     ) -> Changed {
         check_waiting(!proposal.is_rejected)?;
         check_active(&entry)?;
-        let edited = edited.filter(|content| *content != proposal.content);
-        if edited.is_none() && proposal.base_version != entry.version {
+        let is_outdated = proposal.base_version != entry.version;
+        // The person can keep the words of an outdated proposal, as an edit.
+        let edited = edited.filter(|content| is_outdated || *content != proposal.content);
+        if edited.is_none() && is_outdated {
             return Err(MemoryApplicationError::ProposalOutdated);
         }
         let content = edited.as_ref().unwrap_or(&proposal.content);
         check_title(&*self.store, &entry.scope, content, Some(entry.id))?;
         let title = content.title.clone();
+        let is_edited = edited.is_some();
         let entry_id = entry.id;
         let proposed = EntryVersion {
             number: entry.version + 1,
@@ -218,6 +228,7 @@ impl PersonChanges {
             author: proposal.author,
             has_person_word: edited.is_none(),
             written_at: at,
+            is_undo: false,
         };
         let mut steps = match edited {
             None => vec![EntryStep::ReplaceVersion {
@@ -240,6 +251,7 @@ impl PersonChanges {
         self.store.apply(&steps)?;
         let mut approved = changed(entry, EntryState::Active);
         approved.version += added;
+        approved.is_edited = is_edited;
         approved.title = title;
         Ok(approved)
     }
@@ -355,6 +367,7 @@ fn version_of_person(number: u32, content: Content, at: Timestamp) -> EntryVersi
         author: Author::person(),
         has_person_word: true,
         written_at: at,
+        is_undo: false,
     }
 }
 
@@ -365,5 +378,6 @@ fn changed(entry: MemoryEntry, state: EntryState) -> ChangedEntry {
         title: entry.content.title,
         version: entry.version,
         state,
+        is_edited: false,
     }
 }

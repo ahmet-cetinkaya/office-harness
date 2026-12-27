@@ -3,12 +3,13 @@
 //! What the person reads in the Memory tab and in the tree (0101). Each text
 //! goes out in visible form (0015/FR-003).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use kernel::{Timestamp, visible_lines, visible_text};
-use memory_application::services::{EntryView, ScopeView};
+use memory_application::services::{EntryView, Review, ScopeView};
 use memory_domain::{
-    Author, Content, EntryState, EntryVersion, ListedEntry, MemoryId, Proposal, Scope, ScopeNews,
+    Author, CheckState, Content, EntryState, EntryVersion, Flag, ListedEntry, MemoryId,
+    NEAR_CAP_ENTRIES, Proposal, Scope, ScopeNews,
 };
 use serde_json::{Value, json};
 use wire::Event;
@@ -49,19 +50,34 @@ pub(crate) fn scopes_json(scopes: &[(Scope, ScopeNews)]) -> Value {
 }
 
 /// One page of the list, in the order of the ids.
-pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
+pub(crate) fn list_json(view: &ScopeView, weekly_review: &Value, after: Option<&str>) -> Value {
     let ScopeView {
         entries,
         proposals,
         news,
+        flags,
+        checks,
+        review: _,
     } = view;
+    let mut flags_of: HashMap<MemoryId, Vec<&Flag>> = HashMap::new();
+    for flag in flags {
+        flags_of.entry(flag.entry_id).or_default().push(flag);
+    }
+    let active = entries
+        .iter()
+        .filter(|listed| listed.entry.state == EntryState::Active)
+        .count();
     let versions: HashMap<MemoryId, u32> = entries
         .iter()
         .map(|listed| (listed.entry.id, listed.entry.version))
         .collect();
     let entry_items = entries.iter().map(|listed| Part {
         key: listed.entry.id.to_string(),
-        value: entry_item(listed, news.seen_change),
+        value: entry_item(
+            listed,
+            news.seen_change,
+            flags_of.get(&listed.entry.id).map_or(&[], Vec::as_slice),
+        ),
     });
     let proposal_items = proposals.iter().map(|proposal| Part {
         key: proposal.id.to_string(),
@@ -73,8 +89,8 @@ pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
         "newest_change": news.newest_change,
         "revision": news.revision,
         "counts": counts_json(view),
-        "checks": {"last_check_at": null},
-        "review": null,
+        "checks": checks_json(checks, active, weekly_review),
+        "review": view.review.as_ref().map(review_json),
     });
     page(head, "items", items, after)
 }
@@ -91,7 +107,7 @@ pub(crate) fn entry_json(view: &EntryView, after: Option<&str>) -> Value {
     head["changed_at"] = json!(entry.changed_at);
     head["has_person_word"] = json!(entry.has_person_word);
     head["is_pinned"] = json!(entry.pinned_at.is_some());
-    head["flags"] = json!([]);
+    head["flags"] = flags_json(view.flags.iter());
     head["last_read_at"] = json!(entry.last_read_at);
     head["revision"] = json!(view.news.revision);
     let versions = view.versions.iter().map(version_part);
@@ -132,7 +148,7 @@ fn proposal_part(proposal: &Proposal) -> Part {
     }
 }
 
-fn entry_item(listed: &ListedEntry, seen_change: i64) -> Value {
+fn entry_item(listed: &ListedEntry, seen_change: i64, flags: &[&Flag]) -> Value {
     let entry = &listed.entry;
     let item_kind = match entry.state {
         EntryState::Active | EntryState::Archived => "entry",
@@ -151,7 +167,10 @@ fn entry_item(listed: &ListedEntry, seen_change: i64) -> Value {
     if entry.state == EntryState::Proposed {
         marks.push("waiting");
     }
-    item(
+    if !flags.is_empty() {
+        marks.push("needs_look");
+    }
+    let mut item = item(
         &ItemHead {
             item_id: entry.id,
             entry_id: entry.id,
@@ -163,7 +182,9 @@ fn entry_item(listed: &ListedEntry, seen_change: i64) -> Value {
             marks,
         },
         (&entry.content, &entry.author, entry.changed_at),
-    )
+    );
+    item["flags"] = flags_json(flags.iter().copied());
+    item
 }
 
 fn proposal_item(proposal: &Proposal, entry_version: Option<u32>) -> Value {
@@ -242,13 +263,45 @@ fn counts_json(view: &ScopeView) -> Value {
         .iter()
         .filter(|proposal| proposal.is_rejected)
         .count();
+    let flagged: HashSet<MemoryId> = view.flags.iter().map(|flag| flag.entry_id).collect();
     json!({
         "active": entries_in(EntryState::Active),
         "waiting": view.news.waiting,
-        "needs_look": 0,
+        "needs_look": flagged.len(),
         "archived": entries_in(EntryState::Archived),
         "rejected": entries_in(EntryState::Rejected) + rejected_changes,
     })
+}
+
+fn review_json(review: &Review) -> Value {
+    json!({
+        "review_id": review.id.to_string(),
+        "agent_id": review.agent_id,
+        "agent_name": visible_text(&review.agent_name),
+        "started_at": review.started_at,
+    })
+}
+
+fn checks_json(checks: &CheckState, active: usize, weekly_review: &Value) -> Value {
+    json!({
+        "daily_check": checks.is_on,
+        "last_check_at": checks.last_check_at,
+        "sources_checked": checks.has_checked_sources,
+        "is_near_cap": checks.is_on && active >= NEAR_CAP_ENTRIES,
+        "weekly_review": weekly_review,
+    })
+}
+
+fn flags_json<'flags>(flags: impl Iterator<Item = &'flags Flag>) -> Value {
+    flags
+        .map(|flag| {
+            json!({
+                "reason": flag.reason.as_str(),
+                "other_entry_id": flag.other_entry_id.map(|id| id.to_string()),
+                "found_at": flag.found_at,
+            })
+        })
+        .collect()
 }
 
 fn news_json(scope: &Scope, news: &ScopeNews) -> Value {

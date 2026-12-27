@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use hierarchy_application::commands::send_directive::{Origin, Sender};
-use hierarchy_application::common::ports::ReferenceOutcomes;
+use hierarchy_application::common::ports::PersonMessageOutcomes;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;

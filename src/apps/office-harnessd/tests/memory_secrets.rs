@@ -202,8 +202,8 @@ async fn a_value_that_becomes_a_secret_leaves_every_kept_text() {
 
     let database = fixture.office.serving.office.config.database_path();
     let log = std::fs::read(database.with_extension("db-wal")).unwrap_or_default();
-    // The action record keeps the title as it was and shows it without the
-    // value (0026), so only the words that it never holds are looked for.
+    // An earlier line of the action record keeps the title that it was written
+    // with (0026/A13), so only the words that it never holds are looked for.
     for words in [format!("Use {VALUE} here"), format!("docs/{VALUE}.md")] {
         assert!(!contains(&log, &words), "the write log holds {words:?}");
     }

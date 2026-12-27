@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 pub mod backup_store;
+mod check_rows;
 mod entry_rows;
 mod entry_steps;
 mod kept_caps;

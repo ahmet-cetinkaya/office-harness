@@ -128,6 +128,14 @@ fn write_words(
     table: &str,
     words: &StoredWords,
 ) -> rusqlite::Result<()> {
+    if table == ENTRIES {
+        // The replaced path is another one, which nobody looked at.
+        transaction.execute(
+            "UPDATE memory_entries SET source_was_file = NULL \
+             WHERE rowid = ?1 AND source IS NOT ?2",
+            params![words.rowid, words.content.source],
+        )?;
+    }
     transaction.execute(
         &format!(
             "UPDATE {table} SET title = ?2, text = ?3, source = ?4, author_name = ?5 \

@@ -5,7 +5,9 @@ mod field_reading;
 mod person_requests;
 
 pub(crate) use agent_requests::{AddFields, GetFields, RemovalFields, ReplaceFields, SearchFields};
+pub use person_requests::scope_in;
 pub(crate) use person_requests::{
-    DecideFields, EntryFields, ListFields, PinFields, SaveFields, SeenFields, UndoPreviewFields,
-    UndoRunFields, check_scopes_fields, read_shown_entry,
+    CheckFields, DecideFields, EntryFields, ListFields, PinFields, ReviewAgentsFields,
+    ReviewEndFields, ReviewStartFields, SaveFields, SeenFields, UndoPreviewFields, UndoRunFields,
+    check_scopes_fields, read_shown_entry,
 };

@@ -38,11 +38,11 @@ Each request that changes an entry names `version`, the one that the window show
 | `memory.review.start` | `scope`, `agent_id` |
 | `memory.review.end` | `review_id` |
 
-- `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then. A proposal that another window decided answers `conflict` while it is still kept (rejected), and `not_found` when it is gone (approved).
+- `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then. A proposal that another window decided answers `conflict`, also when it is gone because it was approved.
 - A title that another active entry has answers `invalid` with `field` `title`; a reached cap answers `invalid` without a field; a save for a scope that is gone answers `not_found`.
 - `repeat` has the weekly form of `schedule.save` with one day.
-- `memory.checks.set`, `memory.weekly_review.set`, and `memory.review.end` answer `{}`, the last one also when the review had ended already. `memory.review.start` answers `review_id`, and `conflict` while a review of the scope is open.
-- `memory.weekly_review.set` with an agent makes the review schedule, or changes the one that is there and switches it on. `is_on: false` deletes it, so `weekly_review` is null after it. A broken rule answers `invalid` with `field` `agent_id` or `repeat`. The window offers the agents of `memory.review.agents`. The office takes each agent that is no temp and whose reach holds the scope, also a stopped one that is set already.
+- `memory.checks.set`, `memory.weekly_review.set`, and `memory.review.end` answer `{}`, the last one also when the review had ended already. `memory.review.start` answers `review_id`, `conflict` while a review of the scope is open or a delete is asked, `invalid` on `agent_id` for an agent that cannot review, and `refused` with the reason when its queue takes no request.
+- `memory.weekly_review.set` with an agent makes the review schedule, or changes the one that is there and switches it on. `is_on: false` deletes it, so `weekly_review` is null after it. A broken rule answers `invalid` with a line in `fields` for `agent_id` or `repeat`, as `schedule.save` does; a scope that is gone or archived answers `not_found`. The window offers the agents of `memory.review.agents`. The office takes each agent that is no temp and whose reach holds the scope, also a stopped one that is set already.
 - `memory.undo.preview` without an agent answers only `writers`; its lists are empty. With one it also answers what the undo does. `since` is Unix time in milliseconds.
   - `writers`: the agents that wrote in the scope, deleted ones too, by name: `agent_id`, `name`, `kind` (`agent` or `temp`).
   - `plan_id`: names exactly this list for the run, or null when there is nothing to undo.
@@ -50,7 +50,8 @@ Each request that changes an entry names `version`, the one that the window show
   - `kept`: `entry_id`, `title`, `reason` (`changed_later`, `title_in_use`, `version_gone`), and `changed_by`, the author of the later change for `changed_later`, else null.
 - `memory.undo.run` answers the numbers `archived`, `reverted`, and `rejected`. When an entry of the list changed, it answers `conflict` and changes nothing; the error data (`fields`) holds the new answer of the preview as `preview`.
 - `memory.export` changes nothing and answers `folder_name`, `files` (`name`, `text`), `next`, and `revision`, in pages like the list, with every secret placeholder and every stored secret value already written as "[secret]". The desktop core reads all pages first, then writes them, as it writes the office file: it makes a new folder in the picked one, with "-2", "-3", and so on at the end when the name is taken, replaces no file, and removes what it wrote when a write fails. It refuses a name with anything but ASCII letters, digits, "-", "_", and ".", so the names come from ids and kinds alone. An export without files is refused before a folder is made.
-- `memory.review.agents` answers the agents that can review: `agent_id`, `name`, `status`.
+- `memory.review.agents` answers `agents`, those that can review: `agent_id`, `name`, `status`.
+- The request of a review shows in the waiting list of the agent with the kind `memory_review` and the person as sender. The person can withdraw it, which ends the review, and cannot edit it.
 
 ## Events
 

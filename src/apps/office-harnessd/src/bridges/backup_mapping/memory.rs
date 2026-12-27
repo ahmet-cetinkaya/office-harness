@@ -271,7 +271,7 @@ fn stored_author(author: &MemoryAuthor, redactor: &dyn TextRedactor) -> Author {
     }
 }
 
-fn record_scope(scope: &Scope, refs: &ExportRefs) -> Option<MemoryScope> {
+pub(super) fn record_scope(scope: &Scope, refs: &ExportRefs) -> Option<MemoryScope> {
     match scope.kind {
         ScopeKind::Project => refs
             .projects
@@ -282,7 +282,7 @@ fn record_scope(scope: &Scope, refs: &ExportRefs) -> Option<MemoryScope> {
     }
 }
 
-fn stored_scope(scope: &MemoryScope, ids: &ImportIds) -> Option<Scope> {
+pub(super) fn stored_scope(scope: &MemoryScope, ids: &ImportIds) -> Option<Scope> {
     match scope {
         MemoryScope::Project(reference) => ids.projects.get(reference).map(Scope::project),
         MemoryScope::Team(reference) => ids.teams.get(reference).map(Scope::team),

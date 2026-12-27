@@ -88,7 +88,9 @@ impl UndoPlan {
                 EntryState::Active => {
                     let versions = source.versions.remove(&entry.id).unwrap_or_default();
                     plan.add_active(entry, versions, &mut titles, |version| {
-                        version.author.is_agent(agent_id) && version.written_at >= since
+                        !version.is_undo
+                            && version.author.is_agent(agent_id)
+                            && version.written_at >= since
                     });
                 }
                 EntryState::Proposed | EntryState::Archived | EntryState::Rejected => {}
@@ -154,7 +156,7 @@ impl UndoPlan {
         let later = versions[first..]
             .iter()
             .rev()
-            .find(|version| version.author.agent_id != agent_id);
+            .find(|version| !version.is_undo && version.author.agent_id != agent_id);
         if let Some(later) = later {
             let reason = KeptReason::ChangedLater(later.author.clone());
             self.kept.push(KeptEntry { entry, reason });

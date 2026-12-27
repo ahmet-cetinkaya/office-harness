@@ -4,7 +4,7 @@ use agent_application::common::models::AgentAction;
 use audit_application::queries::list_actions::ListActionsHandler;
 use audit_domain::ActionKind;
 use hierarchy_application::commands::send_directive::WaitingDirective;
-use hierarchy_application::common::ports::ReferenceOutcomes;
+use hierarchy_application::common::ports::PersonMessageOutcomes;
 use kernel::{Actor, AgentId};
 use serde_json::{Map, Value};
 use wire::Event;
@@ -118,7 +118,7 @@ impl ReferenceOutcomesBridge {
     }
 }
 
-impl ReferenceOutcomes for ReferenceOutcomesBridge {
+impl PersonMessageOutcomes for ReferenceOutcomesBridge {
     fn submitted(&self, entry: &WaitingDirective) {
         self.settle(entry, SUBMITTED, None);
     }

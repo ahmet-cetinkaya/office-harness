@@ -970,6 +970,7 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::Scheduled { .. }
             | Origin::Answer(_)
             | Origin::References
+            | Origin::MemoryReview
             | Origin::OfficeNotice { .. }
             | Origin::StartupReport { .. }
             | Origin::BriefingUpdate
@@ -1063,6 +1064,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
         Origin::Answer(_) => ANSWER_LABEL.to_owned(),
         Origin::References => REFERENCES_LABEL.to_owned(),
+        Origin::MemoryReview => "memory review".to_owned(),
         Origin::BriefingUpdate => "briefing update".to_owned(),
         Origin::SessionRename(_) => "name command".to_owned(),
     }

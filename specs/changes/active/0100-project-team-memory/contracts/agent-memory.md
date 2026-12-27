@@ -6,7 +6,7 @@ An agent sends each request with the call helper: `"$OFFICE_HARNESS_CLI" agent-c
 
 | Request | Fields | Answer |
 |---|---|---|
-| `memory.search` | `query` (at most 200 characters, may be empty), optional `scope`, optional `kind` | `note`, `entries` (at most 5 of `id`, `title`, `kind`, `scope`, `changed_at`, `author_kind`, `has_person_word`), `more` (number of further matches), and `message` "No entry matches" when there is none |
+| `memory.search` | `query` (at most 200 characters, may be empty), optional `scope`, optional `kind`, optional `after` (`""` or the id of the last entry of the answer before; the matches then come in the order of their ids) | `note`, `entries` (at most 5 of `id`, `title`, `kind`, `scope`, `changed_at`, `author_kind`, `has_person_word`), `more` (number of further matches), and `message` "No entry matches" when there is none |
 | `memory.get` | `entry_id` | `note`, `entry`: `id`, `scope`, `title`, `text`, `kind`, `author_name`, `author_kind`, `changed_at`, `source`, `state`, `version`, `has_person_word`; and `own_proposals` with the state of each change that the caller proposed for it |
 | `memory.add` | `title`, `text`, `kind`, optional `source`, optional `scope` | `id`, `version`, `status` (`active` or `waits_for_person`) |
 | `memory.replace` | `entry_id`, `version` (the one that the agent read), `title`, `text`, `kind`, optional `source` | `id`, `version`, `status` |

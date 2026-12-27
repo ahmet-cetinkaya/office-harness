@@ -86,6 +86,7 @@ impl From<ScheduleApplicationError> for HandlerError {
             | ScheduleApplicationError::PerAgentCapReached { .. }
             | ScheduleApplicationError::VersionRequired
             | ScheduleApplicationError::OutOfReach
+            | ScheduleApplicationError::ReviewIsThePersons
             | ScheduleApplicationError::SwitchRefused(_)
             | ScheduleApplicationError::DeleteRefused { .. }
             | ScheduleApplicationError::RunSettled(_) => ErrorCode::Refused,

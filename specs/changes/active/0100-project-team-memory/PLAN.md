@@ -86,7 +86,7 @@ Done when: SC-001 to SC-006, SC-009, and SC-012 pass as tests against a running 
 
 ### T3 (C, P2): secrets
 Files: `H/bridges/stored_texts_bridge.rs`, `H/bridges/memory_texts.rs`, memory repository, `tests/memory_secrets.rs`.
-Done when: SC-007 passes for title, text, source, versions, proposals in every state, and the write log; a failing store keeps the secret as it was; no part of a value stays in `title_key`; D10 has a test for equal titles, for a title of 120 characters that gets a number, and for a text of 2,000 characters that grows.
+Done when: SC-007 passes for title, text, source, versions, proposals in every state, and the write log (for the text and the source: a line of the action record from before the secret keeps its title, 0026/A13); a failing store keeps the secret as it was; no part of a value stays in `title_key`; D10 has a test for equal titles, for a title of 120 characters that gets a number, and for a text of 2,000 characters that grows.
 
 ### T4 (C, P2): moves, archives, deletes, and confirmations
 Files: `H/bridges/memory_scopes.rs`, `H/server/hierarchy_requests.rs`, `H/server/agent_requests.rs`, `H/server/agent_confirmations.rs`, `H/server/confirm_requests.rs`, notification item (new field `expected_memory_entries`), `tests/memory_scopes.rs`.

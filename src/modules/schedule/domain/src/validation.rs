@@ -70,6 +70,14 @@ pub enum Rule {
     CommandRefused { reason: &'static str },
     #[error("must be an existing folder")]
     FolderMissing,
+    #[error("of a review is fixed by the office")]
+    FixedText,
+    #[error("of a review must be an agent, not a new temp")]
+    ReviewNeedsAgent,
+    #[error("of a review must be weekly on one day")]
+    ReviewIsWeekly,
+    #[error("must name an agent that can read this memory")]
+    CannotReview,
 }
 
 /// One failing field and the rule it broke.

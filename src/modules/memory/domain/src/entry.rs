@@ -49,6 +49,8 @@ pub struct EntryVersion {
     pub author: Author,
     pub has_person_word: bool,
     pub written_at: Timestamp,
+    /// An undo brought it back, so it is no write of its author.
+    pub is_undo: bool,
 }
 
 /// A replace of an active entry that waits for the person.

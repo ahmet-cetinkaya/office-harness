@@ -8,13 +8,24 @@ use memory_domain::{
     Content, EntryKind, EntryState, MemoryEntry, MemoryId, Place, Proposal, Query, Scope,
 };
 
+use super::MemoryLock;
 use crate::common::errors::MemoryApplicationError;
 use crate::common::interfaces::MemoryStore;
 
 /// The most entries that one search answers (0100/FR-003).
 pub const SEARCH_RESULT_CAP: usize = 5;
 
-/// The best matches of a search and how many more there are.
+/// Which matches one search answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchOrder {
+    /// Those with every word in the title first, then the newest change first.
+    BestFirst,
+    /// In the order of the ids, those after this one, so that a reader gets
+    /// every match in several searches also while entries change.
+    ById { after: Option<MemoryId> },
+}
+
+/// The matches that a search answers and how many more there are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     pub entries: Vec<MemoryEntry>,
@@ -26,6 +37,8 @@ pub struct Found {
 pub struct ReadEntry {
     pub entry: MemoryEntry,
     pub own_proposals: Vec<Proposal>,
+    /// The read took away the flag that nobody read the entry.
+    pub is_flag_gone: bool,
 }
 
 /// Searches and reads entries for agents. Every text that it gives has the
@@ -33,17 +46,25 @@ pub struct ReadEntry {
 /// (0100/FR-004).
 pub struct ReadEntries {
     store: Arc<dyn MemoryStore>,
+    lock: MemoryLock,
     redactor: Arc<dyn TextRedactor>,
 }
 
 impl ReadEntries {
     #[must_use]
-    pub fn new(store: Arc<dyn MemoryStore>, redactor: Arc<dyn TextRedactor>) -> Self {
-        Self { store, redactor }
+    pub fn new(
+        store: Arc<dyn MemoryStore>,
+        lock: MemoryLock,
+        redactor: Arc<dyn TextRedactor>,
+    ) -> Self {
+        Self {
+            store,
+            lock,
+            redactor,
+        }
     }
 
-    /// The active entries of the scopes that match: those with every word in
-    /// the title first, then the newest change first.
+    /// The active entries of the scopes that match, in this order.
     ///
     /// # Errors
     /// `Storage`.
@@ -52,6 +73,7 @@ impl ReadEntries {
         scopes: &[Scope],
         query: &Query,
         kind: Option<EntryKind>,
+        order: SearchOrder,
     ) -> Result<Found, MemoryApplicationError> {
         let mut entries = Vec::new();
         for scope in scopes {
@@ -66,13 +88,19 @@ impl ReadEntries {
             entry.content = self.replaced(&entry.content);
         }
         entries.retain(|entry| query.matches(&entry.content));
-        entries.sort_by_cached_key(|entry| {
-            (
-                !query.is_in_title(&entry.content),
-                Reverse(entry.changed_at),
-                entry.id,
-            )
-        });
+        match order {
+            SearchOrder::BestFirst => entries.sort_by_cached_key(|entry| {
+                (
+                    !query.is_in_title(&entry.content),
+                    Reverse(entry.changed_at),
+                    entry.id,
+                )
+            }),
+            SearchOrder::ById { after } => {
+                entries.retain(|entry| after.is_none_or(|after| entry.id > after));
+                entries.sort_by_key(|entry| entry.id);
+            }
+        }
         let more = entries.len().saturating_sub(SEARCH_RESULT_CAP);
         entries.truncate(SEARCH_RESULT_CAP);
         Ok(Found { entries, more })
@@ -93,11 +121,15 @@ impl ReadEntries {
         let mut entry = self.reachable(place, id)?;
         let is_own_proposal = matches!(entry.state, EntryState::Proposed | EntryState::Rejected)
             && entry.author.is_agent(agent_id);
-        match entry.state {
-            EntryState::Active => self.store.mark_read(id, at)?,
-            _ if is_own_proposal => {}
+        let is_flag_gone = match entry.state {
+            EntryState::Active => {
+                // A check that runs now would keep its flag over this read.
+                let _turn = self.lock.acquire();
+                self.store.mark_read(id, at)?
+            }
+            _ if is_own_proposal => false,
             _ => return Err(MemoryApplicationError::NotFound),
-        }
+        };
         entry.content = self.replaced(&entry.content);
         let mut own_proposals = self.store.proposals(id)?;
         // The answer has the fields of a change (0100/PB-7), so a removal is
@@ -111,6 +143,7 @@ impl ReadEntries {
         Ok(ReadEntry {
             entry,
             own_proposals,
+            is_flag_gone,
         })
     }
 

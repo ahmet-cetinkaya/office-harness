@@ -172,6 +172,9 @@ fn check_links(document: &OfficeDocument, refs: &Refs<'_>) -> Result<(), Refusal
                 resolve_present_link(&record, "target", &temp.parent, &refs.agents)?;
             }
         }
+        if let Some(scope) = &schedule.reviewed_scope {
+            resolve_scope(&record, "reviewed_scope", scope, refs)?;
+        }
         match &schedule.maker {
             Maker::Agent(link) => resolve_present_link(&record, "maker", link, &refs.agents)?,
             Maker::Person(true) => {}
@@ -198,18 +201,27 @@ fn check_links(document: &OfficeDocument, refs: &Refs<'_>) -> Result<(), Refusal
         )?;
     }
     for (index, entry) in document.memory_entries.iter().enumerate() {
-        let (reference, known) = match &entry.scope {
-            MemoryScope::Project(reference) => (reference, &refs.projects),
-            MemoryScope::Team(reference) => (reference, &refs.teams),
-        };
-        resolve_optional(
+        resolve_scope(
             &format!("memory_entries[{index}]"),
             "scope",
-            Some(reference),
-            known,
+            &entry.scope,
+            refs,
         )?;
     }
     Ok(())
+}
+
+fn resolve_scope(
+    record: &str,
+    field: &str,
+    scope: &MemoryScope,
+    refs: &Refs<'_>,
+) -> Result<(), Refusal> {
+    let (reference, known) = match scope {
+        MemoryScope::Project(reference) => (reference, &refs.projects),
+        MemoryScope::Team(reference) => (reference, &refs.teams),
+    };
+    resolve_optional(record, field, Some(reference), known)
 }
 
 fn resolve_optional(

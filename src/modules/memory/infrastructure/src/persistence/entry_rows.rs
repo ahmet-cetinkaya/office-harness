@@ -22,10 +22,10 @@ pub(super) const SELECT_LISTED: &str = "SELECT title, text, kind, source, author
      author_name, id, scope_kind, scope_id, state, version, has_person_word, changed_at, \
      last_read_at, pinned_at, added_change_number, change_number FROM memory_entries";
 pub(super) const SELECT_VERSION: &str = "SELECT title, text, kind, source, author_kind, author_id, \
-     author_name, number, has_person_word, written_at FROM memory_versions";
+     author_name, number, has_person_word, written_at, is_undo FROM memory_versions";
 /// As `SELECT_VERSION`, with the entry.
 pub(super) const SELECT_VERSION_OF_ENTRY: &str = "SELECT title, text, kind, source, author_kind, \
-     author_id, author_name, number, has_person_word, written_at, entry_id FROM memory_versions";
+     author_id, author_name, number, has_person_word, written_at, is_undo, entry_id FROM memory_versions";
 /// A removal has the words of its entry.
 pub(super) const SELECT_PROPOSAL: &str = "SELECT title, text, kind, source, author_kind, \
      author_id, author_name, id, entry_id, base_version, made_at, state, reason FROM ( \
@@ -71,9 +71,14 @@ pub(super) fn read_listed(row: &Row<'_>) -> rusqlite::Result<ListedEntry> {
 }
 
 pub(super) fn read_scope(row: &Row<'_>) -> rusqlite::Result<Scope> {
+    read_scope_at(row, 0)
+}
+
+/// The kind of the scope from `column`, and the id from the next one.
+pub(super) fn read_scope_at(row: &Row<'_>, column: usize) -> rusqlite::Result<Scope> {
     Ok(Scope {
-        kind: word(row, 0)?,
-        id: row.get(1)?,
+        kind: word(row, column)?,
+        id: row.get(column + 1)?,
     })
 }
 
@@ -84,11 +89,12 @@ pub(super) fn read_version(row: &Row<'_>) -> rusqlite::Result<EntryVersion> {
         number: row.get(7)?,
         has_person_word: row.get(8)?,
         written_at: Timestamp::from_unix_millis(row.get(9)?),
+        is_undo: row.get(10)?,
     })
 }
 
 pub(super) fn read_version_of_entry(row: &Row<'_>) -> rusqlite::Result<(MemoryId, EntryVersion)> {
-    Ok((word(row, 10)?, read_version(row)?))
+    Ok((word(row, 11)?, read_version(row)?))
 }
 
 /// The kind, the id, and the name of an author, in this order.

@@ -4,7 +4,7 @@
 //! folder may be on another machine, FR-004), and the name key that the
 //! schedule store compares.
 
-use backup_domain::{OfficeDocument, Refusal, Repeat, RepeatKind, Schedule, Target};
+use backup_domain::{Maker, OfficeDocument, Refusal, Repeat, RepeatKind, Schedule, Target};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
@@ -16,6 +16,9 @@ use schedule_domain::{
 use super::names::{UniqueNames, record_of};
 
 const SECTION: &str = "schedules";
+const REVIEWED_FIELD: &str = "reviewed_scope";
+const NOT_A_REVIEW: &str =
+    "a review is weekly, from the person, for one agent, and once for a memory";
 const REPEAT_FIELD: &str = "repeat";
 const UNREADABLE_REPEAT: &str = "the repeat rule is not readable";
 const FOREIGN_REPEAT_FIELD: &str = "the repeat rule holds a field of another repeat kind";
@@ -29,6 +32,7 @@ pub fn check(document: &OfficeDocument, now_ms: i64) -> Result<(), Refusal> {
         let place = record_of(SECTION, index);
         check_fields(&place, schedule, now_ms)?;
         check_new_temp(&place, schedule)?;
+        check_review(&place, schedule, &document.schedules[..index])?;
         names.add(index, normalize_name(&schedule.name).to_lowercase())?;
     }
     Ok(())
@@ -51,6 +55,30 @@ fn check_fields(place: &str, schedule: &Schedule, now_ms: i64) -> Result<(), Ref
         &TimeZone::UTC,
     );
     first_refusal(place, &errors)
+}
+
+/// A weekly review is the person's, goes to one agent weekly on one day, and
+/// is the only one of its memory (0101/FR-010). Its text comes from the office.
+fn check_review(place: &str, schedule: &Schedule, earlier: &[Schedule]) -> Result<(), Refusal> {
+    let Some(scope) = &schedule.reviewed_scope else {
+        return Ok(());
+    };
+    let is_one_day = schedule.repeat.kind == RepeatKind::Weekly
+        && schedule
+            .repeat
+            .days
+            .as_deref()
+            .is_some_and(|days| !days.contains(DAY_SEPARATOR));
+    let is_review = is_one_day
+        && matches!(schedule.target, Target::Agent(_))
+        && matches!(schedule.maker, Maker::Person(_));
+    let is_taken = earlier
+        .iter()
+        .any(|other| other.reviewed_scope.as_ref() == Some(scope));
+    if is_review && !is_taken {
+        return Ok(());
+    }
+    Err(Refusal::new(place, REVIEWED_FIELD, NOT_A_REVIEW))
 }
 
 /// A new-temp target needs a command and a folder text; whether the folder

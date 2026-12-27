@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use memory_domain::{MemoryId, Scope};
 
+use super::open_reviews::OpenReviews;
+
 /// How long an open delete question keeps the agents out (0100/FR-007).
 pub const QUESTION_LIMIT: Duration = Duration::from_mins(5);
 
@@ -18,21 +20,25 @@ struct Question {
     opened_at: Instant,
 }
 
-/// The scopes that take no write now, because the person decides about their
-/// delete or the office deletes them. They live in the memory lock, so no
-/// write passes between a count and the delete. A restart forgets them.
-pub struct ClosedScopes {
+/// What the office knows of the scopes besides their entries: which take no
+/// write now, because the person decides about their delete or the office
+/// deletes them, and which an agent reviews. It lives in the memory lock, so no
+/// write passes between a count and the delete, or a start of a review and its
+/// first proposal. A restart forgets it.
+pub struct ScopeStates {
     stopwatch: Stopwatch,
     questions: HashMap<MemoryId, Question>,
     deleting: Vec<Scope>,
+    pub(super) reviews: OpenReviews,
 }
 
-impl ClosedScopes {
+impl ScopeStates {
     pub(super) fn new(stopwatch: Stopwatch) -> Self {
         Self {
             stopwatch,
             questions: HashMap::new(),
             deleting: Vec::new(),
+            reviews: OpenReviews::default(),
         }
     }
 

@@ -6,10 +6,12 @@
 //! What the memory tests share (0100): a project with a team, a second team,
 //! two running agents, and entries that are there before the test.
 
+use std::path::Path;
+
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use super::archive_office::{credential_body, ok};
+use super::archive_office::{busy_until, credential_body, ok};
 use super::office_client::{Client, Office};
 use super::secret_agents::{Caller, actions_of, call, caller_of, kind_entries};
 
@@ -32,7 +34,10 @@ pub struct Fixture {
 
 impl Fixture {
     pub async fn open() -> Self {
-        let office = Office::open().await;
+        Self::in_office(Office::open().await).await
+    }
+
+    pub async fn in_office(office: Office) -> Self {
         let mut client = office.client().await;
         let folder = office.work_path().to_owned();
         let project = id_of(
@@ -110,7 +115,7 @@ pub fn seed(
             transaction
                 .execute(
                     "INSERT INTO memory_versions SELECT id, version, title, text, kind, source, \
-                     author_kind, author_id, author_name, has_person_word, changed_at \
+                     author_kind, author_id, author_name, has_person_word, changed_at, 0 \
                      FROM memory_entries WHERE id = ?1",
                     [&id],
                 )
@@ -229,4 +234,37 @@ pub async fn deleted_team(client: &mut Client, team: &str, entries: u64) -> Valu
     };
     fields["expected_agent_ids"] = agents.clone();
     client.ask("team.delete", fields).await
+}
+
+/// A program that works all the time, so that nothing is typed to it.
+pub fn busy(records: &Path) -> String {
+    busy_until(records, "never")
+}
+
+/// A program that shows its input line and takes what is typed to it.
+pub fn ready(_records: &Path) -> String {
+    "echo ready; stty raw echo; cat > /dev/null".to_owned()
+}
+
+/// A member of the team with a program that goes on like `rest`.
+pub async fn member(fixture: &mut Fixture, name: &str, rest: fn(&Path) -> String) -> Agent {
+    let office = &fixture.office;
+    let records = office.records_path();
+    let body = credential_body(records, name, &rest(records));
+    office.clis.add(name, &body);
+    let fields = json!({"name": name, "command": name, "working_folder": office.work_path(),
+                        "role": {"kind": "member", "team_id": fixture.web}});
+    let id = id_of(&ok(&mut fixture.client, "agent.create", fields).await);
+    fixture.client.start(&id).await;
+    let caller = caller_of(fixture.office.records_path(), name).await;
+    Agent { id, caller }
+}
+
+pub async fn open_review(client: &mut Client, scope: &Value) -> Value {
+    ok(client, "memory.list", json!({"scope": scope})).await["review"].clone()
+}
+
+pub async fn waiting(client: &mut Client, agent: &str) -> Vec<Value> {
+    let list = ok(client, "directive.waiting.list", json!({"agent_id": agent})).await;
+    list["entries"].as_array().expect("entries").clone()
 }

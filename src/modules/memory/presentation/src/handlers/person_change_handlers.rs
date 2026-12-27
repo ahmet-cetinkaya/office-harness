@@ -160,6 +160,7 @@ impl PersonChangeHandlers {
                 title,
                 version: saved.version,
                 state: EntryState::Active,
+                is_edited: false,
             },
         );
         Ok((answer, kept.filter(|_| is_changed)))
@@ -208,13 +209,18 @@ impl PersonChangeHandlers {
             Decision::Approve => (PersonAction::Approved, Decision::Approve),
             Decision::Reject => (PersonAction::Rejected, Decision::Reject),
             Decision::ApproveEdited(draft) => (
-                PersonAction::ApprovedEdited,
+                PersonAction::Approved,
                 Decision::ApproveEdited(replaced(&draft, redactor)),
             ),
         };
         let decided = self
             .changes
             .decide(item_id, fields.version, &decision, at)?;
+        let action = if decided.is_edited {
+            PersonAction::ApprovedEdited
+        } else {
+            action
+        };
         Ok((action, decided))
     }
 }

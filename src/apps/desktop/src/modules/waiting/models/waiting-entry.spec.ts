@@ -146,6 +146,7 @@ describe("kind labels and senders", () => {
     );
     expect(kindLabel(entry({ kind: "startup_report" }))).toBe("startup report");
     expect(kindLabel(entry({ kind: "session_rename" }))).toBe("session name");
+    expect(kindLabel(entry({ kind: "memory_review" }))).toBe("memory review");
   });
 
   test("a references entry is labeled and stays not editable as the server says", () => {

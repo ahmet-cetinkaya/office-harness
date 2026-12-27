@@ -8,9 +8,10 @@ use backup_application::{
     BackupError, CheckedImport, ImportService, OfficeRules, OfficeWriter, WriteOutcome,
 };
 use backup_domain::{
-    Agent, AgentRole, Archive, Card, CardColumn, Hold, HoldSetter, Link, MAX_FILE_BYTES, Maker,
-    NewTemp, OfficeDocument, Project, Refusal, Repeat, RepeatKind, Schedule, Settings, Target,
-    Task, TaskSession, Team, Template, TemplateKind, read, write,
+    Agent, AgentRole, Archive, Card, CardColumn, FORMAT_VERSION, Hold, HoldSetter, Link,
+    MAX_FILE_BYTES, Maker, MemoryScope, NewTemp, OfficeDocument, Project, Refusal, Repeat,
+    RepeatKind, Schedule, Settings, Target, Task, TaskSession, Team, Template, TemplateKind, read,
+    write,
 };
 use memory_domain::{ACTIVE_ENTRY_CAP, WAITING_PROPOSAL_CAP_PER_SCOPE};
 use serde_json::{Value, json};
@@ -136,6 +137,7 @@ fn daily_schedule(name: &str, target: Target, maker: Maker) -> Schedule {
             hours: None,
         },
         maker,
+        reviewed_scope: None,
     }
 }
 
@@ -652,6 +654,44 @@ fn a_repeat_field_of_another_kind_is_refused_at_the_preview() {
     document.schedules[0].repeat.days = Some("mon".to_owned());
 
     assert_names(&refused(document), "schedules[0]", "repeat");
+}
+
+#[test]
+fn a_review_that_no_person_could_have_set_is_refused() {
+    let review = || {
+        let member = Target::Agent(reference("a3"));
+        let mut review = daily_schedule("Review", member, Maker::Person(true));
+        review.repeat.kind = RepeatKind::Weekly;
+        review.repeat.days = Some("mon".to_owned());
+        review.reviewed_scope = Some(MemoryScope::Team("t1".to_owned()));
+        review
+    };
+    let with = |reviews: Vec<Schedule>| {
+        let mut document = valid_document();
+        document.schedules = reviews;
+        document.refresh_version();
+        document
+    };
+    let mut two_days = review();
+    two_days.repeat.days = Some("mon,tue".to_owned());
+    let mut by_agent = review();
+    by_agent.maker = Maker::Agent(reference("a2"));
+    let mut second = review();
+    second.name = "Second".to_owned();
+    let mut unknown = review();
+    unknown.reviewed_scope = Some(MemoryScope::Team("t7".to_owned()));
+
+    for (document, place) in [
+        (with(vec![two_days]), "schedules[0]"),
+        (with(vec![by_agent]), "schedules[0]"),
+        (with(vec![review(), second]), "schedules[1]"),
+        (with(vec![unknown]), "schedules[0]"),
+    ] {
+        assert_names(&refused(document), place, "reviewed_scope");
+    }
+    let mut old = with(vec![review()]);
+    old.version = FORMAT_VERSION;
+    assert_names(&refused(old), "schedules[0]", "reviewed_scope");
 }
 
 #[test]

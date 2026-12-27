@@ -5,13 +5,20 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kernel::Timestamp;
 use memory_application::common::errors::MemoryApplicationError;
-use memory_application::common::interfaces::{EntryStep, MemoryStore};
+use memory_application::common::interfaces::{
+    CheckResult, CheckedEntry, EntryStep, MemoryStore, UnseenSource,
+};
 use memory_domain::{
-    Author, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope, ScopeNews, title_key,
+    Author, CheckState, EntryVersion, Flag, FlagReason, ListedEntry, MemoryEntry, MemoryId,
+    Proposal, Scope, ScopeNews, title_key,
 };
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 
+use super::check_rows::{
+    delete_flag, keep_check, keep_look, read_checked, read_flags_in, read_flags_of, read_state,
+    read_unseen_sources, switch_check,
+};
 use super::entry_rows::{
     SELECT_ENTRY, SELECT_LISTED, SELECT_PROPOSAL, SELECT_VERSION, SELECT_VERSION_OF_ENTRY,
     read_entry, read_listed, read_proposal, read_scope, read_version, read_version_of_entry,
@@ -195,7 +202,7 @@ impl MemoryStore for MemoryRepository {
     ) -> Result<usize, MemoryApplicationError> {
         self.count(
             "SELECT COUNT(*) FROM memory_versions WHERE entry_id = ?1 AND number > 1 \
-             AND has_person_word = 0 AND written_at > ?2",
+             AND has_person_word = 0 AND is_undo = 0 AND written_at > ?2",
             params![id.to_string(), since.as_unix_millis()],
         )
     }
@@ -207,14 +214,19 @@ impl MemoryStore for MemoryRepository {
         })
     }
 
-    fn mark_read(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError> {
-        self.connection()
-            .execute(
+    fn mark_read(&self, id: MemoryId, at: Timestamp) -> Result<bool, MemoryApplicationError> {
+        let id = id.to_string();
+        self.write(|transaction| {
+            transaction.execute(
                 "UPDATE memory_entries SET last_read_at = ?2 WHERE id = ?1",
-                params![id.to_string(), at.as_unix_millis()],
-            )
-            .map(|_| ())
-            .map_err(|error| storage_failure(&error))
+                params![id, at.as_unix_millis()],
+            )?;
+            let had_flag = delete_flag(transaction, &id, FlagReason::NotRead)?;
+            if had_flag {
+                move_revision(transaction, &id)?;
+            }
+            Ok(had_flag)
+        })
     }
 
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError> {
@@ -242,7 +254,7 @@ impl MemoryStore for MemoryRepository {
              (SELECT version.entry_id FROM memory_versions AS version \
              JOIN memory_entries AS entry ON entry.id = version.entry_id \
              WHERE entry.scope_kind = ?1 AND entry.scope_id = ?2 \
-             AND version.author_id = ?3 AND version.written_at >= ?4)"
+             AND version.author_id = ?3 AND version.is_undo = 0 AND version.written_at >= ?4)"
         );
         let found = self.list(
             &query,
@@ -278,6 +290,47 @@ impl MemoryStore for MemoryRepository {
             params![scope.kind.as_str(), scope.id],
             read_writer,
         )
+    }
+
+    fn check_state(&self, scope: &Scope) -> Result<CheckState, MemoryApplicationError> {
+        read_state(&self.connection(), scope).map_err(|error| storage_failure(&error))
+    }
+
+    fn switch_check(&self, scope: &Scope, is_on: bool) -> Result<(), MemoryApplicationError> {
+        self.write(|transaction| switch_check(transaction, scope, is_on))
+    }
+
+    fn flags_in(&self, scope: &Scope) -> Result<Vec<Flag>, MemoryApplicationError> {
+        read_flags_in(&self.connection(), scope).map_err(|error| storage_failure(&error))
+    }
+
+    fn flags_of(&self, id: MemoryId) -> Result<Vec<Flag>, MemoryApplicationError> {
+        read_flags_of(&self.connection(), id).map_err(|error| storage_failure(&error))
+    }
+
+    fn checked_entries(&self, scope: &Scope) -> Result<Vec<CheckedEntry>, MemoryApplicationError> {
+        read_checked(&self.connection(), scope).map_err(|error| storage_failure(&error))
+    }
+
+    fn unseen_sources(&self, at_most: usize) -> Result<Vec<UnseenSource>, MemoryApplicationError> {
+        read_unseen_sources(&self.connection(), at_most).map_err(|error| storage_failure(&error))
+    }
+
+    fn keep_look(
+        &self,
+        id: MemoryId,
+        source: &str,
+        is_file: bool,
+    ) -> Result<(), MemoryApplicationError> {
+        keep_look(&self.connection(), id, source, is_file).map_err(|error| storage_failure(&error))
+    }
+
+    fn keep_check(
+        &self,
+        scope: &Scope,
+        result: &CheckResult,
+    ) -> Result<(), MemoryApplicationError> {
+        self.write(|transaction| keep_check(transaction, scope, result))
     }
 
     fn apply(&self, steps: &[EntryStep]) -> Result<(), MemoryApplicationError> {

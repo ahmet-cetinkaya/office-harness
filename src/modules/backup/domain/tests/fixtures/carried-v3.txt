@@ -70,6 +70,8 @@ column schedule_schedules.repeat_days
 column schedule_schedules.repeat_hours
 column schedule_schedules.repeat_kind
 column schedule_schedules.repeat_time
+column schedule_schedules.reviewed_id
+column schedule_schedules.reviewed_kind
 column schedule_schedules.target_agent_id
 column schedule_schedules.target_kind
 column schedule_schedules.temp_cli_command

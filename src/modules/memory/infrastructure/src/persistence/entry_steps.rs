@@ -4,9 +4,10 @@
 
 use kernel::Timestamp;
 use memory_application::common::interfaces::EntryStep;
-use memory_domain::{EntryState, EntryVersion, MemoryId, title_key};
+use memory_domain::{EntryState, EntryVersion, FlagReason, MemoryId, title_key};
 use rusqlite::{Transaction, params};
 
+use super::check_rows::{delete_flag, delete_flags_about, settle_flags_of_version};
 use super::kept_caps::{trim_archived, trim_rejected, trim_versions};
 use super::memory_repository::NOT_COUNTED;
 use super::scope_rows::move_revision;
@@ -33,6 +34,7 @@ pub(super) fn apply_step(transaction: &Transaction<'_>, step: &EntryStep) -> rus
             set_time(transaction, "pinned_at", *entry_id, pinned_at)
         }
         EntryStep::Confirm { entry_id, at } => {
+            delete_flag(transaction, &entry_id.to_string(), FlagReason::NotRead)?;
             let confirmed_at = Some(at.as_unix_millis());
             set_time(transaction, "confirmed_at", *entry_id, confirmed_at)
         }
@@ -58,8 +60,15 @@ pub(super) fn replace_version(
     change_number: i64,
 ) -> rusqlite::Result<()> {
     let content = &version.content;
+    settle_flags_of_version(
+        transaction,
+        entry_id,
+        &content.title,
+        content.source.as_deref(),
+    )?;
     let changed = transaction.execute(
-        "UPDATE memory_entries SET version = ?2, title = ?3, title_key = ?4, text = ?5, \
+        "UPDATE memory_entries SET source_was_file = CASE WHEN source IS ?7 \
+         THEN source_was_file END, version = ?2, title = ?3, title_key = ?4, text = ?5, \
          kind = ?6, source = ?7, author_kind = ?8, author_id = ?9, author_name = ?10, \
          has_person_word = ?11, changed_at = ?12, \
          change_number = MAX(change_number, ?13) WHERE id = ?1",
@@ -80,12 +89,12 @@ pub(super) fn replace_version(
         ],
     )?;
     expect_one(changed)?;
-    copy_current_version(transaction, entry_id)?;
+    keep_version(transaction, entry_id, version)?;
     move_revision(transaction, entry_id)?;
     trim_versions(transaction, entry_id)
 }
 
-/// Keeps the current words of the entry as the version with its number.
+/// Keeps the words of a new entry as its first kept version.
 pub(super) fn copy_current_version(
     transaction: &Transaction<'_>,
     entry_id: &str,
@@ -108,8 +117,8 @@ fn keep_version(
     let content = &version.content;
     transaction.execute(
         "INSERT INTO memory_versions (entry_id, number, title, text, kind, source, author_kind, \
-         author_id, author_name, has_person_word, written_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+         author_id, author_name, has_person_word, written_at, is_undo) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             entry_id,
             version.number,
@@ -122,6 +131,7 @@ fn keep_version(
             version.author.name,
             version.has_person_word,
             version.written_at.as_unix_millis(),
+            version.is_undo,
         ],
     )?;
     Ok(())
@@ -155,6 +165,9 @@ fn set_state(
         params![entry_id, state.as_str(), at.as_unix_millis(), NOT_COUNTED],
     )?;
     expect_one(changed)?;
+    if state != EntryState::Active {
+        delete_flags_about(transaction, entry_id)?;
+    }
     move_revision(transaction, entry_id)?;
     match state {
         EntryState::Archived => trim_archived(transaction, entry_id),
