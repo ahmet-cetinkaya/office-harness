@@ -65,6 +65,17 @@ const ACTION_TEXT: Record<string, string> = {
   memory_entry_replace: "Replaced a memory entry",
   memory_entry_propose: "Proposed a memory entry",
   memory_change_propose: "Proposed a change of a memory entry",
+  memory_removal_propose: "Proposed the removal of a memory entry",
+  memory_entry_pin: "Pinned a memory entry",
+  memory_entry_unpin: "Unpinned a memory entry",
+  memory_entry_confirm: "Confirmed a memory entry",
+  memory_entry_archive: "Archived a memory entry",
+  memory_entry_restore: "Restored a memory entry",
+  memory_entry_delete: "Deleted a memory entry",
+  memory_proposal_approve: "Approved a memory proposal",
+  memory_proposal_approve_edited: "Edited and approved a memory proposal",
+  memory_proposal_reject: "Rejected a memory proposal",
+  memory_undo: "Undid the memory writes of an agent",
   private_files_not_hidden: "Started while agents can read the private files",
 };
 
@@ -106,6 +117,17 @@ const DETAIL_ACTIONS: readonly string[] = [
   "memory_entry_replace",
   "memory_entry_propose",
   "memory_change_propose",
+  "memory_removal_propose",
+  "memory_entry_pin",
+  "memory_entry_unpin",
+  "memory_entry_confirm",
+  "memory_entry_archive",
+  "memory_entry_restore",
+  "memory_entry_delete",
+  "memory_proposal_approve",
+  "memory_proposal_approve_edited",
+  "memory_proposal_reject",
+  "memory_undo",
 ];
 
 /**

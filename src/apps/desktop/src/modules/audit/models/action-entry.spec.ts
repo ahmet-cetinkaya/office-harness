@@ -60,12 +60,26 @@ describe("schedule change entries (0035)", () => {
 });
 
 describe("definition change entries (0037)", () => {
-  test("each memory write of an agent reads as text with a Detail line (0100)", () => {
+  test("each memory write of an agent or the person reads as text with a Detail line (0100, 0101)", () => {
     for (const [action, text] of [
       ["memory_entry_add", "Added a memory entry"],
       ["memory_entry_replace", "Replaced a memory entry"],
       ["memory_entry_propose", "Proposed a memory entry"],
       ["memory_change_propose", "Proposed a change of a memory entry"],
+      ["memory_removal_propose", "Proposed the removal of a memory entry"],
+      ["memory_entry_pin", "Pinned a memory entry"],
+      ["memory_entry_unpin", "Unpinned a memory entry"],
+      ["memory_entry_confirm", "Confirmed a memory entry"],
+      ["memory_entry_archive", "Archived a memory entry"],
+      ["memory_entry_restore", "Restored a memory entry"],
+      ["memory_entry_delete", "Deleted a memory entry"],
+      ["memory_proposal_approve", "Approved a memory proposal"],
+      [
+        "memory_proposal_approve_edited",
+        "Edited and approved a memory proposal",
+      ],
+      ["memory_proposal_reject", "Rejected a memory proposal"],
+      ["memory_undo", "Undid the memory writes of an agent"],
     ]) {
       expect(actionText(action)).toBe(text);
       expect(
