@@ -138,6 +138,8 @@ fn a_numbered_text_of_the_person_is_not_a_question_line() {
         "⠋ Working\n\n> 1. fix the test\n  2. run it",
         "• Working (3s • esc to interrupt)\n› 1. fix the test\n  2. run it\n  ? for shortcuts",
         "╭─────╮\n│ > 1. fix the test │\n│   2. run it       │\n╰─────╯",
+        "─────\n❯ 1. fix the test\n  2. run it\n─────\n  ⏸ manual mode on",
+        "❯ 1. fix the test\n  2. run it\n\n● OK\n\n─────\n❯ use main\n─────",
     ] {
         assert_eq!(question_lines(&screen(text)), Vec::<String>::new());
     }
@@ -156,9 +158,22 @@ fn a_prompt_mark_counts_beside_another_row_of_the_dialog() {
     );
 }
 
+/// Both forms of `claude`: a mark at the first column with a key hint, and an
+/// indented mark without one.
+#[test]
+fn a_dialog_with_the_prompt_mark_of_claude_is_a_question() {
+    let with_hint = screen("❯ 1. main\n  2. develop\n\nEnter to select · Esc to cancel");
+    assert_eq!(
+        question_lines(&with_hint),
+        ["❯ 1. main", "Enter to select · Esc to cancel"]
+    );
+    let indented = screen(" Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel");
+    assert_eq!(question_lines(&indented), ["❯ 1. Yes"]);
+}
+
 #[test]
 fn a_moved_mark_and_the_other_number_form_are_question_lines() {
-    let moved = screen("  1) Yes\n❯ 2) No");
+    let moved = screen("   1) Yes\n ❯ 2) No");
     assert_eq!(question_lines(&moved), ["❯ 2) No"]);
 }
 
