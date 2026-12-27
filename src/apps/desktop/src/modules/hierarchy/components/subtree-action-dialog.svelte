@@ -7,15 +7,17 @@
   FR-007). A stop with descendants is a two-choice question: stop only this
   agent, or stop the counted subtree. A delete that removes a worktree asks
   the worktree question instead (0010, FR-005), and is asked again when a
-  worktree changed after the question.
+  worktree changed after the question. A permanent delete also names the
+  memory entries that go with it (0100/FR-007), and is asked again when their
+  number changed.
 -->
 <script lang="ts" module>
   import type { FailureText } from "../state/hierarchy-controller";
 
   /** What an answered question did: the server's refusal, or null, and for
    * a delete the text of what it left in the repositories. `asksAgain` is
-   * true when a worktree changed after the question, which is then asked
-   * again, so the dialog stays. */
+   * true when a worktree or the number of memory entries changed after the
+   * question, which is then asked again, so the dialog stays. */
   export interface SubtreeActionResult {
     refusal: FailureText;
     deleteResult: string | null;
@@ -33,7 +35,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import {
     WorktreeDeleteDialog,
     deleteResultText,
@@ -41,6 +43,11 @@
     type WorktreeChoice,
     type WorktreeStatus,
   } from "../../agent";
+  import {
+    deleteQuestionText as memoryLineText,
+    type DeleteQuestion,
+    type DeleteQuestionController,
+  } from "../../memory";
   import { descendantIdsOf } from "../models/hierarchy";
   import {
     deleteQuestionText,
@@ -86,6 +93,11 @@
   /** The worktrees among the agents a delete removes; empty asks no
    * worktree question. */
   let worktrees = $state<WorktreeStatus[]>([]);
+  /** The memory entries that a permanent delete takes; null for a question
+   * that takes none. */
+  let memory = $state.raw<DeleteQuestion | null>(null);
+  let memoryQuestion: DeleteQuestionController | null = null;
+  let isRecounted = $state(false);
   /** The stop answer the user picked; delete has no choice to make. */
   let stopsDescendants = $state(false);
 
@@ -111,6 +123,10 @@
   );
   const hasStopChoice = $derived(kind === "stop" && descendantCount > 0);
   const stopChoices = $derived(stopChoiceTexts(stopSubject, descendantCount));
+  const memoryLine = $derived(
+    memory === null ? null : memoryLineText(memory, isRecounted),
+  );
+  const isMemoryUnknown = $derived(memory?.phase === "failed");
   const confirmLabel = $derived(
     kind === "stop"
       ? stopConfirmLabel(stopSubject, descendantCount, stopsDescendants)
@@ -152,6 +168,21 @@
     }
   }
 
+  /** Counts the memory entries of the archived team that goes with the agent;
+   * the office holds their number until the question ends. */
+  async function readMemory(): Promise<void> {
+    if (kind !== "delete" || archived === undefined) return;
+    const before = memory;
+    memoryQuestion?.close();
+    memoryQuestion = controller.memoryQuestion({ agent_id: agentId });
+    const now = await memoryQuestion.open();
+    isRecounted =
+      before?.phase === "counted" &&
+      now.phase === "counted" &&
+      before.entryCount !== now.entryCount;
+    memory = now;
+  }
+
   async function ask(): Promise<void> {
     isAsked = false;
     stopsDescendants = false;
@@ -170,6 +201,7 @@
       descendantCount = 0;
       countFailure = controller.describeCountFailure(rejection);
     }
+    await readMemory();
     isAsked = true;
   }
 
@@ -191,6 +223,7 @@
       includeDescendants,
       descendantCount,
       descendantIds(),
+      memory?.phase === "counted" ? memory.entryCount : null,
       choice,
     );
     if (outcome.kind === "deleted") {
@@ -202,7 +235,7 @@
       });
       return;
     }
-    // A worktree changed after the question, so the question is asked again.
+    // What the question named changed after it, so it is asked again.
     const asksAgain = outcome.kind === "changed";
     onfinish({
       refusal: outcome.message,
@@ -216,12 +249,14 @@
   onMount(() => {
     void ask();
   });
+  onDestroy(() => memoryQuestion?.close());
 </script>
 
-{#if isAsked && kind === "delete" && worktrees.length > 0}
+{#if isAsked && kind === "delete" && worktrees.length > 0 && !isMemoryUnknown}
   <WorktreeDeleteDialog
     title={question.title}
     {body}
+    note={memoryLine}
     statuses={worktrees}
     onanswer={(choice) => void confirm(choice)}
     {oncancel}
@@ -230,12 +265,13 @@
   <HierarchyConfirmDialog
     title={question.title}
     {body}
+    note={memoryLine}
     choices={hasStopChoice ? stopChoices : null}
     selectedChoice={hasStopChoice ? stopsDescendants : null}
     onchoose={hasStopChoice
       ? (withDescendants) => (stopsDescendants = withDescendants)
       : null}
-    {confirmLabel}
+    confirmLabel={isMemoryUnknown ? null : confirmLabel}
     onconfirm={() => void confirm()}
     {oncancel}
   />

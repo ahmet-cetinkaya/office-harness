@@ -383,6 +383,7 @@
     {tree}
     onresult={showPlaceResult}
     oncreated={(item) => void showCreated(item)}
+    onaskagain={(request) => (placeRequest = request)}
     onclose={() => (placeRequest = null)}
   />
 {/if}

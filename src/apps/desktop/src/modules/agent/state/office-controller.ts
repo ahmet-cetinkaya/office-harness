@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  conflictMemoryCount,
   fieldFailures,
   reasonText,
   toCoreRequestError,
@@ -803,15 +804,31 @@ export function createOfficeController(
         });
       }),
 
-    deleteProject: (projectId: string): Promise<void> =>
-      perform("The project was not deleted.", async () => {
-        await service.deleteProject(projectId);
+    /** Deletes a project after its question. "recounted" when the number of
+     * its memory entries is not the one that the question named
+     * (0100/FR-007); every other refusal shows as a notice. */
+    deleteProject: async (
+      projectId: string,
+      memoryEntryCount: number,
+    ): Promise<"answered" | "recounted"> => {
+      let isRecounted = false;
+      await perform("The project was not deleted.", async () => {
+        try {
+          await service.deleteProject(projectId, memoryEntryCount);
+        } catch (rejection) {
+          isRecounted =
+            conflictMemoryCount(toCoreRequestError(rejection)) !== undefined;
+          if (isRecounted) return;
+          throw rejection;
+        }
         update({
           projects: snapshot.projects.filter(
             (project) => project.id !== projectId,
           ),
         });
-      }),
+      });
+      return isRecounted ? "recounted" : "answered";
+    },
 
     startAgent: (agentId: string): Promise<void> =>
       perform("The agent did not start.", async () => {

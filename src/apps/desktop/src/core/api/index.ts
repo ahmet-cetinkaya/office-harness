@@ -7,6 +7,7 @@ export {
   NOT_CONNECTED,
   capLimit,
   conflictCurrent,
+  conflictMemoryCount,
   fieldFailures,
   reasonText,
   toCoreRequestError,
