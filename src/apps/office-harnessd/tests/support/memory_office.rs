@@ -122,6 +122,17 @@ pub fn seed(
     ids
 }
 
+/// Pins an entry as the person does in 0101.
+pub fn pin(database: &Connection, entry_id: &str, at: i64) {
+    let pinned = database
+        .execute(
+            "UPDATE memory_entries SET pinned_at = ?2 WHERE id = ?1",
+            params![entry_id, at],
+        )
+        .expect("pin");
+    assert_eq!(pinned, 1);
+}
+
 pub fn id_of(result: &Value) -> String {
     result["id"].as_str().expect("id").to_owned()
 }

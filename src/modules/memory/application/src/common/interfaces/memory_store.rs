@@ -28,6 +28,9 @@ pub trait MemoryStore: Send + Sync {
     /// Every active entry of the scope.
     fn active_entries(&self, scope: &Scope) -> Result<Vec<MemoryEntry>, MemoryApplicationError>;
 
+    /// The pinned active entries of every scope, the newest pin first.
+    fn pinned_entries(&self) -> Result<Vec<MemoryEntry>, MemoryApplicationError>;
+
     fn active_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
 
     /// Proposed entries and proposed changes in the scope.

@@ -36,6 +36,7 @@ fn a_given_briefing_survives_a_restart_and_shows_as_given() {
     let given = GivenBriefing {
         agent_id: agent.id,
         text: current.text,
+        compared_text: Some(current.compared_text),
         given_at: Timestamp::from_unix_millis(GIVEN_AT_MILLIS),
         way: BriefingWay::Typed,
         source: BriefingSource::SessionStart,
@@ -77,6 +78,7 @@ fn a_persona_set_after_the_briefing_shows_as_a_change_for_the_next_start() {
         .record_given(&GivenBriefing {
             agent_id: agent.id,
             text: current.text,
+            compared_text: Some(current.compared_text),
             given_at: Timestamp::from_unix_millis(GIVEN_AT_MILLIS),
             way: BriefingWay::StartInstructions,
             source: BriefingSource::SessionStart,

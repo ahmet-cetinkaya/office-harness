@@ -84,7 +84,7 @@ impl MemoryReach {
     }
 }
 
-fn place_of(
+pub(super) fn place_of(
     id: AgentId,
     is_temp: bool,
     own_project: Option<ProjectId>,

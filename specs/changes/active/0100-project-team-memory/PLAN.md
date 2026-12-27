@@ -94,7 +94,7 @@ Done when: the rules of FR-007 and the changed 0040/FR-007, 0044/FR-007, and 007
 
 ### T5 (C, P3): the briefing
 Files: `M/agent/domain/src/services/briefing/*`, `H/bridges/briefing_facts.rs`, `H/bridges/briefing_watch.rs`, the given-briefing store (one new part word, `compared_text`), tests beside them, `docs/agent-lifecycle.md`.
-Done when: SC-010 and 0068/SC-009 pass; with a persona over the limit, a change from 0 to 1 pin and from 9 to 10 queues nothing; a changed pin alone queues nothing for a running agent of each way of 0106; a note for another reason holds the changed memory part; a change of a secret replaces its values in `compared_text` as in the given text, and queues no update by that; 0099/SC-006 passes with 6 stops; the section says "at its next start"; a title with a line break or an invisible character shows in visible form.
+Done when: SC-010 and 0068/SC-009 pass; with a persona over the limit, a change from 0 to 1 pin and from 9 to 10 queues nothing; a changed pin alone queues nothing for a running agent of each way of 0106; a note for another reason holds the changed memory part; a change of a secret rewrites no given briefing, `compared_text` included, as before (0026/A13), and a value that stands only in a pinned title queues no update; 0099/SC-006 passes with 6 stops; the section says "at its next start"; a title with a line break or an invisible character shows in visible form.
 
 ### T6 (C, P4): the office file
 Files: `M/backup/*`, `H/bridges/backup_mapping/memory.rs`, `H/bridges/backup_rules/{coverage,memory}.rs`, fixtures `office-v3.json`, tests.

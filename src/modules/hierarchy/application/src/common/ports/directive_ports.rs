@@ -494,6 +494,9 @@ pub trait DirectiveReceipt: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BriefingText {
     pub text: String,
+    /// The text without what gives no briefing update when it changes
+    /// (0100/FR-009). Two briefings with the same one need no update.
+    pub compared_text: String,
     /// The words of the parts cut to keep the briefing within its limit.
     pub cut_parts: Vec<String>,
     /// Each part of `text` as its word and its text.
@@ -539,11 +542,16 @@ pub trait BriefingTexts: Send + Sync {
     /// it into its session, which holds `holds`; `None` when it cannot be
     /// built.
     fn current(&self, agent_id: AgentId, holds: StartHolds) -> Option<BriefingText>;
-    /// The text of the briefing that reached the agent last, if any.
+    /// Whether the briefing that reached the agent last needs no update to
+    /// `briefing`.
     ///
     /// # Errors
     /// `UnreadableBriefing` when the store cannot be read.
-    fn given(&self, agent_id: AgentId) -> Result<Option<String>, UnreadableBriefing>;
+    fn is_given(
+        &self,
+        agent_id: AgentId,
+        briefing: &BriefingText,
+    ) -> Result<bool, UnreadableBriefing>;
     /// Keeps a typed briefing as the given one and records it: the briefing
     /// of the start `start` when it is one, else a briefing update.
     fn record_given(

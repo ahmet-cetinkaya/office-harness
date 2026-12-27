@@ -28,6 +28,28 @@ const UNBUILT_AT_START: &str = "The briefing could not be built when the session
 /// 0068/FR-004.
 const WATCH_PASS: Duration = Duration::from_millis(500);
 
+/// How the briefing that an agent would get now differs from the given one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Difference {
+    None,
+    /// The agent gets it at its next start (0100/FR-009).
+    PinnedTitlesOnly,
+    /// A briefing update brings it.
+    NeedsUpdate,
+}
+
+impl Difference {
+    fn between(given: Option<&GivenBriefing>, current: &Briefing) -> Self {
+        match given {
+            Some(given) if given.text == current.text => Self::None,
+            Some(given) if given.needs_no_update_to(&current.text, &current.compared_text) => {
+                Self::PinnedTitlesOnly
+            }
+            _ => Self::NeedsUpdate,
+        }
+    }
+}
+
 /// What the Briefing section of an agent shows, as far as the watch knows
 /// it: a change of any part is worth an `agent.briefing.changed`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,7 +59,7 @@ struct SectionState {
     given_at: Option<Timestamp>,
     /// The section does not show the given briefing yet.
     is_pending: bool,
-    differs: bool,
+    difference: Difference,
     is_running: bool,
 }
 
@@ -177,17 +199,16 @@ fn watch_pass(
         }
         let session_holds_given = handler.holds_given_briefing(agent.id);
         let current = current_by_agent.remove(&agent.id);
-        let differs = current.as_ref().is_some_and(|current| {
-            !session_holds_given
-                || given
-                    .as_ref()
-                    .is_none_or(|given| given.text != current.text)
+        let difference = current.as_ref().map_or(Difference::None, |current| {
+            let held = given.as_ref().filter(|_| session_holds_given);
+            Difference::between(held, current)
         });
         if let Some(current) = &current {
-            if differs {
-                handler.push_briefing_update(agent.id, &current.text);
+            if difference == Difference::NeedsUpdate {
+                handler.push_briefing_update(agent.id, &current.text, &current.compared_text);
             } else {
-                // The briefing the agent has is the one it would get now.
+                // The agent has the briefing it would get now, or gets the
+                // new titles at its next start.
                 briefing.forget_failure(agent.id);
             }
         }
@@ -197,7 +218,7 @@ fn watch_pass(
                 .filter(|_| session_holds_given)
                 .map(GivenBriefing::last_told_at),
             is_pending: briefing.is_pending(agent.id),
-            differs,
+            difference,
             is_running,
         };
         let previous = sections.insert(agent.id, state);

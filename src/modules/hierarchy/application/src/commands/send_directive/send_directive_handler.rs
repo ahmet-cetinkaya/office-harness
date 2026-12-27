@@ -360,8 +360,8 @@ pub struct SendDirectiveHandler {
     /// (0044/FR-002).
     unwithdrawn_archived: Mutex<HashSet<AgentId>>,
     briefing_texts: Option<Arc<dyn BriefingTexts>>,
-    /// For each agent, the briefing that needs no update: the one being
-    /// typed or typed last, or the one the person withdrew (0068/D8, PB-2).
+    /// For each agent, the compared text of the briefing that needs no
+    /// update: the one being typed or typed last, or the one the person withdrew (0068/D8, PB-2).
     /// Its lock also makes the check and the push of an update one step.
     settled_briefings: Mutex<HashMap<AgentId, String>>,
     /// For each agent, the queued entry that carries the briefing of its
@@ -1426,7 +1426,7 @@ impl SendDirectiveHandler {
                 .briefing_texts
                 .as_ref()
                 .and_then(|texts| texts.current(target, self.session_holds(target)))
-                .map_or_else(|| entry.text.clone(), |briefing| briefing.text);
+                .map_or_else(|| entry.text.clone(), |briefing| briefing.compared_text);
             settled.insert(target, refused);
         }
         drop(settled);
@@ -1839,22 +1839,25 @@ impl SendDirectiveHandler {
             .any(|entry| entry.origin.is_briefing_update())
     }
 
-    /// Puts one briefing update with `briefing`, the briefing the office
-    /// would give now, into `target`'s queue, and says whether it went in.
+    /// Puts one briefing update with `text`, the briefing the office would
+    /// give now, into `target`'s queue, and says whether it went in.
+    /// `compared_text` is that of the briefing.
     /// At most one waits; none goes in for the briefing being typed or the
     /// one the person withdrew, or for an agent asleep or going to sleep
     /// (0068/FR-004), and a full queue keeps it out until there is room: the
     /// watch tries on each pass (0068/D8, PB-2).
-    pub fn push_briefing_update(&self, target: AgentId, briefing: &str) -> bool {
+    pub fn push_briefing_update(&self, target: AgentId, text: &str, compared_text: &str) -> bool {
         if self.targets.is_asleep(target) {
             return false;
         }
         let settled = self.settled_briefings();
-        let is_settled = settled.get(&target).is_some_and(|text| text == briefing);
+        let is_settled = settled
+            .get(&target)
+            .is_some_and(|settled| settled == compared_text);
         if is_settled || self.has_briefing_update_waiting(target) {
             return false;
         }
-        let entry = self.briefing_update_entry(target, briefing);
+        let entry = self.briefing_update_entry(target, text);
         matches!(self.queue.push(entry), DirectivePush::Added { .. })
     }
 
@@ -2284,16 +2287,15 @@ impl SendDirectiveHandler {
             return;
         };
         // A store that cannot be read: the next round tries again.
-        let Ok(given) = texts.given(target) else {
+        let Ok(is_given) = texts.is_given(target, &briefing) else {
             self.queue.release(target);
             return;
         };
         let is_settled = self
             .settled_briefings()
             .get(&target)
-            .is_some_and(|text| *text == briefing.text);
-        let is_given =
-            self.holds_given_briefing(target) && given.as_deref() == Some(briefing.text.as_str());
+            .is_some_and(|settled| *settled == briefing.compared_text);
+        let is_given = is_given && self.holds_given_briefing(target);
         if start.is_none() && (is_settled || is_given) {
             self.drop_briefing_update(head);
             return;
@@ -2322,7 +2324,7 @@ impl SendDirectiveHandler {
             self.queue.release(target);
             return;
         }
-        settled.insert(target, briefing.text.clone());
+        settled.insert(target, briefing.compared_text.clone());
         drop(settled);
         let typed = self.type_claimed(target, &current.text, None);
         self.forget_start_of(&current);
@@ -2335,7 +2337,7 @@ impl SendDirectiveHandler {
             // unless the person withdrew that text meanwhile.
             Err(_) => {
                 let mut settled = self.settled_briefings();
-                if settled.get(&target) == Some(&briefing.text) {
+                if settled.get(&target) == Some(&briefing.compared_text) {
                     settled.remove(&target);
                 }
             }

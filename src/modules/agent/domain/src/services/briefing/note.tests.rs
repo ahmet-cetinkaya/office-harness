@@ -14,6 +14,7 @@ fn briefing(parts: &[BriefingPart]) -> Briefing {
     let texts: Vec<&str> = parts.iter().map(|part| part.text.as_str()).collect();
     Briefing {
         text: texts.join("\n"),
+        compared_text: texts.join("\n"),
         cut_parts: Vec::new(),
         parts: parts.to_vec(),
     }

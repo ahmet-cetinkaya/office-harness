@@ -122,7 +122,7 @@ An agent acts only within its own descendants: the agents under it in the tree. 
 
 An agent whose role is CEO gets a guide to the office as its system prompt, the first part of its briefing, before the facts and the request lines. The guide says what a project, a team, and a role are here, which requests a CEO may send, what it does on its own, what it asks you to confirm, and what only you do. It comes with the app. You read it in the "CEO guide" card of the "Agents" group in the "Settings" view, change it only after a confirmation, and restore the default at any time. A CEO with a custom system prompt of its own gets that text in place of the guide. A team lead, a member, a temp, and an agent with no role get no guide: a team lead gets the team lead text as its system prompt, and the others get the member text.
 
-The guide is yours to change. The requests `ceo_guide.get`, `ceo_guide.save`, and `ceo_guide.reset` are refused for an agent with "only the person does this", and the refusal is recorded. A CEO reads the guide only as a part of its briefing, in its start instructions, in a briefing update, and in the `briefing` field of the answer of `agent.whoami`. Each secret value in the guide is replaced by `[secret NAME]`. A change adds one `guide_change` entry to the action record, with the old and the new text, and reaches a running CEO as a briefing update within two seconds. The guide counts in the 8,192 characters of the briefing. As the system prompt it is cut last, from its end, after the member names, the request examples, and the persona.
+The guide is yours to change. The requests `ceo_guide.get`, `ceo_guide.save`, and `ceo_guide.reset` are refused for an agent with "only the person does this", and the refusal is recorded. A CEO reads the guide only as a part of its briefing, in its start instructions, in a briefing update, and in the `briefing` field of the answer of `agent.whoami`. Each secret value in the guide is replaced by `[secret NAME]`. A change adds one `guide_change` entry to the action record, with the old and the new text, and reaches a running CEO as a briefing update within two seconds. The guide counts in the 8,192 characters of the briefing. As the system prompt it is cut last, from its end, after the pinned titles of the memory, the member names, the request examples, and the persona.
 
 ## Secrets for agents
 
@@ -184,7 +184,7 @@ A hold on the agent or on the office refuses every board request. The limit `boa
 
 ## The memory for agents
 
-A team and a project each have a memory: short notes that agents and you leave for the agents that come later. An entry has a title, a text, a kind (`fact`, `decision`, `how-to`, or `warning`), and, when the writer names one, a source such as a file path or a commit. Every agent uses the same requests, whatever program it runs.
+A team and a project each have a memory: short notes that agents and you leave for the agents that come later. An entry has a title, a text, a kind (`fact`, `decision`, `how-to`, or `warning`), and, when the writer names one, a source such as a file path or a commit. Every agent uses the same requests, whatever program it runs. The briefing of an agent with a project or a team names them, with the titles of the pinned entries and their ids.
 
 ```sh
 office-harnessd agent-call memory.search '{"query":"port test"}'

@@ -136,6 +136,14 @@ impl MemoryStore for MemoryRepository {
         self.list(&query, params![scope.kind.as_str(), scope.id], read_entry)
     }
 
+    fn pinned_entries(&self) -> Result<Vec<MemoryEntry>, MemoryApplicationError> {
+        let query = format!(
+            "{SELECT_ENTRY} WHERE pinned_at IS NOT NULL AND state = 'active' \
+             ORDER BY pinned_at DESC, id"
+        );
+        self.list(&query, [], read_entry)
+    }
+
     fn active_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError> {
         self.count(
             "SELECT COUNT(*) FROM memory_entries \
