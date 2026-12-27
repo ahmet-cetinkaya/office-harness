@@ -55,6 +55,7 @@ impl BoardJournal {
             WriteAction::Replaced => ActionKind::MemoryEntryReplace,
             WriteAction::EntryProposed => ActionKind::MemoryEntryPropose,
             WriteAction::ChangeProposed => ActionKind::MemoryChangePropose,
+            WriteAction::RemovalProposed => ActionKind::MemoryRemovalPropose,
         };
         self.record(agent, kind, detail);
     }

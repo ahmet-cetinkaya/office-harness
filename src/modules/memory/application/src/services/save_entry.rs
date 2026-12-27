@@ -6,7 +6,7 @@ use kernel::Timestamp;
 use memory_domain::{
     Author, Content, ContentDraft, EntryState, EntryVersion, MemoryEntry, MemoryId, Proposal,
     REPLACE_CAP, REPLACE_CAP_PERIOD_MS, Scope, WAITING_PROPOSAL_CAP_PER_AGENT,
-    WAITING_PROPOSAL_CAP_PER_SCOPE, WriteWay,
+    WAITING_PROPOSAL_CAP_PER_SCOPE, WriteWay, parse_reason,
 };
 
 use super::MemoryLock;
@@ -37,6 +37,17 @@ pub struct ReplaceRequest {
     pub author: Author,
     /// What the table Access says for this author and the scope of the entry.
     pub way: WriteWay,
+    pub at: Timestamp,
+}
+
+/// Why an entry in the reach of the author should go.
+#[derive(Debug, Clone)]
+pub struct RemovalRequest {
+    pub entry_id: MemoryId,
+    /// The version that the author read.
+    pub version: u32,
+    pub reason: String,
+    pub author: Author,
     pub at: Timestamp,
 }
 
@@ -108,19 +119,9 @@ impl SaveEntry {
     pub fn replace(&self, request: ReplaceRequest) -> Result<Saved, MemoryApplicationError> {
         let content = Content::parse(&request.draft)?;
         let closed = self.lock.acquire();
-        let entry = self
-            .store
-            .entry(request.entry_id)?
-            .ok_or(MemoryApplicationError::NotFound)?;
-        check_open(&closed, &entry.scope, &request.author)?;
-        if entry.state != EntryState::Active {
-            return Err(MemoryApplicationError::NotActive);
-        }
-        if entry.version != request.version {
-            return Err(MemoryApplicationError::VersionChanged {
-                current: entry.version,
-            });
-        }
+        let entry = self.current_entry(request.entry_id, request.version, |entry| {
+            check_open(&closed, &entry.scope, &request.author)
+        })?;
         if entry.content == content {
             return Ok(Saved {
                 entry_id: entry.id,
@@ -138,6 +139,67 @@ impl SaveEntry {
         } else {
             self.propose_change(&entry, content, request)
         }
+    }
+
+    /// Asks the person to remove an entry, also one of the own team.
+    ///
+    /// # Errors
+    /// The rule that the request breaks, or `Storage`.
+    pub fn propose_removal(
+        &self,
+        request: RemovalRequest,
+    ) -> Result<Saved, MemoryApplicationError> {
+        let reason = parse_reason(&request.reason)?;
+        let closed = self.lock.acquire();
+        let entry = self.current_entry(request.entry_id, request.version, |entry| {
+            check_open(&closed, &entry.scope, &request.author)
+        })?;
+        let is_waiting =
+            |proposal: &Proposal| proposal.removal_reason.is_some() && !proposal.is_rejected;
+        if self.store.proposals(entry.id)?.iter().any(is_waiting) {
+            return Err(MemoryApplicationError::RemovalWaits);
+        }
+        self.check_proposal_room(&entry.scope, &request.author)?;
+        self.store.propose(&Proposal {
+            id: MemoryId::generate(),
+            entry_id: entry.id,
+            base_version: entry.version,
+            content: entry.content,
+            removal_reason: Some(reason),
+            author: request.author,
+            made_at: request.at,
+            is_rejected: false,
+        })?;
+        Ok(Saved {
+            entry_id: entry.id,
+            scope: entry.scope,
+            version: entry.version,
+            way: WriteWay::ForThePerson,
+            is_changed: true,
+        })
+    }
+
+    /// The active entry in the version that the writer read.
+    fn current_entry(
+        &self,
+        id: MemoryId,
+        version: u32,
+        check_scope: impl FnOnce(&MemoryEntry) -> Result<(), MemoryApplicationError>,
+    ) -> Result<MemoryEntry, MemoryApplicationError> {
+        let entry = self
+            .store
+            .entry(id)?
+            .ok_or(MemoryApplicationError::NotFound)?;
+        check_scope(&entry)?;
+        if entry.state != EntryState::Active {
+            return Err(MemoryApplicationError::NotActive);
+        }
+        if entry.version != version {
+            return Err(MemoryApplicationError::VersionChanged {
+                current: entry.version,
+            });
+        }
+        Ok(entry)
     }
 
     fn replace_at_once(
@@ -174,11 +236,12 @@ impl SaveEntry {
         request: ReplaceRequest,
     ) -> Result<Saved, MemoryApplicationError> {
         self.check_proposal_room(&entry.scope, &request.author)?;
-        self.store.propose_change(&Proposal {
+        self.store.propose(&Proposal {
             id: MemoryId::generate(),
             entry_id: entry.id,
             base_version: entry.version,
             content,
+            removal_reason: None,
             author: request.author,
             made_at: request.at,
             is_rejected: false,

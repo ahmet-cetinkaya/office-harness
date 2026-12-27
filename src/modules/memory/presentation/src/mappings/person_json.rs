@@ -63,11 +63,11 @@ pub(crate) fn list_json(view: &ScopeView, after: Option<&str>) -> Value {
         key: listed.entry.id.to_string(),
         value: entry_item(listed, news.seen_change),
     });
-    let change_items = proposals.iter().map(|proposal| Part {
+    let proposal_items = proposals.iter().map(|proposal| Part {
         key: proposal.id.to_string(),
-        value: change_item(proposal, versions.get(&proposal.entry_id).copied()),
+        value: proposal_item(proposal, versions.get(&proposal.entry_id).copied()),
     });
-    let mut items: Vec<Part> = entry_items.chain(change_items).collect();
+    let mut items: Vec<Part> = entry_items.chain(proposal_items).collect();
     items.sort_by(|first, second| first.key.cmp(&second.key));
     let head = json!({
         "newest_change": news.newest_change,
@@ -116,14 +116,14 @@ fn proposal_part(proposal: &Proposal) -> Part {
     let mut value = content_json(&proposal.content);
     value["part_kind"] = json!("proposal");
     value["item_id"] = json!(proposal.id.to_string());
-    value["action"] = json!("change");
+    value["action"] = json!(action_word(proposal));
     value["state"] = json!(if proposal.is_rejected {
         "rejected"
     } else {
         "waiting"
     });
     value["base_version"] = json!(proposal.base_version);
-    value["reason"] = Value::Null;
+    value["reason"] = reason_json(proposal);
     value["author"] = author_json(&proposal.author);
     value["made_at"] = json!(proposal.made_at);
     Part {
@@ -166,25 +166,38 @@ fn entry_item(listed: &ListedEntry, seen_change: i64) -> Value {
     )
 }
 
-fn change_item(proposal: &Proposal, entry_version: Option<u32>) -> Value {
+fn proposal_item(proposal: &Proposal, entry_version: Option<u32>) -> Value {
     let (state, marks) = if proposal.is_rejected {
         (EntryState::Rejected, Vec::new())
     } else {
         (EntryState::Proposed, vec!["waiting"])
     };
-    item(
+    let mut item = item(
         &ItemHead {
             item_id: proposal.id,
             entry_id: proposal.entry_id,
             proposal_id: Some(proposal.id),
-            item_kind: "change",
+            item_kind: action_word(proposal),
             state,
             version: entry_version,
             base_version: Some(proposal.base_version),
             marks,
         },
         (&proposal.content, &proposal.author, proposal.made_at),
-    )
+    );
+    item["reason"] = reason_json(proposal);
+    item
+}
+
+const fn action_word(proposal: &Proposal) -> &'static str {
+    match proposal.removal_reason {
+        Some(_) => "removal",
+        None => "change",
+    }
+}
+
+fn reason_json(proposal: &Proposal) -> Value {
+    json!(proposal.removal_reason.as_deref().map(visible_text))
 }
 
 /// What an item of the list is, beside its words.

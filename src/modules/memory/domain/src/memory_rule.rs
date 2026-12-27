@@ -28,6 +28,7 @@ pub enum MemoryField {
     Kind,
     Source,
     Query,
+    Reason,
 }
 
 impl MemoryField {
@@ -39,6 +40,7 @@ impl MemoryField {
             Self::Kind => "kind",
             Self::Source => "source",
             Self::Query => "query",
+            Self::Reason => "reason",
         }
     }
 }

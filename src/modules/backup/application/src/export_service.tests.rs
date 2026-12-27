@@ -421,6 +421,7 @@ fn memory_entry(title: &str, text: String) -> MemoryEntry {
         changed_at: 3,
         pinned_at: Some(4),
         changes: Vec::new(),
+        removal: None,
     }
 }
 

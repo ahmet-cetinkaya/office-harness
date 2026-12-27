@@ -375,14 +375,13 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
         TableCoverage::Columns(&[
             ("id", NEW_IDENTITY),
             ("entry_id", DERIVED),
-            // Agents propose no removal yet.
-            ("action", DERIVED),
+            ("action", CARRIED_WITH_MEMORY),
             ("base_version", CARRIED_WITH_MEMORY),
             ("title", CARRIED_WITH_MEMORY),
             ("text", CARRIED_WITH_MEMORY),
             ("kind", CARRIED_WITH_MEMORY),
             ("source", CARRIED_WITH_MEMORY),
-            ("reason", DERIVED),
+            ("reason", CARRIED_WITH_MEMORY),
             ("author_kind", CARRIED_WITH_MEMORY),
             ("author_id", NEW_IDENTITY),
             ("author_name", CARRIED_WITH_MEMORY),

@@ -72,7 +72,7 @@ pub trait MemoryStore: Send + Sync {
     /// The kept versions of an entry, the newest first.
     fn versions(&self, id: MemoryId) -> Result<Vec<EntryVersion>, MemoryApplicationError>;
 
-    /// The changes that were proposed for an entry, the newest first.
+    /// The changes and removals that were proposed for an entry, the newest first.
     fn proposals(&self, entry_id: MemoryId) -> Result<Vec<Proposal>, MemoryApplicationError>;
 
     fn proposal(&self, id: MemoryId) -> Result<Option<Proposal>, MemoryApplicationError>;
@@ -92,10 +92,10 @@ pub trait MemoryStore: Send + Sync {
 
     fn active_count(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
 
-    /// Proposed entries and proposed changes in the scope.
+    /// Proposed entries, changes, and removals in the scope.
     fn waiting_count_in(&self, scope: &Scope) -> Result<usize, MemoryApplicationError>;
 
-    /// Proposed entries and proposed changes of the agent in every scope.
+    /// Proposed entries, changes, and removals of the agent in every scope.
     fn waiting_count_of(&self, agent_id: &str) -> Result<usize, MemoryApplicationError>;
 
     /// How often agents replaced the entry after `since`.
@@ -114,7 +114,7 @@ pub trait MemoryStore: Send + Sync {
     /// Makes `version` the current one of an entry.
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError>;
 
-    fn propose_change(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError>;
+    fn propose(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError>;
 
     /// The kept versions of every entry of the scope that the agent wrote a
     /// version of since the time.
@@ -144,7 +144,7 @@ pub trait MemoryStore: Send + Sync {
     /// Every entry of the scope in every state.
     fn listed_entries(&self, scope: &Scope) -> Result<Vec<ListedEntry>, MemoryApplicationError>;
 
-    /// Every change that was proposed in the scope.
+    /// Every change and removal that was proposed in the scope.
     fn proposals_in(&self, scope: &Scope) -> Result<Vec<Proposal>, MemoryApplicationError>;
 
     fn news(&self, scope: &Scope) -> Result<ScopeNews, MemoryApplicationError>;

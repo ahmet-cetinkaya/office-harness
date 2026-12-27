@@ -29,8 +29,8 @@ pub use placeholders::{
 pub use records::{
     ARCHIVED_BY_PERSON, Agent, AgentRole, Archive, Card, CardColumn, Counts, Hold, HoldSetter,
     Maker, MemoryAuthor, MemoryAuthorKind, MemoryBase, MemoryChange, MemoryEntry, MemoryKind,
-    MemoryScope, MemoryState, NewTemp, OfficeDocument, Project, Repeat, RepeatKind, Schedule,
-    Settings, Target, Task, TaskSession, Team, Template, TemplateKind, UnixMillis,
+    MemoryRemoval, MemoryScope, MemoryState, NewTemp, OfficeDocument, Project, Repeat, RepeatKind,
+    Schedule, Settings, Target, Task, TaskSession, Team, Template, TemplateKind, UnixMillis,
 };
 pub use refusal::Refusal;
 

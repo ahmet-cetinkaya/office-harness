@@ -92,15 +92,7 @@ impl PersonChanges {
         let entry = self.shown_entry(shown)?;
         check_open(&closed, &entry.scope, &Author::person())?;
         check_active(&entry)?;
-        let entry_id = entry.id;
-        self.store.apply(&[
-            EntryStep::RejectWaiting { entry_id, at },
-            EntryStep::SetState {
-                entry_id,
-                state: EntryState::Archived,
-                at,
-            },
-        ])?;
+        self.store.apply(&archive_steps(entry.id, at))?;
         Ok(changed(entry, EntryState::Archived))
     }
 
@@ -134,7 +126,7 @@ impl PersonChanges {
         Ok(changed(entry, state))
     }
 
-    /// `item_id` names a proposed entry or a proposed change, and `version` is
+    /// `item_id` names a proposed entry, change, or removal, and `version` is
     /// the current version of the entry that the window shows.
     ///
     /// # Errors
@@ -162,6 +154,9 @@ impl PersonChanges {
         let is_rejected = *decision == Decision::Reject;
         match proposal {
             Some(proposal) if is_rejected => self.reject_change(entry, &proposal, at),
+            Some(proposal) if proposal.removal_reason.is_some() => {
+                self.approve_removal(entry, &proposal, edited.as_ref(), at)
+            }
             Some(proposal) => self.approve_change(entry, proposal, edited, at),
             None if is_rejected => self.reject_entry(entry, at),
             None => self.approve_entry(entry, edited, at),
@@ -249,6 +244,28 @@ impl PersonChanges {
         Ok(approved)
     }
 
+    /// Archives the entry, so that a wrong approval can be taken back (A7).
+    fn approve_removal(
+        &self,
+        entry: MemoryEntry,
+        proposal: &Proposal,
+        edited: Option<&Content>,
+        at: Timestamp,
+    ) -> Changed {
+        check_waiting(!proposal.is_rejected)?;
+        if edited.is_some() {
+            return Err(MemoryApplicationError::NothingToEdit);
+        }
+        check_active(&entry)?;
+        if proposal.base_version != entry.version {
+            return Err(MemoryApplicationError::ProposalOutdated);
+        }
+        let mut steps = vec![EntryStep::RemoveProposal { id: proposal.id }];
+        steps.extend(archive_steps(entry.id, at));
+        self.store.apply(&steps)?;
+        Ok(changed(entry, EntryState::Archived))
+    }
+
     fn reject_change(&self, entry: MemoryEntry, proposal: &Proposal, at: Timestamp) -> Changed {
         check_waiting(!proposal.is_rejected)?;
         self.store.apply(&[EntryStep::RejectProposal {
@@ -310,6 +327,17 @@ fn check_waiting(is_waiting: bool) -> Result<(), MemoryApplicationError> {
         return Ok(());
     }
     Err(MemoryApplicationError::NotWaiting)
+}
+
+fn archive_steps(entry_id: MemoryId, at: Timestamp) -> [EntryStep; 2] {
+    [
+        EntryStep::RejectWaiting { entry_id, at },
+        EntryStep::SetState {
+            entry_id,
+            state: EntryState::Archived,
+            at,
+        },
+    ]
 }
 
 fn activation(entry_id: MemoryId, at: Timestamp) -> EntryStep {

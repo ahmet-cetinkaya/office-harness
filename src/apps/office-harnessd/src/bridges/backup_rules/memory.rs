@@ -10,7 +10,7 @@ use agent_domain::value_objects::DisplayName;
 use backup_domain::{MemoryAuthor, MemoryEntry, MemoryScope, MemoryState, OfficeDocument, Refusal};
 use memory_domain::{
     ACTIVE_ENTRY_CAP, Content, ContentDraft, EntryKind, KEPT_ARCHIVED_CAP, KEPT_REJECTED_CAP,
-    WAITING_PROPOSAL_CAP_PER_SCOPE, title_key,
+    WAITING_PROPOSAL_CAP_PER_SCOPE, parse_reason, title_key,
 };
 
 use super::names::record_of;
@@ -71,12 +71,20 @@ fn check_entry(place: &str, entry: &MemoryEntry) -> Result<(), Refusal> {
         )?;
         check_author(place, "changes.author.name", &change.author)?;
     }
+    if let Some(removal) = &entry.removal {
+        parse_reason(&removal.reason)
+            .map_err(|rule| Refusal::new(place, "removal.reason", rule.to_string()))?;
+        check_author(place, "removal.author.name", &removal.author)?;
+    }
     if entry.state != MemoryState::Active {
         if entry.pinned_at.is_some() {
             return Err(Refusal::new(place, "pinned_at", ONLY_FOR_ACTIVE));
         }
         if !entry.changes.is_empty() {
             return Err(Refusal::new(place, "changes", ONLY_FOR_ACTIVE));
+        }
+        if entry.removal.is_some() {
+            return Err(Refusal::new(place, "removal", ONLY_FOR_ACTIVE));
         }
     }
     Ok(())
@@ -125,7 +133,7 @@ impl ScopeCounts {
             MemoryState::Rejected => self.rejected += 1,
             MemoryState::Proposed => self.waiting += 1,
         }
-        self.waiting += entry.changes.len();
+        self.waiting += entry.changes.len() + usize::from(entry.removal.is_some());
     }
 
     fn check(&self, place: &str) -> Result<(), Refusal> {

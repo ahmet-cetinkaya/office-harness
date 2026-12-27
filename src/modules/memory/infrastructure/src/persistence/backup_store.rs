@@ -12,13 +12,13 @@ use memory_domain::{MemoryEntry, MemoryId, Proposal};
 use rusqlite::{Connection, Row, Transaction};
 
 use super::entry_rows::{SELECT_ENTRY, SELECT_PROPOSAL, read_entry, read_proposal};
-use super::memory_repository::{NOT_COUNTED, insert_change, insert_entry, storage_failure};
+use super::memory_repository::{NOT_COUNTED, insert_entry, insert_proposal, storage_failure};
 
-/// One entry in its current version and the changes that wait for the person.
+/// One entry in its current version and the proposals that wait for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryBackupRow {
     pub entry: MemoryEntry,
-    pub changes: Vec<Proposal>,
+    pub proposals: Vec<Proposal>,
 }
 
 /// Reads every entry in every state, in the order in which each got its state.
@@ -27,16 +27,16 @@ pub struct MemoryBackupRow {
 /// A storage failure, or a stored word that is unknown.
 pub fn read(connection: &Connection) -> Result<Vec<MemoryBackupRow>, MemoryApplicationError> {
     let read_all = || {
-        let mut changes: HashMap<MemoryId, Vec<Proposal>> = HashMap::new();
-        for change in rows(
+        let mut proposals: HashMap<MemoryId, Vec<Proposal>> = HashMap::new();
+        for proposal in rows(
             connection,
-            &format!(
-                "{SELECT_PROPOSAL} WHERE action = 'change' AND state = 'waiting' \
-                 ORDER BY made_at, rowid"
-            ),
+            &format!("{SELECT_PROPOSAL} WHERE state = 'waiting' ORDER BY made_at, place"),
             read_proposal,
         )? {
-            changes.entry(change.entry_id).or_default().push(change);
+            proposals
+                .entry(proposal.entry_id)
+                .or_default()
+                .push(proposal);
         }
         let entries = rows(
             connection,
@@ -46,7 +46,7 @@ pub fn read(connection: &Connection) -> Result<Vec<MemoryBackupRow>, MemoryAppli
         Ok(entries
             .into_iter()
             .map(|entry| MemoryBackupRow {
-                changes: changes.remove(&entry.id).unwrap_or_default(),
+                proposals: proposals.remove(&entry.id).unwrap_or_default(),
                 entry,
             })
             .collect())
@@ -67,8 +67,8 @@ pub fn write(
     let write_all = || {
         for row in rows {
             insert_entry(transaction, &row.entry, imported_at, NOT_COUNTED)?;
-            for change in &row.changes {
-                insert_change(transaction, change, NOT_COUNTED)?;
+            for proposal in &row.proposals {
+                insert_proposal(transaction, proposal, NOT_COUNTED)?;
             }
         }
         Ok(())

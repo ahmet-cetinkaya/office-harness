@@ -12,11 +12,11 @@ use memory_application::common::errors::{MemoryApplicationError, MemoryCap};
 use memory_application::common::interfaces::MemoryStore;
 use memory_application::services::{
     AddRequest, Decision, DeleteScopes, EntryAtVersion, EntryView, MemoryLock, PersonChanges,
-    PersonView, ReplaceRequest, SaveEntry,
+    PersonView, RemovalRequest, ReplaceRequest, SaveEntry, Saved,
 };
 use memory_domain::{
-    ACTIVE_ENTRY_CAP, Author, AuthorKind, ContentDraft, EntryState, MemoryId, Scope, ScopeKind,
-    ScopeNews, WriteWay,
+    ACTIVE_ENTRY_CAP, Author, AuthorKind, ContentDraft, EntryState, MemoryField, MemoryId,
+    MemoryRule, REASON_MAX_CHARS, Scope, ScopeKind, ScopeNews, WriteWay,
 };
 use memory_infrastructure::persistence::{MemoryRepository, SCRIPTS};
 use rusqlite::Connection;
@@ -77,6 +77,27 @@ impl Memory {
     fn propose(&self, id: MemoryId, title: &str, text: &str) -> MemoryId {
         self.replace(id, title, text, WriteWay::ForThePerson);
         self.store.proposals(id).expect("proposals")[0].id
+    }
+
+    /// A proposed removal of version 1, and its id.
+    fn propose_removal(&self, id: MemoryId, reason: &str) -> MemoryId {
+        self.try_removal(id, 1, reason).expect("proposed");
+        self.store.proposals(id).expect("proposals")[0].id
+    }
+
+    fn try_removal(
+        &self,
+        entry_id: MemoryId,
+        version: u32,
+        reason: &str,
+    ) -> Result<Saved, MemoryApplicationError> {
+        self.save.propose_removal(RemovalRequest {
+            entry_id,
+            version,
+            reason: reason.to_owned(),
+            author: agent(),
+            at: at(2),
+        })
     }
 
     fn decide(
@@ -362,4 +383,74 @@ fn a_running_delete_of_the_scope_refuses_the_person() {
     let closed = MemoryApplicationError::ScopeClosed(ScopeKind::Team);
     let refused = memory.changes.archive(shown(id, 1), at(3));
     assert_eq!(refused, Err(closed));
+}
+
+/// US2/S4: also in the own team of the agent the entry stays until the person
+/// approves, and is archived then.
+#[test]
+fn an_approved_removal_archives_the_entry_and_a_rejected_one_changes_nothing() {
+    let memory = Memory::new();
+    let id = memory.add("Port", agent(), WriteWay::AtOnce);
+    let first = memory.propose_removal(id, " It is wrong. ");
+    let shown_removal = &memory.entry(id).proposals[0];
+    assert_eq!(
+        shown_removal.removal_reason.as_deref(),
+        Some("It is wrong.")
+    );
+    assert_eq!(shown_removal.content.title, "Port");
+    assert_eq!(memory.entry(id).entry.state, EntryState::Active);
+    assert_eq!(memory.news().waiting, 1);
+
+    assert_eq!(
+        memory.decide(first, 1, &edited("Port", "x")),
+        Err(MemoryApplicationError::NothingToEdit)
+    );
+    assert_eq!(
+        memory.decide(first, 1, &Decision::Reject),
+        Ok((1, EntryState::Active))
+    );
+    // Only a waiting one keeps a second one out.
+    let second = memory.propose_removal(id, "Still wrong.");
+    let change = memory.propose(id, "Port", "4100");
+    assert_eq!(
+        memory.decide(second, 1, &Decision::Approve),
+        Ok((1, EntryState::Archived))
+    );
+    assert_eq!(memory.news().waiting, 0);
+    let late = memory.decide(change, 1, &Decision::Approve);
+    assert_eq!(late, Err(MemoryApplicationError::NotWaiting));
+}
+
+#[test]
+fn a_removal_keeps_the_rules_of_a_write() {
+    let memory = Memory::new();
+    let id = memory.add("Port", agent(), WriteWay::AtOnce);
+    let long = "r".repeat(REASON_MAX_CHARS + 1);
+    let field = MemoryField::Reason;
+    for (reason, rule) in [
+        (" ", MemoryRule::Empty(field)),
+        ("a\nb", MemoryRule::ControlCharacter(field)),
+        ("a\u{200b}b", MemoryRule::InvisibleCharacter(field)),
+        (
+            long.as_str(),
+            MemoryRule::TooLong {
+                field,
+                max: REASON_MAX_CHARS,
+            },
+        ),
+    ] {
+        assert_eq!(memory.try_removal(id, 1, reason), Err(rule.into()));
+    }
+    let changed = MemoryApplicationError::VersionChanged { current: 1 };
+    assert_eq!(memory.try_removal(id, 2, "old"), Err(changed));
+    assert_eq!(memory.entry(id).proposals, Vec::new());
+
+    let removal = memory.propose_removal(id, "old");
+    let again = memory.try_removal(id, 1, "old");
+    assert_eq!(again, Err(MemoryApplicationError::RemovalWaits));
+    memory.replace(id, "Port", "4100", WriteWay::AtOnce);
+    assert_eq!(
+        memory.decide(removal, 2, &Decision::Approve),
+        Err(MemoryApplicationError::ProposalOutdated)
+    );
 }

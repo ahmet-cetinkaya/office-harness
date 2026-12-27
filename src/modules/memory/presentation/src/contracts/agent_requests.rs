@@ -33,6 +33,23 @@ pub(crate) struct ReplaceFields {
     pub draft: ContentDraft,
 }
 
+pub(crate) struct RemovalFields {
+    pub entry_id: Option<MemoryId>,
+    pub version: u32,
+    pub reason: String,
+}
+
+impl RemovalFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["entry_id", "version", "reason"])?;
+        Ok(Self {
+            entry_id: entry_id(fields)?,
+            version: version(fields)?,
+            reason: required_text(fields, "reason")?,
+        })
+    }
+}
+
 impl SearchFields {
     pub fn read(fields: &FieldMap) -> Result<Self, String> {
         check_names(fields, &["query", "scope", "kind"])?;

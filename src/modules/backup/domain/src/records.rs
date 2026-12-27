@@ -480,6 +480,8 @@ pub struct MemoryEntry {
     pub pinned_at: Option<UnixMillis>,
     /// The changes that wait for the person.
     pub changes: Vec<MemoryChange>,
+    /// The removal that waits for the person.
+    pub removal: Option<MemoryRemoval>,
 }
 
 /// Whether the entry is still in the version that the author of a change read.
@@ -498,6 +500,15 @@ pub struct MemoryChange {
     pub text: String,
     pub kind: MemoryKind,
     pub source: Option<String>,
+    pub author: MemoryAuthor,
+    pub made_at: UnixMillis,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryRemoval {
+    pub base: MemoryBase,
+    pub reason: String,
     pub author: MemoryAuthor,
     pub made_at: UnixMillis,
 }

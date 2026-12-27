@@ -75,6 +75,7 @@ impl Memory {
             entry_id: MemoryId::from_u128(entry),
             base_version: 1,
             content: content(&format!("change {id}"), "x"),
+            removal_reason: None,
             author: agent(author),
             made_at: at(time),
             is_rejected: false,

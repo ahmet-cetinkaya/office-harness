@@ -95,9 +95,7 @@ impl PersonView {
         for listed in &mut view.entries {
             self.replace_values(&mut listed.entry.content);
         }
-        for proposal in &mut view.proposals {
-            self.replace_values(&mut proposal.content);
-        }
+        self.replace_in_proposals(&mut view.proposals);
         Ok(view)
     }
 
@@ -121,9 +119,7 @@ impl PersonView {
         for version in &mut view.versions {
             self.replace_values(&mut version.content);
         }
-        for proposal in &mut view.proposals {
-            self.replace_values(&mut proposal.content);
-        }
+        self.replace_in_proposals(&mut view.proposals);
         Ok(view)
     }
 
@@ -143,6 +139,15 @@ impl PersonView {
         }
         self.store.mark_seen(scope, change)?;
         Ok(true)
+    }
+
+    fn replace_in_proposals(&self, proposals: &mut [Proposal]) {
+        for proposal in proposals {
+            self.replace_values(&mut proposal.content);
+            if let Some(reason) = &mut proposal.removal_reason {
+                *reason = self.redactor.redact_text(reason);
+            }
+        }
     }
 
     fn replace_values(&self, content: &mut Content) {

@@ -58,7 +58,10 @@ pub struct Proposal {
     pub entry_id: MemoryId,
     /// The version that the author read.
     pub base_version: u32,
+    /// What the entry would say; for a removal what it says now.
     pub content: Content,
+    /// Why the entry should go. `None` for a proposed change.
+    pub removal_reason: Option<String>,
     pub author: Author,
     pub made_at: Timestamp,
     pub is_rejected: bool,

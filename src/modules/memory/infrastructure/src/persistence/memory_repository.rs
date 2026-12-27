@@ -108,8 +108,8 @@ impl MemoryStore for MemoryRepository {
 
     fn proposals(&self, entry_id: MemoryId) -> Result<Vec<Proposal>, MemoryApplicationError> {
         let query = format!(
-            "{SELECT_PROPOSAL} WHERE entry_id = ?1 AND action = 'change' \
-             ORDER BY made_at DESC, rowid DESC"
+            "{SELECT_PROPOSAL} WHERE entry_id = ?1 \
+             ORDER BY made_at DESC, place DESC"
         );
         self.list(&query, [entry_id.to_string()], read_proposal)
     }
@@ -117,7 +117,7 @@ impl MemoryStore for MemoryRepository {
     fn proposal(&self, id: MemoryId) -> Result<Option<Proposal>, MemoryApplicationError> {
         self.connection()
             .query_row(
-                &format!("{SELECT_PROPOSAL} WHERE id = ?1 AND action = 'change'"),
+                &format!("{SELECT_PROPOSAL} WHERE id = ?1"),
                 [id.to_string()],
                 read_proposal,
             )
@@ -224,10 +224,10 @@ impl MemoryStore for MemoryRepository {
         })
     }
 
-    fn propose_change(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError> {
+    fn propose(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError> {
         self.write(|transaction| {
             let change_number = next_change_number(transaction, &proposal.author)?;
-            insert_change(transaction, proposal, change_number)
+            insert_proposal(transaction, proposal, change_number)
         })
     }
 
@@ -338,7 +338,7 @@ impl MemoryStore for MemoryRepository {
 
     fn proposals_in(&self, scope: &Scope) -> Result<Vec<Proposal>, MemoryApplicationError> {
         let query = format!(
-            "{SELECT_PROPOSAL} WHERE action = 'change' AND entry_id IN \
+            "{SELECT_PROPOSAL} WHERE entry_id IN \
              (SELECT id FROM memory_entries WHERE scope_kind = ?1 AND scope_id = ?2)"
         );
         self.list(
@@ -399,27 +399,32 @@ pub(super) fn insert_entry(
     move_revision(transaction, &id)
 }
 
-/// Adds a proposed change that waits for the person.
-pub(super) fn insert_change(
+/// Adds a proposal that waits for the person. A removal keeps no words.
+pub(super) fn insert_proposal(
     transaction: &Transaction<'_>,
     proposal: &Proposal,
     change_number: i64,
 ) -> rusqlite::Result<()> {
-    let content = &proposal.content;
+    let (action, content) = match proposal.removal_reason {
+        Some(_) => ("removal", None),
+        None => ("change", Some(&proposal.content)),
+    };
     transaction.execute(
         "INSERT INTO memory_proposals (id, entry_id, action, base_version, title, text, \
          kind, source, reason, author_kind, author_id, author_name, made_at, state, \
          state_changed_at, change_number) \
-         VALUES (?1, ?2, 'change', ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11, \
-         'waiting', ?11, ?12)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, \
+         'waiting', ?13, ?14)",
         params![
             proposal.id.to_string(),
             proposal.entry_id.to_string(),
+            action,
             proposal.base_version,
-            content.title,
-            content.text,
-            content.kind.as_str(),
-            content.source,
+            content.map(|content| &content.title),
+            content.map(|content| &content.text),
+            content.map(|content| content.kind.as_str()),
+            content.and_then(|content| content.source.as_ref()),
+            proposal.removal_reason,
             proposal.author.kind.as_str(),
             proposal.author.agent_id,
             proposal.author.name,

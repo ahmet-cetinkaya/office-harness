@@ -6,12 +6,12 @@ use std::collections::HashSet;
 
 use backup_domain::{
     MemoryAuthor, MemoryAuthorKind, MemoryBase, MemoryChange, MemoryEntry as EntryRecord,
-    MemoryKind, MemoryScope, MemoryState,
+    MemoryKind, MemoryRemoval, MemoryScope, MemoryState,
 };
 use kernel::{TextRedactor, Timestamp};
 use memory_domain::{
-    Author, AuthorKind, Content, EntryKind, EntryState, MemoryEntry, MemoryId, Proposal, Scope,
-    ScopeKind, cut_to, free_title, replaced_content, title_key,
+    Author, AuthorKind, Content, EntryKind, EntryState, MemoryEntry, MemoryId, Proposal,
+    REASON_MAX_CHARS, Scope, ScopeKind, cut_to, free_title, replaced_content, title_key,
 };
 use memory_infrastructure::persistence::backup_store::MemoryBackupRow;
 
@@ -65,11 +65,16 @@ fn entry_record(
             .filter(|_| is_active)
             .map(Timestamp::as_unix_millis),
         changes: row
-            .changes
+            .proposals
             .iter()
-            .filter(|_| is_active)
+            .filter(|proposal| is_active && proposal.removal_reason.is_none())
             .map(|change| change_record(change, entry.version, redactor))
             .collect(),
+        removal: row
+            .proposals
+            .iter()
+            .filter(|_| is_active)
+            .find_map(|proposal| removal_record(proposal, entry.version, redactor)),
     }
 }
 
@@ -80,17 +85,35 @@ fn change_record(
 ) -> MemoryChange {
     let content = shown_content(&change.content, redactor);
     MemoryChange {
-        base: if change.base_version == current_version {
-            MemoryBase::Current
-        } else {
-            MemoryBase::Outdated
-        },
+        base: record_base(change, current_version),
         title: content.title,
         text: content.text,
         kind: record_kind(content.kind),
         source: content.source,
         author: record_author(&change.author, redactor),
         made_at: change.made_at.as_unix_millis(),
+    }
+}
+
+fn removal_record(
+    proposal: &Proposal,
+    current_version: u32,
+    redactor: &dyn TextRedactor,
+) -> Option<MemoryRemoval> {
+    let reason = redactor.redact_text(proposal.removal_reason.as_deref()?);
+    Some(MemoryRemoval {
+        base: record_base(proposal, current_version),
+        reason: cut_to(&reason, REASON_MAX_CHARS),
+        author: record_author(&proposal.author, redactor),
+        made_at: proposal.made_at.as_unix_millis(),
+    })
+}
+
+fn record_base(proposal: &Proposal, current_version: u32) -> MemoryBase {
+    if proposal.base_version == current_version {
+        MemoryBase::Current
+    } else {
+        MemoryBase::Outdated
     }
 }
 
@@ -155,27 +178,42 @@ fn entry_row(record: &EntryRecord, scope: Scope, redactor: &dyn TextRedactor) ->
         last_read_at: None,
         pinned_at: record.pinned_at.map(Timestamp::from_unix_millis),
     };
-    let changes = record
-        .changes
-        .iter()
-        .map(|change| Proposal {
-            id: MemoryId::generate(),
-            entry_id: id,
-            base_version: match change.base {
-                MemoryBase::Current => FIRST_VERSION,
-                MemoryBase::Outdated => OUTDATED_VERSION,
-            },
-            content: stored_content(
-                (&change.title, &change.text, change.source.as_deref()),
-                change.kind,
-                redactor,
-            ),
-            author: stored_author(&change.author, redactor),
-            made_at: Timestamp::from_unix_millis(change.made_at),
-            is_rejected: false,
-        })
-        .collect();
-    MemoryBackupRow { entry, changes }
+    let changes = record.changes.iter().map(|change| Proposal {
+        id: MemoryId::generate(),
+        entry_id: id,
+        base_version: stored_base(change.base),
+        content: stored_content(
+            (&change.title, &change.text, change.source.as_deref()),
+            change.kind,
+            redactor,
+        ),
+        removal_reason: None,
+        author: stored_author(&change.author, redactor),
+        made_at: Timestamp::from_unix_millis(change.made_at),
+        is_rejected: false,
+    });
+    let removal = record.removal.iter().map(|removal| Proposal {
+        id: MemoryId::generate(),
+        entry_id: id,
+        base_version: stored_base(removal.base),
+        content: entry.content.clone(),
+        removal_reason: Some(cut_to(
+            &redactor.redact_text(removal.reason.trim()),
+            REASON_MAX_CHARS,
+        )),
+        author: stored_author(&removal.author, redactor),
+        made_at: Timestamp::from_unix_millis(removal.made_at),
+        is_rejected: false,
+    });
+    let proposals = changes.chain(removal).collect();
+    MemoryBackupRow { entry, proposals }
+}
+
+const fn stored_base(base: MemoryBase) -> u32 {
+    match base {
+        MemoryBase::Current => FIRST_VERSION,
+        MemoryBase::Outdated => OUTDATED_VERSION,
+    }
 }
 
 fn shown_content(content: &Content, redactor: &dyn TextRedactor) -> Content {

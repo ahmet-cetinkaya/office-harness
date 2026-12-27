@@ -26,8 +26,17 @@ pub(super) const SELECT_VERSION: &str = "SELECT title, text, kind, source, autho
 /// As `SELECT_VERSION`, with the entry.
 pub(super) const SELECT_VERSION_OF_ENTRY: &str = "SELECT title, text, kind, source, author_kind, \
      author_id, author_name, number, has_person_word, written_at, entry_id FROM memory_versions";
+/// A removal has the words of its entry.
 pub(super) const SELECT_PROPOSAL: &str = "SELECT title, text, kind, source, author_kind, \
-     author_id, author_name, id, entry_id, base_version, made_at, state FROM memory_proposals";
+     author_id, author_name, id, entry_id, base_version, made_at, state, reason FROM ( \
+     SELECT COALESCE(proposal.title, entry.title) AS title, \
+     COALESCE(proposal.text, entry.text) AS text, COALESCE(proposal.kind, entry.kind) AS kind, \
+     CASE proposal.action WHEN 'removal' THEN entry.source ELSE proposal.source END AS source, \
+     proposal.author_kind, proposal.author_id, proposal.author_name, proposal.id, \
+     proposal.entry_id, proposal.base_version, proposal.made_at, proposal.state, \
+     CASE proposal.action WHEN 'removal' THEN COALESCE(proposal.reason, '') END AS reason, \
+     proposal.rowid AS place FROM memory_proposals AS proposal \
+     JOIN memory_entries AS entry ON entry.id = proposal.entry_id)";
 
 const REJECTED: &str = "rejected";
 
@@ -100,6 +109,7 @@ pub(super) fn read_proposal(row: &Row<'_>) -> rusqlite::Result<Proposal> {
         base_version: row.get(9)?,
         made_at: Timestamp::from_unix_millis(row.get(10)?),
         is_rejected: row.get::<_, String>(11)? == REJECTED,
+        removal_reason: row.get(12)?,
     })
 }
 

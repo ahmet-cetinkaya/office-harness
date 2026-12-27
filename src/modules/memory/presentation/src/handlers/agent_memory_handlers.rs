@@ -4,12 +4,14 @@ use std::collections::HashMap;
 
 use kernel::{TextRedactor, Timestamp};
 use memory_application::common::errors::MemoryApplicationError;
-use memory_application::services::{AddRequest, ReadEntries, ReplaceRequest, SaveEntry, Saved};
+use memory_application::services::{
+    AddRequest, ReadEntries, RemovalRequest, ReplaceRequest, SaveEntry, Saved,
+};
 use memory_domain::{Author, ContentDraft, Place, PlaceFault, Scope, ScopeKind, WriteWay};
 use serde_json::Value;
 use wire::{ErrorCode, Request, Response};
 
-use crate::contracts::{AddFields, GetFields, ReplaceFields, SearchFields};
+use crate::contracts::{AddFields, GetFields, RemovalFields, ReplaceFields, SearchFields};
 use crate::mappings::{found_json, read_json, saved_json};
 
 /// Stands in each answer with entries, outside the text of any entry.
@@ -19,6 +21,7 @@ const SEARCH: &str = "memory.search";
 const GET: &str = "memory.get";
 const ADD: &str = "memory.add";
 const REPLACE: &str = "memory.replace";
+const PROPOSE_REMOVAL: &str = "memory.propose_removal";
 
 /// True for a request of an agent that changes nothing.
 #[must_use]
@@ -29,7 +32,7 @@ pub fn is_read(kind: &str) -> bool {
 /// True for a request of an agent that writes.
 #[must_use]
 pub fn is_write(kind: &str) -> bool {
-    matches!(kind, ADD | REPLACE)
+    matches!(kind, ADD | REPLACE | PROPOSE_REMOVAL)
 }
 
 /// Who asks and where it stands, as the host reads it at the request.
@@ -57,6 +60,7 @@ pub enum WriteAction {
     Replaced,
     EntryProposed,
     ChangeProposed,
+    RemovalProposed,
 }
 
 /// A write that the office kept.
@@ -125,6 +129,7 @@ impl AgentMemoryHandlers {
             GET => self.get(request, caller, at).map(|answer| (answer, None)),
             ADD => self.add(request, caller, redactor, at),
             REPLACE => self.replace(request, caller, redactor, at),
+            PROPOSE_REMOVAL => self.propose_removal(request, caller, redactor, at),
             _ => Err(Refusal::Request("unknown memory request".to_owned())),
         };
         match answered {
@@ -219,6 +224,28 @@ impl AgentMemoryHandlers {
             WriteWay::ForThePerson => WriteAction::ChangeProposed,
         };
         Ok(answer_of(&saved, action, scope, title))
+    }
+
+    fn propose_removal(
+        &self,
+        request: &Request,
+        caller: &AgentCaller,
+        redactor: &dyn TextRedactor,
+        at: Timestamp,
+    ) -> Result<(Value, Option<KeptWrite>), Refusal> {
+        let fields = RemovalFields::read(&request.fields)?;
+        let id = fields.entry_id.ok_or(MemoryApplicationError::NotFound)?;
+        let entry = self.entries.reachable(&caller.place, id)?;
+        let saved = self.save.propose_removal(RemovalRequest {
+            entry_id: id,
+            version: fields.version,
+            reason: redactor.redact_text(&fields.reason),
+            author: caller.author.clone(),
+            at,
+        })?;
+        let title = redactor.redact_text(&entry.content.title);
+        let action = WriteAction::RemovalProposed;
+        Ok(answer_of(&saved, action, entry.scope, title))
     }
 }
 

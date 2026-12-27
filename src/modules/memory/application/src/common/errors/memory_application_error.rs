@@ -39,6 +39,10 @@ pub enum MemoryApplicationError {
     /// Another decision came first.
     #[error("this proposal does not wait any more")]
     NotWaiting,
+    #[error("a removal of this entry waits for the person already")]
+    RemovalWaits,
+    #[error("a removal has no words to edit")]
+    NothingToEdit,
     #[error("the entry changed after this proposal was made")]
     ProposalOutdated,
     /// Also the answer for everything outside the reach of an agent, so that
