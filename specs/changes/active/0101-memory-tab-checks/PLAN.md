@@ -12,7 +12,7 @@ approved_at:
 
 Each project and each team gets a Memory tab. The person sees every entry and proposal there, decides, repairs, pins, undoes one agent, and exports. The tree shows where something is new. The office points at entries worth a look once a day, and an agent that the person picks can review a memory.
 
-**How:** the server keeps the rules and gives the window a whole list of one scope, at most 800 items; the window searches and filters it without a further request. The weekly review is a schedule of the office with a mark, not a second kind of timer.
+**How:** the server keeps the rules and gives the window the whole list of one scope, at most 800 items, in pages; the window searches and filters it without a further request. The weekly review is a schedule of the office with a mark, not a second kind of timer.
 
 **What it will not do:** the office changes no entry by itself, runs no model, and sends no notification because of an entry.
 
@@ -45,7 +45,7 @@ Contract: [the Memory tab](contracts/memory-tab.md).
 ## Decisions
 
 - **D1 New and changed.** Each change by an agent gets the next number of one counter. `memory.seen` stores the number of the list that the window loaded, never the time and never a lower number. An entry is "new" when its first version by an agent has a higher number, and "changed" when a later one has. A change by the person takes no number that counts.
-- **D2 Search in the window.** The list holds all items of the scope. The match rule of 0100/FR-003 is written once more in TypeScript, and one shared table of cases is run by the Rust and the TypeScript test, so both stay equal.
+- **D2 Search in the window.** The list holds all items of the scope and comes in pages of at most 512 KiB, because a message has at most 1 MiB. The pages follow the ids of the items, so a write in between moves nothing. The match rule of 0100/FR-003 is written once more in TypeScript, and one shared table of cases is run by the Rust and the TypeScript test, so both stay equal.
 - **D3 One transaction for a decision.** Each decision and each change names the version that the window shows; the check and the change run under `MemoryLock` in one transaction. The same holds for the undo: `plan_id` is a digest of the listed entries with their versions, worked out again at the confirm.
 - **D4 The word of the person.** `has_person_word` is set by a save, an approval, and an approval after an edit. An undo copies author and mark from the version that it brings back. A confirm sets only `confirmed_at`.
 - **D5 Export.** The server gives the file names and texts, with every secret as "[secret]", and the desktop core writes them into a new folder. So the server never writes to a path that a client names, and the rule "remove what this export wrote" stays with the one that writes.
@@ -70,7 +70,7 @@ Owner C builds the server, owner U the window.
 
 ### S1 (C, Q1): list, entry, seen, and events
 Files: `M/memory/*` (`0002_memory_checks.sql`, queries, presentation), `H/server/memory_requests.rs`, event builders.
-Done when: the list holds each item with its marks; a new number shows after an agent's write and none after the person's; `seen` in one window reaches a second one within 2 seconds; an agent that sends any of these requests is refused.
+Done when: the list holds each item with its marks; a scope with 800 items of 2,000 characters of 4 bytes each comes in pages under the limit, and so do an entry with 50 versions and 200 proposals and an export; a new number shows after an agent's write and none after the person's; `seen` in one window reaches a second one within 2 seconds; an agent that sends any of these requests is refused.
 
 ### S2 (C, Q1): the changes and decisions of the person
 Files: `M/memory/application`, `H/server/memory_requests.rs`, `H/bridges/memory_journal.rs`, `tests/memory_person.rs`.
