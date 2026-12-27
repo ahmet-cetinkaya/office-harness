@@ -236,7 +236,7 @@ fn answer_of(
     (saved_json(saved), kept)
 }
 
-fn replaced(draft: &ContentDraft, redactor: &dyn TextRedactor) -> ContentDraft {
+pub(super) fn replaced(draft: &ContentDraft, redactor: &dyn TextRedactor) -> ContentDraft {
     ContentDraft {
         title: redactor.redact_text(&draft.title),
         text: redactor.redact_text(&draft.text),

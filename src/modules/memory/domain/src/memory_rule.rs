@@ -66,6 +66,18 @@ pub enum MemoryRule {
 }
 
 impl MemoryRule {
+    /// The word that names the rule in an answer.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Empty(_) => "blank",
+            Self::TooLong { .. } => "too_long",
+            Self::ControlCharacter(_) => "control_character",
+            Self::InvisibleCharacter(_) => "invisible_character",
+            Self::UnknownKind => "unknown_kind",
+        }
+    }
+
     #[must_use]
     pub const fn field(&self) -> MemoryField {
         match self {

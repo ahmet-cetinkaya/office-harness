@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use kernel::Timestamp;
 use memory_domain::{
-    ACTIVE_ENTRY_CAP, Author, AuthorKind, Content, ContentDraft, EntryState, EntryVersion,
-    MemoryEntry, MemoryId, Proposal, REPLACE_CAP, REPLACE_CAP_PERIOD_MS, Scope,
-    WAITING_PROPOSAL_CAP_PER_AGENT, WAITING_PROPOSAL_CAP_PER_SCOPE, WriteWay, title_key,
+    Author, Content, ContentDraft, EntryState, EntryVersion, MemoryEntry, MemoryId, Proposal,
+    REPLACE_CAP, REPLACE_CAP_PERIOD_MS, Scope, WAITING_PROPOSAL_CAP_PER_AGENT,
+    WAITING_PROPOSAL_CAP_PER_SCOPE, WriteWay,
 };
 
-use super::{ClosedScopes, MemoryLock};
+use super::MemoryLock;
+use super::entry_rules::{check_active_room, check_open, check_room, check_title};
 use crate::common::errors::{MemoryApplicationError, MemoryCap};
 use crate::common::interfaces::MemoryStore;
 
@@ -41,9 +42,10 @@ pub struct ReplaceRequest {
 
 /// What was kept. A proposed change has the id of the entry and the version
 /// that stays the current one until the person decides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Saved {
     pub entry_id: MemoryId,
+    pub scope: Scope,
     pub version: u32,
     pub way: WriteWay,
     /// False when the entry already had this content.
@@ -68,10 +70,10 @@ impl SaveEntry {
         let content = Content::parse(&request.draft)?;
         let closed = self.lock.acquire();
         check_open(&closed, &request.scope, &request.author)?;
-        self.check_title(&request.scope, &content, None)?;
+        check_title(&*self.store, &request.scope, &content, None)?;
         let state = match request.way {
             WriteWay::AtOnce => {
-                self.check_active_room(&request.scope)?;
+                check_active_room(&*self.store, &request.scope)?;
                 EntryState::Active
             }
             WriteWay::ForThePerson => {
@@ -85,7 +87,7 @@ impl SaveEntry {
             state,
             version: FIRST_VERSION,
             content,
-            has_person_word: is_person(&request.author),
+            has_person_word: request.author.is_person(),
             author: request.author,
             changed_at: request.at,
             last_read_at: None,
@@ -94,6 +96,7 @@ impl SaveEntry {
         self.store.insert(&entry)?;
         Ok(Saved {
             entry_id: entry.id,
+            scope: entry.scope.clone(),
             version: entry.version,
             way: request.way,
             is_changed: true,
@@ -121,13 +124,14 @@ impl SaveEntry {
         if entry.content == content {
             return Ok(Saved {
                 entry_id: entry.id,
+                scope: entry.scope,
                 version: entry.version,
                 way: WriteWay::AtOnce,
                 is_changed: false,
             });
         }
-        self.check_title(&entry.scope, &content, Some(entry.id))?;
-        if is_person(&request.author)
+        check_title(&*self.store, &entry.scope, &content, Some(entry.id))?;
+        if request.author.is_person()
             || (request.way == WriteWay::AtOnce && !entry.is_kept_by_person())
         {
             self.replace_at_once(&entry, content, request)
@@ -142,7 +146,7 @@ impl SaveEntry {
         content: Content,
         request: ReplaceRequest,
     ) -> Result<Saved, MemoryApplicationError> {
-        let has_person_word = is_person(&request.author);
+        let has_person_word = request.author.is_person();
         if !has_person_word {
             self.check_replace_room(entry.id, request.at)?;
         }
@@ -156,6 +160,7 @@ impl SaveEntry {
         self.store.replace(entry.id, &version)?;
         Ok(Saved {
             entry_id: entry.id,
+            scope: entry.scope.clone(),
             version: version.number,
             way: WriteWay::AtOnce,
             is_changed: true,
@@ -180,32 +185,11 @@ impl SaveEntry {
         })?;
         Ok(Saved {
             entry_id: entry.id,
+            scope: entry.scope.clone(),
             version: entry.version,
             way: WriteWay::ForThePerson,
             is_changed: true,
         })
-    }
-
-    fn check_title(
-        &self,
-        scope: &Scope,
-        content: &Content,
-        own_id: Option<MemoryId>,
-    ) -> Result<(), MemoryApplicationError> {
-        let holder = self
-            .store
-            .active_titled(scope, &title_key(&content.title))?;
-        match holder {
-            Some(entry_id) if Some(entry_id) != own_id => {
-                Err(MemoryApplicationError::TitleTaken { entry_id })
-            }
-            _ => Ok(()),
-        }
-    }
-
-    fn check_active_room(&self, scope: &Scope) -> Result<(), MemoryApplicationError> {
-        let active = self.store.active_count(scope)?;
-        check_room(active, ACTIVE_ENTRY_CAP, MemoryCap::ActiveEntries)
     }
 
     fn check_replace_room(
@@ -236,27 +220,4 @@ impl SaveEntry {
             MemoryCap::ProposalsOfScope,
         )
     }
-}
-
-fn check_open(
-    closed: &ClosedScopes,
-    scope: &Scope,
-    author: &Author,
-) -> Result<(), MemoryApplicationError> {
-    let is_asked_about = !is_person(author) && closed.is_asked_about(scope);
-    if closed.is_deleting(scope) || is_asked_about {
-        return Err(MemoryApplicationError::ScopeClosed(scope.kind));
-    }
-    Ok(())
-}
-
-fn is_person(author: &Author) -> bool {
-    author.kind == AuthorKind::Person
-}
-
-fn check_room(count: usize, cap: usize, reached: MemoryCap) -> Result<(), MemoryApplicationError> {
-    if count >= cap {
-        return Err(reached.into());
-    }
-    Ok(())
 }

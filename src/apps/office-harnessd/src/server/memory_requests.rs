@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::sync::Arc;
+
+use agent_application::common::interfaces::Clock;
+use memory_domain::Scope;
+use memory_presentation::{StorageFailure, is_person_change};
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
-use crate::bootstrap::MemoryServices;
-use crate::bridges::DeleteTarget;
+use super::agent_memory::record_detail;
+use crate::bootstrap::{MemoryServices, ServerLog};
+use crate::bridges::{BoardJournal, DeleteTarget, SystemClock};
 
 const REQUEST_PREFIX: &str = "memory.";
 const QUESTION_OPEN: &str = "memory.delete_question.open";
@@ -16,12 +22,18 @@ const QUESTION_CLOSE: &str = "memory.delete_question.close";
 #[derive(Clone)]
 pub struct MemoryGateway {
     memory: MemoryServices,
+    journal: Arc<BoardJournal>,
+    log: ServerLog,
 }
 
 impl MemoryGateway {
     #[must_use]
-    pub fn new(memory: MemoryServices) -> Self {
-        Self { memory }
+    pub fn new(memory: MemoryServices, journal: Arc<BoardJournal>, log: ServerLog) -> Self {
+        Self {
+            memory,
+            journal,
+            log,
+        }
     }
 
     #[must_use]
@@ -44,6 +56,7 @@ impl MemoryGateway {
         let answered = match request.kind.as_str() {
             QUESTION_OPEN => self.open_question(request),
             QUESTION_CLOSE => self.close_question(request),
+            kind if is_person_change(kind) => return self.change(request),
             _ => return self.answer_person(request),
         };
         match answered {
@@ -54,15 +67,50 @@ impl MemoryGateway {
 
     fn answer_person(&self, request: &Request) -> Response {
         let handled = self.memory.person_handlers.handle(request);
-        if let Some(failure) = &handled.storage_failure
-            && failure.is_disk_failure
-        {
-            self.memory.alerts.report_disk_failure(&failure.message);
-        }
+        self.report(handled.storage_failure.as_ref());
         if let Some(scope) = &handled.changed {
             self.memory.news.changed(scope);
         }
         handled.response
+    }
+
+    /// Runs a change of the person and records it. The gate of the secrets is
+    /// held to the end of the record, as for a write of an agent (0100/D4).
+    fn change(&self, request: &Request) -> Response {
+        let memory = &self.memory;
+        let held = memory.texts.hold();
+        let handled = memory.change_handlers.handle(
+            request,
+            &**memory.texts.redactor(),
+            &|scope| self.scope_name(scope).is_some(),
+            Clock::now(&SystemClock),
+        );
+        if let Some(kept) = &handled.kept {
+            let name = self.scope_name(&kept.scope).unwrap_or_default();
+            let detail = record_detail(&kept.scope, &name, &kept.title);
+            self.journal.memory_changed_by_person(kept.action, &detail);
+        }
+        drop(held);
+        self.report(handled.storage_failure.as_ref());
+        if let Some(kept) = &handled.kept {
+            memory.news.changed(&kept.scope);
+        }
+        handled.response
+    }
+
+    /// `None` also when the office cannot be read; the log says why.
+    fn scope_name(&self, scope: &Scope) -> Option<String> {
+        self.memory.reach.scope_name(scope).unwrap_or_else(|error| {
+            self.log
+                .error(&format!("the name of a memory cannot be read: {error}"));
+            None
+        })
+    }
+
+    fn report(&self, failure: Option<&StorageFailure>) {
+        if let Some(failure) = failure.filter(|failure| failure.is_disk_failure) {
+            self.memory.alerts.report_disk_failure(&failure.message);
+        }
     }
 
     /// Keeps the agents out of the memory that a delete would take, while the

@@ -5,7 +5,7 @@ use memory_domain::{
 };
 use serde_json::Value;
 
-use super::field_reading::{FieldMap, check_names, optional_text, required_text};
+use super::field_reading::{FieldMap, check_names, draft, optional_text, required_text, version};
 
 const SCOPE_FORMS: &str =
     "scope must be \"team\", \"project\", {\"team_id\": \"<id>\"}, or {\"project_id\": \"<id>\"}";
@@ -76,26 +76,12 @@ impl ReplaceFields {
             fields,
             &["entry_id", "version", "title", "text", "kind", "source"],
         )?;
-        let version = fields
-            .get("version")
-            .and_then(Value::as_u64)
-            .and_then(|version| u32::try_from(version).ok())
-            .ok_or("version must be the number of the version that you read")?;
         Ok(Self {
             entry_id: entry_id(fields)?,
-            version,
+            version: version(fields)?,
             draft: draft(fields)?,
         })
     }
-}
-
-fn draft(fields: &FieldMap) -> Result<ContentDraft, String> {
-    Ok(ContentDraft {
-        title: required_text(fields, "title")?,
-        text: required_text(fields, "text")?,
-        kind: required_text(fields, "kind")?,
-        source: optional_text(fields, "source")?,
-    })
 }
 
 fn entry_id(fields: &FieldMap) -> Result<Option<MemoryId>, String> {

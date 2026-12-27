@@ -9,7 +9,8 @@ mod handlers;
 mod mappings;
 
 pub use handlers::{
-    AgentCaller, AgentMemoryHandlers, Handled, KeptWrite, NOT_AN_ORDER, PersonHandled,
-    PersonMemoryHandlers, StorageFailure, WriteAction, is_read, is_write,
+    AgentCaller, AgentMemoryHandlers, ChangeHandled, Handled, KeptChange, KeptWrite, NOT_AN_ORDER,
+    PersonAction, PersonChangeHandlers, PersonHandled, PersonMemoryHandlers, StorageFailure,
+    WriteAction, is_person_change, is_read, is_write,
 };
 pub use mappings::{memory_changed_event, memory_scope_removed_event};

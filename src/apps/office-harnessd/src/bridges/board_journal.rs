@@ -4,7 +4,7 @@ use audit_application::commands::record_action::RecordActionHandler;
 use audit_domain::{ActionKind, ActionRecord, ActionResult};
 use audit_presentation::action_recorded_event;
 use kernel::{Actor, AgentId};
-use memory_presentation::WriteAction;
+use memory_presentation::{PersonAction, WriteAction};
 
 use super::SystemClock;
 use crate::bootstrap::StorageAlerts;
@@ -13,8 +13,8 @@ use agent_application::common::interfaces::Clock;
 
 /// Writes the deletes of board cards by agents (0030/FR-006), and the kept
 /// structure changes, the confirmation requests of agents with their
-/// decisions (0074/FR-005, FR-007), and the writes of agents into
-/// the memory (0100/FR-005), into the action record, and
+/// decisions (0074/FR-005, FR-007), and the writes of agents and the changes
+/// of the person in the memory (0100/FR-005, 0101/FR-002), into the action record, and
 /// tells the clients with `action.recorded`. The agent is the actor and the
 /// target, so the entry shows in the agent's details; the detail holds the
 /// card's title or the names of the change. A failed write is the bridge's
@@ -59,6 +59,25 @@ impl BoardJournal {
         self.record(agent, kind, detail);
     }
 
+    /// Records a change of the person that the memory kept (0101/FR-002), with
+    /// the scope and the title and never the text.
+    pub fn memory_changed_by_person(&self, action: PersonAction, detail: &str) {
+        let kind = match action {
+            PersonAction::Added => ActionKind::MemoryEntryAdd,
+            PersonAction::Replaced => ActionKind::MemoryEntryReplace,
+            PersonAction::Pinned => ActionKind::MemoryEntryPin,
+            PersonAction::Unpinned => ActionKind::MemoryEntryUnpin,
+            PersonAction::Confirmed => ActionKind::MemoryEntryConfirm,
+            PersonAction::Archived => ActionKind::MemoryEntryArchive,
+            PersonAction::Restored => ActionKind::MemoryEntryRestore,
+            PersonAction::Deleted => ActionKind::MemoryEntryDelete,
+            PersonAction::Approved => ActionKind::MemoryProposalApprove,
+            PersonAction::ApprovedEdited => ActionKind::MemoryProposalApproveEdited,
+            PersonAction::Rejected => ActionKind::MemoryProposalReject,
+        };
+        self.append(Actor::User, None, kind, detail);
+    }
+
     /// Records that `agent` asked the person to confirm an action (0074/FR-005).
     pub fn confirmation_requested(&self, agent: AgentId, detail: &str) {
         self.record(agent, ActionKind::ConfirmationRequested, detail);
@@ -68,17 +87,22 @@ impl BoardJournal {
     /// finding that it went stale (0074/FR-005). The person is the actor and
     /// the asker the target, so the entry shows in the asker's details.
     pub fn confirmation_decided(&self, asker: AgentId, detail: &str) {
-        self.append(Actor::User, asker, ActionKind::ConfirmationDecided, detail);
+        self.append(
+            Actor::User,
+            Some(asker),
+            ActionKind::ConfirmationDecided,
+            detail,
+        );
     }
 
     fn record(&self, agent: AgentId, action: ActionKind, detail: &str) {
-        self.append(Actor::Agent(agent), agent, action, detail);
+        self.append(Actor::Agent(agent), Some(agent), action, detail);
     }
 
-    fn append(&self, actor: Actor, target: AgentId, action: ActionKind, detail: &str) {
+    fn append(&self, actor: Actor, target: Option<AgentId>, action: ActionKind, detail: &str) {
         let stored = self.record.handle(&ActionRecord {
             actor,
-            target_agent_id: Some(target),
+            target_agent_id: target,
             action,
             result: ActionResult::Ok,
             detail: Some(detail.to_owned()),

@@ -7,6 +7,58 @@ use memory_domain::{
 
 use crate::common::errors::MemoryApplicationError;
 
+/// One part of a change of the person. None of them counts as a write of an
+/// agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EntryStep {
+    /// Makes the version the current one.
+    ReplaceVersion {
+        entry_id: MemoryId,
+        version: EntryVersion,
+    },
+    /// Keeps a version in the history that was never the current one.
+    KeepVersion {
+        entry_id: MemoryId,
+        version: EntryVersion,
+    },
+    /// Gives the current version the word of the person.
+    Approve {
+        entry_id: MemoryId,
+    },
+    /// An entry that is not active any more loses its pin, and one that gets
+    /// active is neither new nor changed.
+    SetState {
+        entry_id: MemoryId,
+        state: EntryState,
+        at: Timestamp,
+    },
+    SetPin {
+        entry_id: MemoryId,
+        pinned_at: Option<Timestamp>,
+    },
+    Confirm {
+        entry_id: MemoryId,
+        at: Timestamp,
+    },
+    RejectProposal {
+        id: MemoryId,
+        at: Timestamp,
+    },
+    /// Every proposal for the entry that still waits.
+    RejectWaiting {
+        entry_id: MemoryId,
+        at: Timestamp,
+    },
+    /// A proposal that became a version.
+    RemoveProposal {
+        id: MemoryId,
+    },
+    /// With its versions and proposals.
+    Delete {
+        entry_id: MemoryId,
+    },
+}
+
 /// The kept entries. Each write is one step: it is kept whole or not at all,
 /// and it removes what is then over a cap of 0100/FR-007. Every method fails
 /// only with `Storage`.
@@ -19,6 +71,8 @@ pub trait MemoryStore: Send + Sync {
 
     /// The changes that were proposed for an entry, the newest first.
     fn proposals(&self, entry_id: MemoryId) -> Result<Vec<Proposal>, MemoryApplicationError>;
+
+    fn proposal(&self, id: MemoryId) -> Result<Option<Proposal>, MemoryApplicationError>;
 
     /// The active entry of the scope whose title has this key.
     fn active_titled(
@@ -59,14 +113,8 @@ pub trait MemoryStore: Send + Sync {
 
     fn propose_change(&self, proposal: &Proposal) -> Result<(), MemoryApplicationError>;
 
-    fn set_state(
-        &self,
-        id: MemoryId,
-        state: EntryState,
-        at: Timestamp,
-    ) -> Result<(), MemoryApplicationError>;
-
-    fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError>;
+    /// Runs changes of the person in their order, all of them or none.
+    fn apply(&self, steps: &[EntryStep]) -> Result<(), MemoryApplicationError>;
 
     /// Every scope that has an entry.
     fn scopes(&self) -> Result<Vec<Scope>, MemoryApplicationError>;

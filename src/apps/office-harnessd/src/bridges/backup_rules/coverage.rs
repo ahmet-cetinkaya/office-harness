@@ -366,6 +366,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
             ("pinned_at", CARRIED_WITH_MEMORY),
             ("added_change_number", COUNTER),
             ("change_number", COUNTER),
+            ("confirmed_at", COUNTER),
         ]),
     ),
     ("memory_versions", HISTORY),

@@ -4,10 +4,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use kernel::Timestamp;
 use memory_application::common::errors::MemoryApplicationError;
-use memory_application::common::interfaces::MemoryStore;
+use memory_application::common::interfaces::{EntryStep, MemoryStore};
 use memory_domain::{
-    Author, AuthorKind, EntryState, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal,
-    Scope, ScopeNews, title_key,
+    Author, EntryVersion, ListedEntry, MemoryEntry, MemoryId, Proposal, Scope, ScopeNews, title_key,
 };
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
@@ -16,7 +15,7 @@ use super::entry_rows::{
     SELECT_ENTRY, SELECT_LISTED, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_listed,
     read_proposal, read_scope, read_version,
 };
-use super::kept_caps::{trim_archived, trim_rejected, trim_versions};
+use super::entry_steps::{apply_step, copy_current_version, replace_version};
 use super::replaced_values::replace_values;
 use super::scope_rows::{move_every_revision, move_revision, read_news, write_seen};
 
@@ -113,6 +112,17 @@ impl MemoryStore for MemoryRepository {
         self.list(&query, [entry_id.to_string()], read_proposal)
     }
 
+    fn proposal(&self, id: MemoryId) -> Result<Option<Proposal>, MemoryApplicationError> {
+        self.connection()
+            .query_row(
+                &format!("{SELECT_PROPOSAL} WHERE id = ?1 AND action = 'change'"),
+                [id.to_string()],
+                read_proposal,
+            )
+            .optional()
+            .map_err(|error| storage_failure(&error))
+    }
+
     fn active_titled(
         &self,
         scope: &Scope,
@@ -206,35 +216,9 @@ impl MemoryStore for MemoryRepository {
     }
 
     fn replace(&self, id: MemoryId, version: &EntryVersion) -> Result<(), MemoryApplicationError> {
-        let id = id.to_string();
         self.write(|transaction| {
             let change_number = next_change_number(transaction, &version.author)?;
-            let content = &version.content;
-            let changed = transaction.execute(
-                "UPDATE memory_entries SET version = ?2, title = ?3, title_key = ?4, text = ?5, \
-                 kind = ?6, source = ?7, author_kind = ?8, author_id = ?9, author_name = ?10, \
-                 has_person_word = ?11, changed_at = ?12, \
-                 change_number = MAX(change_number, ?13) WHERE id = ?1",
-                params![
-                    id,
-                    version.number,
-                    content.title,
-                    title_key(&content.title),
-                    content.text,
-                    content.kind.as_str(),
-                    content.source,
-                    version.author.kind.as_str(),
-                    version.author.agent_id,
-                    version.author.name,
-                    version.has_person_word,
-                    version.written_at.as_unix_millis(),
-                    change_number,
-                ],
-            )?;
-            expect_one(changed)?;
-            copy_current_version(transaction, &id)?;
-            move_revision(transaction, &id)?;
-            trim_versions(transaction, &id)
+            replace_version(transaction, &id.to_string(), version, change_number)
         })
     }
 
@@ -245,25 +229,11 @@ impl MemoryStore for MemoryRepository {
         })
     }
 
-    fn set_state(
-        &self,
-        id: MemoryId,
-        state: EntryState,
-        at: Timestamp,
-    ) -> Result<(), MemoryApplicationError> {
-        let id = id.to_string();
+    fn apply(&self, steps: &[EntryStep]) -> Result<(), MemoryApplicationError> {
         self.write(|transaction| {
-            let changed = transaction.execute(
-                "UPDATE memory_entries SET state = ?2, state_changed_at = ?3 WHERE id = ?1",
-                params![id, state.as_str(), at.as_unix_millis()],
-            )?;
-            expect_one(changed)?;
-            move_revision(transaction, &id)?;
-            match state {
-                EntryState::Archived => trim_archived(transaction, &id),
-                EntryState::Rejected => trim_rejected(transaction, &id),
-                EntryState::Active | EntryState::Proposed => Ok(()),
-            }
+            steps
+                .iter()
+                .try_for_each(|step| apply_step(transaction, step))
         })
     }
 
@@ -333,19 +303,6 @@ impl MemoryStore for MemoryRepository {
 
     fn mark_seen(&self, scope: &Scope, change: i64) -> Result<(), MemoryApplicationError> {
         write_seen(&self.connection(), scope, change).map_err(|error| storage_failure(&error))
-    }
-
-    fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError> {
-        self.write(|transaction| {
-            let entry_id: String = transaction.query_row(
-                "UPDATE memory_proposals SET state = 'rejected', state_changed_at = ?2 \
-                 WHERE id = ?1 RETURNING entry_id",
-                params![id.to_string(), at.as_unix_millis()],
-                |row| row.get(0),
-            )?;
-            move_revision(transaction, &entry_id)?;
-            trim_rejected(transaction, &entry_id)
-        })
     }
 }
 
@@ -422,21 +379,9 @@ pub(super) fn insert_change(
     move_revision(transaction, &proposal.entry_id.to_string())
 }
 
-/// Keeps the current words of the entry as the version with its number.
-fn copy_current_version(transaction: &Transaction<'_>, entry_id: &str) -> rusqlite::Result<()> {
-    transaction.execute(
-        "INSERT INTO memory_versions (entry_id, number, title, text, kind, source, author_kind, \
-         author_id, author_name, has_person_word, written_at) \
-         SELECT id, version, title, text, kind, source, author_kind, author_id, author_name, \
-         has_person_word, changed_at FROM memory_entries WHERE id = ?1",
-        [entry_id],
-    )?;
-    Ok(())
-}
-
 /// Counts a write of an agent.
 fn next_change_number(transaction: &Transaction<'_>, author: &Author) -> rusqlite::Result<i64> {
-    if author.kind == AuthorKind::Person {
+    if author.is_person() {
         return Ok(NOT_COUNTED);
     }
     transaction.query_row(
@@ -445,14 +390,6 @@ fn next_change_number(transaction: &Transaction<'_>, author: &Author) -> rusqlit
         [],
         |row| row.get(0),
     )
-}
-
-fn expect_one(changed: usize) -> rusqlite::Result<()> {
-    if changed == 1 {
-        Ok(())
-    } else {
-        Err(rusqlite::Error::StatementChangedRows(changed))
-    }
 }
 
 pub(super) fn storage_failure(error: &rusqlite::Error) -> MemoryApplicationError {

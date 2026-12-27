@@ -6,9 +6,10 @@ use memory_application::common::errors::MemoryApplicationError;
 use memory_application::services::PersonView;
 use memory_domain::Scope;
 use serde_json::{Value, json};
-use wire::{ErrorCode, Request, Response};
+use wire::{Request, Response};
 
 use super::StorageFailure;
+use super::person_refusal::PersonRefusal;
 use crate::contracts::{EntryFields, ListFields, SeenFields, check_scopes_fields};
 use crate::mappings::{entry_json, list_json, scopes_json};
 
@@ -32,7 +33,7 @@ pub struct PersonMemoryHandlers {
     view: Arc<PersonView>,
 }
 
-type Answer = Result<(Value, Option<Scope>), Refusal>;
+type Answer = Result<(Value, Option<Scope>), PersonRefusal>;
 
 impl PersonMemoryHandlers {
     #[must_use]
@@ -47,7 +48,7 @@ impl PersonMemoryHandlers {
             LIST => self.list(request),
             ENTRY => self.entry(request),
             SEEN => self.seen(request),
-            _ => Err(Refusal::Unknown),
+            _ => Err(PersonRefusal::Unknown),
         };
         match answered {
             Ok((answer, changed)) => PersonHandled {
@@ -56,7 +57,7 @@ impl PersonMemoryHandlers {
                 storage_failure: None,
             },
             Err(refusal) => PersonHandled {
-                response: Response::failure(request.id, refusal.code(), refusal.to_string()),
+                response: refusal.answer_to(request.id),
                 changed: None,
                 storage_failure: refusal.storage_failure(),
             },
@@ -88,53 +89,5 @@ impl PersonMemoryHandlers {
         } = SeenFields::read(&request.fields)?;
         let is_changed = self.view.mark_seen(&scope, newest_change)?;
         Ok((json!({}), is_changed.then_some(scope)))
-    }
-}
-
-/// Why a request was not done.
-enum Refusal {
-    Unknown,
-    /// The fields of the request, by name.
-    Request(String),
-    Memory(MemoryApplicationError),
-}
-
-impl Refusal {
-    const fn code(&self) -> ErrorCode {
-        match self {
-            Self::Unknown | Self::Memory(MemoryApplicationError::NotFound) => ErrorCode::NotFound,
-            Self::Memory(MemoryApplicationError::VersionChanged { .. }) => ErrorCode::Conflict,
-            Self::Memory(MemoryApplicationError::Storage { .. }) => ErrorCode::Internal,
-            Self::Request(_) | Self::Memory(_) => ErrorCode::Invalid,
-        }
-    }
-
-    fn storage_failure(self) -> Option<StorageFailure> {
-        match self {
-            Self::Memory(error) => StorageFailure::of(error),
-            Self::Unknown | Self::Request(_) => None,
-        }
-    }
-}
-
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Unknown => formatter.write_str("unknown memory request"),
-            Self::Request(reason) => formatter.write_str(reason),
-            Self::Memory(error) => write!(formatter, "{error}"),
-        }
-    }
-}
-
-impl From<String> for Refusal {
-    fn from(reason: String) -> Self {
-        Self::Request(reason)
-    }
-}
-
-impl From<MemoryApplicationError> for Refusal {
-    fn from(error: MemoryApplicationError) -> Self {
-        Self::Memory(error)
     }
 }

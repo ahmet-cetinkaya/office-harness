@@ -5,7 +5,7 @@ use std::time::Instant;
 use access_application::commands::authenticate_agent_call::AgentGrant;
 use agent_application::common::interfaces::Clock;
 use kernel::AgentId;
-use memory_domain::ScopeKind;
+use memory_domain::Scope;
 use memory_presentation::{AgentCaller, Handled, KeptWrite, is_read, is_write};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -103,12 +103,13 @@ fn run(state: &ServerState, caller: AgentId, request: &Request, agent: &AgentCal
 }
 
 fn detail_of(kept: &KeptWrite, agent: &AgentCaller) -> String {
-    let kind = match kept.scope.kind {
-        ScopeKind::Project => "project",
-        ScopeKind::Team => "team",
-    };
     let name = agent.scope_names.get(&kept.scope);
-    format!("{kind} {}: {}", name.map_or("", String::as_str), kept.title)
+    record_detail(&kept.scope, name.map_or("", String::as_str), &kept.title)
+}
+
+/// "team Web: Port", as the action record shows a change of a memory.
+pub(super) fn record_detail(scope: &Scope, scope_name: &str, title: &str) -> String {
+    format!("{} {scope_name}: {title}", scope.kind.as_str())
 }
 
 fn refuse(state: &ServerState, caller: AgentId, request: &Request, reason: String) -> Response {

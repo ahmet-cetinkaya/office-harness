@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use memory_domain::{MemoryId, Scope, ScopeKind};
+use memory_application::services::{Decision, EntryAtVersion};
+use memory_domain::{ContentDraft, MemoryId, Scope, ScopeKind};
 use serde_json::Value;
 
-use super::field_reading::{FieldMap, check_names, optional_text, required_text};
+use super::field_reading::{FieldMap, check_names, draft, optional_text, required_text, version};
 
 const SCOPE_FORM: &str = "scope must be {\"kind\": \"team\" or \"project\", \"id\": \"<id>\"}";
 
@@ -22,6 +23,30 @@ pub(crate) struct EntryFields {
 pub(crate) struct SeenFields {
     pub scope: Scope,
     pub newest_change: i64,
+}
+
+/// Where a save goes.
+pub(crate) enum SaveFields {
+    New {
+        scope: Scope,
+        draft: ContentDraft,
+    },
+    /// As `EntryFields::entry_id`.
+    Version {
+        shown: Option<EntryAtVersion>,
+        draft: ContentDraft,
+    },
+}
+
+pub(crate) struct PinFields {
+    pub shown: Option<EntryAtVersion>,
+    pub is_pinned: bool,
+}
+
+pub(crate) struct DecideFields {
+    pub item_id: Option<MemoryId>,
+    pub version: u32,
+    pub decision: Decision,
 }
 
 pub(crate) fn check_scopes_fields(fields: &FieldMap) -> Result<(), String> {
@@ -59,6 +84,76 @@ impl SeenFields {
                 .ok_or("newest_change must be the number that the list named")?,
         })
     }
+}
+
+impl SaveFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        if fields.contains_key("scope") {
+            check_names(fields, &["scope", "title", "text", "kind", "source"])?;
+            return Ok(Self::New {
+                scope: scope(fields)?,
+                draft: draft(fields)?,
+            });
+        }
+        check_names(
+            fields,
+            &["entry_id", "version", "title", "text", "kind", "source"],
+        )?;
+        Ok(Self::Version {
+            shown: shown_entry(fields)?,
+            draft: draft(fields)?,
+        })
+    }
+}
+
+impl PinFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["entry_id", "version", "is_pinned"])?;
+        Ok(Self {
+            shown: shown_entry(fields)?,
+            is_pinned: fields
+                .get("is_pinned")
+                .and_then(Value::as_bool)
+                .ok_or("is_pinned must be true or false")?,
+        })
+    }
+}
+
+impl DecideFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        let decision = match required_text(fields, "decision")?.as_str() {
+            "approve" => Decision::Approve,
+            "reject" => Decision::Reject,
+            "approve_edited" => Decision::ApproveEdited(draft(fields)?),
+            _ => return Err("decision must be approve, approve_edited, or reject".to_owned()),
+        };
+        let edited: &[&str] = match decision {
+            Decision::ApproveEdited(_) => &["title", "text", "kind", "source"],
+            Decision::Approve | Decision::Reject => &[],
+        };
+        check_names(
+            fields,
+            &[&["item_id", "version", "decision"], edited].concat(),
+        )?;
+        Ok(Self {
+            item_id: required_text(fields, "item_id")?.parse().ok(),
+            version: version(fields)?,
+            decision,
+        })
+    }
+}
+
+/// The fields of a request that names an entry and nothing more.
+pub(crate) fn read_shown_entry(fields: &FieldMap) -> Result<Option<EntryAtVersion>, String> {
+    check_names(fields, &["entry_id", "version"])?;
+    shown_entry(fields)
+}
+
+/// `None` for a text that is no id.
+fn shown_entry(fields: &FieldMap) -> Result<Option<EntryAtVersion>, String> {
+    let version = version(fields)?;
+    let id = required_text(fields, "entry_id")?.parse().ok();
+    Ok(id.map(|id| EntryAtVersion { id, version }))
 }
 
 fn scope(fields: &FieldMap) -> Result<Scope, String> {

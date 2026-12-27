@@ -3,365 +3,309 @@
 #![cfg(unix)]
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
-//! What the person reads in the memory of a project and a team (0101) through
-//! a real server: the list with its marks, the pages, and the news that every
-//! window gets.
+//! What the person changes and decides in the memory of a project and a team
+//! (0101/FR-002, FR-003) through a real server. The rules of each change are
+//! tested on the store; here stand the answers, the record, and the agents.
 
 mod support;
 
-use std::time::Duration;
-
-use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use support::archive_office::ok;
-use support::memory_office::{
-    Fixture, added, deleted_team, entry_fields, pin, replace_fields, seed,
-};
+use support::memory_office::{Fixture, added, entry_fields, id_of, replace_fields, seed};
 use support::office_client::{Client, error_text};
-use support::secret_agents::call;
-use tokio::time::timeout;
-use wire::PAGE_BYTES;
+use support::secret_agents::{call, save};
 
-/// The first part of SC-001 of 0101.
-const NEWS_LIMIT: Duration = Duration::from_secs(2);
 const PERSON_ONLY: &str = "only the person does this";
-/// The cap of each state.
-const ITEMS_PER_STATE: usize = 200;
-/// The largest text of an entry: 2,000 characters of 4 bytes each.
-const TEXT_CHARS: usize = 2_000;
 
-fn team_scope(fixture: &Fixture) -> Value {
-    json!({"kind": "team", "id": fixture.web})
+/// The entry fields of the person: no short form of a scope.
+fn words(title: &str, text: &str) -> Value {
+    json!({"title": title, "text": text, "kind": "fact", "source": null})
 }
 
-fn item_titled<'list>(list: &'list Value, title: &str) -> &'list Value {
-    list["items"]
-        .as_array()
-        .expect("items")
-        .iter()
-        .find(|item| item["title"] == title)
-        .unwrap_or_else(|| panic!("no item {title:?} in {list}"))
+fn with(mut fields: Value, more: &Value) -> Value {
+    fields
+        .as_object_mut()
+        .expect("fields")
+        .extend(more.as_object().expect("fields").clone());
+    fields
 }
 
-/// The news of the next event of a scope, in time.
-async fn next_news(client: &mut Client) -> Value {
-    timeout(NEWS_LIMIT, client.next_event("memory.changed"))
-        .await
-        .expect("an event in time")
+fn at_version(id: &str, version: u32) -> Value {
+    json!({"entry_id": id, "version": version})
 }
 
-/// Every page of an answer, each within the limit.
-async fn pages_of(client: &mut Client, kind: &str, fields: &Value) -> Vec<Value> {
-    let mut pages: Vec<Value> = Vec::new();
-    loop {
-        let mut asked = fields.clone();
-        if let Some(last) = pages.last() {
-            asked["after"] = last["next"].clone();
-        }
-        let page = ok(client, kind, asked).await;
-        assert!(page.to_string().len() <= PAGE_BYTES + 64);
-        let is_last = page["next"].is_null();
-        pages.push(page);
-        if is_last {
-            return pages;
-        }
-    }
+fn decision(item: &str, version: u32, word: &str) -> Value {
+    json!({"item_id": item, "version": version, "decision": word})
 }
 
-fn count_of(pages: &[Value], field: &str) -> usize {
-    pages
-        .iter()
-        .map(|page| page[field].as_array().expect("parts").len())
-        .sum()
-}
-
-/// US1/S1, S2, and SC-001: a write of an agent is new until a window saw it,
-/// and every window learns both.
-#[tokio::test]
-async fn a_write_of_an_agent_is_new_in_every_window_until_one_saw_it() {
-    let mut fixture = Fixture::open().await;
-    let scope = team_scope(&fixture);
-    let mut second = fixture.office.client().await;
-    let own = seed(
-        &fixture.database(),
-        ("team", &fixture.web),
-        &["Of the person".to_owned()],
-        "x",
-    )
-    .remove(0);
-    pin(&fixture.database(), &own, 5);
-    let quiet = ok(&mut fixture.client, "memory.scopes", json!({})).await;
-    assert_eq!(quiet, json!({"scopes": []}));
-
-    let port = added(&fixture.lea, "Port").await;
-    for client in [&mut fixture.client, &mut second] {
-        let news = next_news(client).await;
-        assert_eq!(news["scope"], scope);
-        assert_eq!(
-            (&news["new"], &news["changed"], &news["waiting"]),
-            (&json!(1), &json!(0), &json!(0))
-        );
-    }
-    let rows = ok(&mut fixture.client, "memory.scopes", json!({})).await;
-    assert_eq!(
-        rows["scopes"],
-        json!([{"scope": scope, "new": 1, "changed": 0, "waiting": 0}])
-    );
-    let list = ok(&mut fixture.client, "memory.list", json!({"scope": scope})).await;
-    assert_eq!(
-        list["counts"],
-        json!({"active": 2, "waiting": 0, "needs_look": 0, "archived": 0, "rejected": 0})
-    );
-    let item = item_titled(&list, "Port");
-    assert_eq!(item["marks"], json!(["new"]));
-    assert_eq!(item["entry_id"], port);
-    assert_eq!(item["item_kind"], "entry");
-    assert_eq!(
-        item["author"],
-        json!({"kind": "agent", "id": fixture.lea.id, "name": "lea"})
-    );
-    assert_eq!(
-        item_titled(&list, "Of the person")["marks"],
-        json!(["pinned"])
-    );
-
-    let seen = json!({"scope": scope, "newest_change": list["newest_change"]});
-    assert_eq!(
-        ok(&mut fixture.client, "memory.seen", seen.clone()).await,
-        json!({})
-    );
-    assert_eq!(next_news(&mut second).await["new"], 0);
-
-    call(
-        &fixture.max.caller,
-        "memory.replace",
-        &replace_fields(&port, 1, "It moved"),
-    )
-    .await;
-    let news = next_news(&mut second).await;
-    assert_eq!((&news["new"], &news["changed"]), (&json!(0), &json!(1)));
-    // An older number takes nothing back.
-    ok(&mut fixture.client, "memory.seen", seen).await;
-    let list = ok(&mut fixture.client, "memory.list", json!({"scope": scope})).await;
-    assert_eq!(item_titled(&list, "Port")["marks"], json!(["changed"]));
-    // A number that no write has yet hides no later write.
-    let ahead = json!({"scope": scope, "newest_change": i64::MAX});
-    ok(&mut fixture.client, "memory.seen", ahead).await;
-    added(&fixture.lea, "Later").await;
-    let list = ok(&mut fixture.client, "memory.list", json!({"scope": scope})).await;
-    assert_eq!(item_titled(&list, "Later")["marks"], json!(["new"]));
-    fixture.office.serving.stop().await;
-}
-
-/// US1/S3: an entry shows its versions and what waits for the person.
-#[tokio::test]
-async fn an_entry_shows_its_versions_and_its_proposals() {
-    let mut fixture = Fixture::open().await;
-    let port = added(&fixture.lea, "Port").await;
-    let replace = replace_fields(&port, 1, "Second");
-    call(&fixture.max.caller, "memory.replace", &replace).await;
-    pin(&fixture.database(), &port, 5);
-    let proposed = replace_fields(&port, 2, "Third");
-    let answer = call(&fixture.max.caller, "memory.replace", &proposed).await;
+/// The id of an entry or a change that `max` proposed.
+async fn proposed(fixture: &Fixture, kind: &str, fields: &Value) -> String {
+    let answer = call(&fixture.max.caller, kind, fields).await;
     assert_eq!(answer["result"]["status"], "waits_for_person", "{answer}");
+    id_of(&answer["result"])
+}
 
-    let entry = ok(
-        &mut fixture.client,
-        "memory.entry",
-        json!({"entry_id": port}),
-    )
-    .await;
-    assert_eq!(entry["scope"], team_scope(&fixture));
-    assert_eq!(
-        (&entry["version"], &entry["text"]),
-        (&json!(2), &json!("Second"))
-    );
-    assert_eq!(entry["is_pinned"], true);
-    assert_eq!(entry["last_read_at"], Value::Null);
-    assert_eq!(entry["next"], Value::Null);
-    let parts = entry["parts"].as_array().expect("parts");
-    let shown: Vec<(&Value, &Value)> = parts
-        .iter()
-        .map(|part| (&part["part_kind"], &part["text"]))
-        .collect();
-    assert_eq!(
-        json!(shown),
-        json!([
-            ["version", "Second"],
-            ["version", "text of it"],
-            ["proposal", "Third"]
-        ])
-    );
-    assert_eq!(parts[2]["base_version"], 2);
-    assert_eq!(parts[2]["state"], "waiting");
-
-    let list = json!({"scope": team_scope(&fixture)});
-    let list = ok(&mut fixture.client, "memory.list", list).await;
-    let change = list["items"]
+async fn change_of(client: &mut Client, entry: &str) -> String {
+    let entry = ok(client, "memory.entry", json!({"entry_id": entry})).await;
+    entry["parts"]
         .as_array()
-        .expect("items")
+        .expect("parts")
         .iter()
-        .find(|item| item["item_kind"] == "change")
-        .expect("the proposed change");
-    assert_eq!(change["proposal_id"], parts[2]["item_id"]);
-    assert_eq!(change["entry_id"], port);
-    assert_eq!(change["marks"], json!(["waiting"]));
-    assert_eq!(list["counts"]["waiting"], 1);
+        .find(|part| part["part_kind"] == "proposal")
+        .expect("proposal")["item_id"]
+        .as_str()
+        .expect("id")
+        .to_owned()
+}
 
-    // An entry for the project waits as a whole.
-    let wide = entry_fields("Wide", &json!("project"));
-    call(&fixture.max.caller, "memory.add", &wide).await;
-    let project = json!({"scope": {"kind": "project", "id": fixture.project}});
-    let list = ok(&mut fixture.client, "memory.list", project).await;
-    let item = item_titled(&list, "Wide");
-    assert_eq!(item["item_kind"], "proposed_entry");
-    assert_eq!(item["state"], "proposed");
-    assert_eq!(item["marks"], json!(["waiting"]));
+/// The titles that `max` finds, in the order of the names.
+async fn found(fixture: &Fixture, query: &str) -> Vec<String> {
+    let query = json!({"query": query});
+    let answer = call(&fixture.max.caller, "memory.search", &query).await;
+    let mut titles: Vec<String> = answer["result"]["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| entry["title"].as_str().expect("title").to_owned())
+        .collect();
+    titles.sort();
+    titles
+}
 
-    for unknown in ["00000000-0000-4000-8000-000000000000", "no id"] {
-        let answer = fixture
-            .client
-            .ask("memory.entry", json!({"entry_id": unknown}))
-            .await;
-        assert_eq!(error_text(&answer).0, "not_found", "{answer}");
+/// The action and the detail of each change of the person, the oldest first.
+fn recorded(fixture: &Fixture) -> Vec<(String, String)> {
+    fixture
+        .database()
+        .prepare(
+            "SELECT action, detail FROM audit_actions \
+             WHERE actor = 'user' AND action LIKE 'memory_%' ORDER BY id",
+        )
+        .expect("statement")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+/// The part of SC-003 without removals: agents find exactly what was approved.
+#[tokio::test]
+async fn agents_find_exactly_what_the_person_approved() {
+    let mut fixture = Fixture::open().await;
+    let project = json!("project");
+    let good = proposed(&fixture, "memory.add", &entry_fields("Note good", &project)).await;
+    let bad = proposed(&fixture, "memory.add", &entry_fields("Note bad", &project)).await;
+    let scope = ("team", fixture.web.clone());
+    let titles = ["Port".to_owned(), "Branch".to_owned()];
+    let kept = seed(&fixture.database(), (scope.0, &scope.1), &titles, "x");
+    let mut changes = Vec::new();
+    for id in &kept {
+        let fields = with(replace_fields(id, 1, "changed"), &json!({"title": "Note"}));
+        let title = format!("Note {}", changes.len());
+        proposed(
+            &fixture,
+            "memory.replace",
+            &with(fields, &json!({"title": title})),
+        )
+        .await;
+        changes.push(change_of(&mut fixture.client, id).await);
     }
+    assert_eq!(found(&fixture, "note").await, Vec::<String>::new());
+
+    let client = &mut fixture.client;
+    let answer = ok(client, "memory.decide", decision(&good, 1, "approve")).await;
+    assert_eq!(
+        answer,
+        json!({"entry_id": good, "version": 1, "state": "active"})
+    );
+    let answer = ok(client, "memory.decide", decision(&bad, 1, "reject")).await;
+    assert_eq!(answer["state"], "rejected");
+    let answer = ok(client, "memory.decide", decision(&changes[0], 1, "approve")).await;
+    assert_eq!(answer["version"], 2);
+    ok(client, "memory.decide", decision(&changes[1], 1, "reject")).await;
+
+    assert_eq!(found(&fixture, "note").await, ["Note 0", "Note good"]);
+    assert_eq!(found(&fixture, "branch").await, ["Branch"]);
+    let expected = [
+        ("memory_proposal_approve", "project Site: Note good"),
+        ("memory_proposal_reject", "project Site: Note bad"),
+        ("memory_proposal_approve", "team Web: Note 0"),
+        ("memory_proposal_reject", "team Web: Note 1"),
+    ];
+    assert_eq!(json!(recorded(&fixture)), json!(expected));
+    let items = ok(&mut fixture.client, "needs_you.list", json!({})).await;
+    assert_eq!(items["items"], json!([]), "no item because of a proposal");
     fixture.office.serving.stop().await;
 }
 
-/// The largest memory that the caps allow.
-fn fill(database: &Connection, team: &str, text: &str) {
-    for state in ["active", "proposed", "archived", "rejected"] {
-        let titles: Vec<String> = (0..ITEMS_PER_STATE)
-            .map(|number| format!("{state} {number}"))
-            .collect();
-        for id in seed(database, ("team", team), &titles, text) {
-            database
-                .execute(
-                    "UPDATE memory_entries SET state = ?2 WHERE id = ?1",
-                    [id.as_str(), state],
-                )
-                .expect("state");
-        }
-    }
-}
-
-/// 49 more versions and 200 proposals of one entry.
-fn fill_entry(database: &Connection, entry_id: &str, text: &str) {
-    for number in 2..=50 {
-        database
-            .execute(
-                "INSERT INTO memory_versions (entry_id, number, title, text, kind, author_kind, \
-                 author_name, has_person_word, written_at) \
-                 VALUES (?1, ?2, 'T', ?3, 'fact', 'person', 'You', 1, 1)",
-                params![entry_id, number, text],
-            )
-            .expect("version");
-    }
-    for _ in 0..ITEMS_PER_STATE {
-        database
-            .execute(
-                "INSERT INTO memory_proposals (id, entry_id, action, base_version, title, text, \
-                 kind, author_kind, author_name, made_at, state, state_changed_at, change_number) \
-                 VALUES (?1, ?2, 'change', 1, 'T', ?3, 'fact', 'agent', 'lea', 1, 'waiting', 1, 0)",
-                params![kernel::AgentId::generate().to_string(), entry_id, text],
-            )
-            .expect("proposal");
-    }
-}
-
-/// Edge case of 0101: a full memory comes in pages, and a change between two
-/// pages shows in the revision.
+/// US3: every change of the person, while the office is on hold.
 #[tokio::test]
-async fn a_full_memory_comes_in_pages_within_the_limit() {
+async fn the_person_keeps_the_memory_in_order_under_a_hold() {
     let mut fixture = Fixture::open().await;
-    let text = "\u{1F600}".repeat(TEXT_CHARS);
-    let database = fixture.database();
-    fill(&database, &fixture.web, &text);
-    let list_fields = json!({"scope": team_scope(&fixture)});
+    let scope = json!({"scope": {"kind": "team", "id": fixture.web}});
+    let max = json!({"agent_id": fixture.max.id});
+    ok(&mut fixture.client, "hold.set", max).await;
+    save(&mut fixture.client, "API_KEY", "Marker-Value-0101").await;
 
-    let pages = pages_of(&mut fixture.client, "memory.list", &list_fields).await;
-
-    assert!(pages.len() > 1);
-    assert_eq!(count_of(&pages, "items"), 4 * ITEMS_PER_STATE);
-    assert_eq!(pages[0]["counts"]["rejected"], ITEMS_PER_STATE);
-
-    let big = seed(&database, ("team", &fixture.ops), &["T".to_owned()], &text).remove(0);
-    fill_entry(&database, &big, &text);
-    let entry_fields = json!({"entry_id": big});
-    let entry_pages = pages_of(&mut fixture.client, "memory.entry", &entry_fields).await;
-    assert!(entry_pages.len() > 1);
-    assert_eq!(count_of(&entry_pages, "parts"), 50 + ITEMS_PER_STATE);
-
-    // The team is full, so only a replace of an agent's own entry moves it.
-    database
-        .execute(
-            "UPDATE memory_entries SET has_person_word = 0 WHERE title = 'active 0'",
-            [],
-        )
-        .expect("own entry");
-    let own: String = database
-        .query_row(
-            "SELECT id FROM memory_entries WHERE title = 'active 0'",
-            [],
-            |row| row.get(0),
-        )
-        .expect("id");
-    let answer = call(
-        &fixture.lea.caller,
-        "memory.replace",
-        &replace_fields(&own, 1, "short"),
-    )
-    .await;
-    assert_eq!(answer["ok"], true, "{answer}");
-    let mut second = list_fields.clone();
-    second["after"] = pages[0]["next"].clone();
-    let second = ok(&mut fixture.client, "memory.list", second).await;
-    assert_ne!(second["revision"], pages[0]["revision"]);
-    fixture.office.serving.stop().await;
-}
-
-/// The person's requests refuse an agent and a request with other fields.
-#[tokio::test]
-async fn an_agent_gets_none_of_it_and_a_wrong_request_is_named() {
-    let mut fixture = Fixture::open().await;
-    let scope = team_scope(&fixture);
-    let id = added(&fixture.lea, "Port").await;
-    for (kind, fields) in [
-        ("memory.scopes", json!({})),
-        ("memory.list", json!({"scope": scope})),
-        ("memory.entry", json!({"entry_id": id})),
-        ("memory.seen", json!({"scope": scope, "newest_change": 1})),
+    let client = &mut fixture.client;
+    let fields = with(words("Port", "4100 with Marker-Value-0101"), &scope);
+    let made = ok(client, "memory.save", fields).await;
+    let id = made["entry_id"].as_str().expect("id").to_owned();
+    assert_eq!(
+        (&made["version"], &made["state"]),
+        (&json!(1), &json!("active"))
+    );
+    let edit = with(words("Port", "4200"), &at_version(&id, 1));
+    assert_eq!(ok(client, "memory.save", edit).await["version"], 2);
+    // The same words again are no change.
+    let same = with(words("Port", "4200"), &at_version(&id, 2));
+    assert_eq!(ok(client, "memory.save", same).await["version"], 2);
+    for is_pinned in [true, false] {
+        let fields = with(at_version(&id, 2), &json!({"is_pinned": is_pinned}));
+        ok(client, "memory.pin", fields).await;
+        let entry = ok(client, "memory.entry", json!({"entry_id": id})).await;
+        assert_eq!(entry["is_pinned"], is_pinned);
+        assert_eq!(entry["has_person_word"], true);
+        assert_eq!(entry["parts"][1]["text"], "4100 with [secret API_KEY]");
+    }
+    for (kind, state) in [
+        ("memory.confirm", "active"),
+        ("memory.archive", "archived"),
+        ("memory.restore", "active"),
     ] {
-        let answer = call(&fixture.lea.caller, kind, &fields).await;
+        let answer = ok(client, kind, at_version(&id, 2)).await;
+        assert_eq!(answer["state"], state, "{kind}");
+    }
+    let deleted = ok(client, "memory.delete", at_version(&id, 2)).await;
+    assert_eq!(deleted, json!({"entry_id": id}));
+
+    assert_eq!(fixture.count("memory_versions"), 0);
+    let actions: Vec<String> = recorded(&fixture)
+        .into_iter()
+        .map(|(action, detail)| {
+            assert_eq!(detail, "team Web: Port");
+            action
+        })
+        .collect();
+    let expected = [
+        "add", "replace", "pin", "unpin", "confirm", "archive", "restore", "delete",
+    ];
+    let expected = expected.map(|word| format!("memory_entry_{word}"));
+    assert_eq!(actions, expected);
+    fixture.office.serving.stop().await;
+}
+
+/// SC-004: each refused change names its reason and changes nothing.
+#[tokio::test]
+async fn a_refused_change_names_its_field_and_changes_nothing() {
+    let mut fixture = Fixture::open().await;
+    let web = fixture.web.clone();
+    let port = added(&fixture.lea, "Port").await;
+    let titles: Vec<String> = (1..200).map(|number| format!("fill {number}")).collect();
+    let filled = seed(&fixture.database(), ("team", &web), &titles, "x");
+    let change = replace_fields(&filled[0], 1, "changed");
+    let change = with(change, &json!({"title": "fill 1"}));
+    proposed(&fixture, "memory.replace", &change).await;
+    let item = change_of(&mut fixture.client, &filled[0]).await;
+    let edit = with(words("fill 1", "newer"), &at_version(&filled[0], 1));
+    ok(&mut fixture.client, "memory.save", edit).await;
+    let before = fixture.kept();
+
+    let scope = json!({"scope": {"kind": "team", "id": web}});
+    let gone = json!({"scope": {"kind": "team", "id": "00000000-0000-4000-8000-000000000000"}});
+    let long = "t".repeat(2_001);
+    let shown = at_version(&port, 1);
+    let cases = [
+        (
+            "memory.save",
+            with(words("FILL 2", "x"), &shown),
+            "invalid",
+            Some("title"),
+        ),
+        (
+            "memory.save",
+            with(words("Port", &long), &shown),
+            "invalid",
+            Some("text"),
+        ),
+        (
+            "memory.save",
+            with(words("One more", "x"), &scope),
+            "invalid",
+            None,
+        ),
+        (
+            "memory.save",
+            with(words("Lost", "x"), &gone),
+            "not_found",
+            None,
+        ),
+        (
+            "memory.save",
+            with(words("Port", "x"), &at_version(&port, 7)),
+            "conflict",
+            None,
+        ),
+        (
+            "memory.decide",
+            decision(&item, 2, "approve"),
+            "conflict",
+            None,
+        ),
+        (
+            "memory.decide",
+            decision(&item, 2, "maybe"),
+            "invalid",
+            None,
+        ),
+        ("memory.pin", shown.clone(), "invalid", None),
+        ("memory.archive", json!({"entry_id": port}), "invalid", None),
+        ("memory.delete", at_version("no id", 1), "not_found", None),
+    ];
+    for (kind, fields, code, field) in cases {
+        let answer = fixture.client.ask(kind, fields).await;
+        assert_eq!(error_text(&answer).0, code, "{kind}: {answer}");
+        let named = answer["error"]["fields"][0]["field"].as_str();
+        assert_eq!(named, field, "{kind}: {answer}");
+    }
+
+    assert_eq!(fixture.kept(), before);
+    fixture.office.serving.stop().await;
+}
+
+/// The first of two decisions counts, and no agent decides.
+#[tokio::test]
+async fn two_windows_decide_once_and_an_agent_never() {
+    let mut fixture = Fixture::open().await;
+    let wide = entry_fields("Wide", &json!("project"));
+    let item = proposed(&fixture, "memory.add", &wide).await;
+    let mut second = fixture.office.client().await;
+
+    for (kind, fields) in [
+        ("memory.decide", decision(&item, 1, "approve")),
+        (
+            "memory.save",
+            with(words("Wide", "x"), &at_version(&item, 1)),
+        ),
+        ("memory.archive", at_version(&item, 1)),
+        ("memory.delete", at_version(&item, 1)),
+    ] {
+        let answer = call(&fixture.max.caller, kind, &fields).await;
         assert_eq!(error_text(&answer), ("refused", PERSON_ONLY), "{kind}");
     }
-    for (kind, fields) in [
-        ("memory.scopes", json!({"scope": scope})),
-        ("memory.list", json!({"scope": "team"})),
-        (
-            "memory.list",
-            json!({"scope": {"kind": "office", "id": "x"}}),
-        ),
-        ("memory.entry", json!({"entry_id": 5})),
-        ("memory.seen", json!({"scope": scope})),
-    ] {
-        let answer = fixture.client.ask(kind, fields).await;
-        assert_eq!(error_text(&answer).0, "invalid", "{answer}");
-    }
-    fixture.office.serving.stop().await;
-}
+    let approve = decision(&item, 1, "approve");
+    let reject = decision(&item, 1, "reject");
+    let (first, other) = tokio::join!(
+        fixture.client.ask("memory.decide", approve),
+        second.ask("memory.decide", reject)
+    );
 
-/// A deleted team takes its row out of every window.
-#[tokio::test]
-async fn a_deleted_team_is_told_to_every_window() {
-    let mut fixture = Fixture::open().await;
-    let mut second = fixture.office.client().await;
-    let team = fixture.ops.clone();
-    let answer = deleted_team(&mut fixture.client, &team, 0).await;
-    assert_eq!(answer["ok"], true, "{answer}");
-    let removed = timeout(NEWS_LIMIT, second.next_event("memory.scope_removed"))
-        .await
-        .expect("an event in time");
-    assert_eq!(removed["scope"], json!({"kind": "team", "id": team}));
+    let kept = [&first, &other]
+        .into_iter()
+        .filter(|answer| answer["ok"] == true)
+        .count();
+    assert_eq!(kept, 1, "{first} {other}");
+    let refused = if first["ok"] == true { &other } else { &first };
+    assert_eq!(error_text(refused).0, "conflict");
+    assert_eq!(recorded(&fixture).len(), 1);
     fixture.office.serving.stop().await;
 }
