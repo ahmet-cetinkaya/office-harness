@@ -342,16 +342,20 @@ export function createOfficeController(
     void loadBriefing(agentId);
   }
 
+  /** The notice of a failed read that `load` makes again. */
+  let readFailure: Notice | null = null;
+
+  /** Shows why a read in the background failed, until the next `load` succeeds. */
+  function showReadFailure(lead: string, rejection: unknown): void {
+    readFailure = { lead, message: describe(rejection) };
+    update({ notice: readFailure });
+  }
+
   async function refreshSessions(agentId: string): Promise<void> {
     try {
       updateDetails(agentId, { sessions: await service.listSessions(agentId) });
     } catch (rejection) {
-      update({
-        notice: {
-          lead: "The session list did not load.",
-          message: describe(rejection),
-        },
-      });
+      showReadFailure("The session list did not load.", rejection);
     }
   }
 
@@ -388,12 +392,7 @@ export function createOfficeController(
       const fresh = await service.listAgents();
       update({ agents: withTaskLabels(snapshot.agents, fresh) });
     } catch (rejection) {
-      update({
-        notice: {
-          lead: "The task of an agent did not load.",
-          message: describe(rejection),
-        },
-      });
+      showReadFailure("The task of an agent did not load.", rejection);
     }
   }
 
@@ -405,12 +404,7 @@ export function createOfficeController(
     try {
       update({ projects: await service.listProjects() });
     } catch (rejection) {
-      update({
-        notice: {
-          lead: "The project list did not load.",
-          message: describe(rejection),
-        },
-      });
+      showReadFailure("The project list did not load.", rejection);
     }
   }
 
@@ -653,6 +647,7 @@ export function createOfficeController(
         agents,
         archivedAgents,
         projects,
+        notice: snapshot.notice === readFailure ? null : snapshot.notice,
       });
       const selected = snapshot.selectedAgentId;
       if (selected === null) return;
