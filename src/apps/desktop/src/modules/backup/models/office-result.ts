@@ -20,6 +20,7 @@ export interface OfficeCounts {
   cards: number;
   tasks: number;
   task_sessions: number;
+  memory_entries: number;
 }
 
 /** What the person is told before the file is written (FR-002). */
@@ -36,7 +37,12 @@ export interface PreparedExport {
   size_bytes: number;
   notice: ExportNotice;
   counts: OfficeCounts;
+  /** Why the file leaves the memory out, or null when it holds it. */
+  memory_left_out: string | null;
 }
+
+/** The answer of `office.export.done`, after the file is in place. */
+export type ExportResult = Pick<PreparedExport, "counts" | "memory_left_out">;
 
 export interface AgentEnvironment {
   agent: string;
@@ -68,6 +74,8 @@ export interface AgentHeld {
 /** What an import did and what is left to do (FR-008). */
 export interface ImportResult {
   counts: OfficeCounts;
+  /** The titles that agents get in their briefing from now on (0100/FR-008). */
+  pinned_memory_titles: string[];
   placeholders_nameless: number;
   environment_variables_without_value: AgentEnvironment[];
   schedules_off: ScheduleOff[];
@@ -92,6 +100,7 @@ const COUNT_NAMES: [keyof OfficeCounts, string, string][] = [
   ["cards", "card", "cards"],
   ["tasks", "task", "tasks"],
   ["task_sessions", "task session", "task sessions"],
+  ["memory_entries", "memory entry", "memory entries"],
 ];
 
 const BYTES_PER_KIB = 1024;
@@ -108,6 +117,7 @@ export function readCounts(value: unknown): OfficeCounts {
     cards: readNumber(fields.cards),
     tasks: readNumber(fields.tasks),
     task_sessions: readNumber(fields.task_sessions),
+    memory_entries: readNumber(fields.memory_entries),
   };
 }
 
@@ -117,6 +127,24 @@ export function countsText(counts: OfficeCounts): string {
     const count = counts[key];
     return `${count} ${count === 1 ? one : many}`;
   }).join(", ");
+}
+
+const LEFT_OUT_REASONS: Record<string, string> = {
+  too_large: "it is too large for the file",
+};
+
+/** Why an export leaves the memory of projects and teams out (0100/FR-008),
+ * from the answer before the write or after it; null when the file holds it. */
+function readMemoryLeftOut(value: unknown): string | null {
+  const { left_out: reason } = readRecord(readRecord(value).memory);
+  return typeof reason === "string" ? visibleText(reason) : null;
+}
+
+/** What the file says of the memory of projects and teams. */
+export function memoryInFileText(leftOut: string | null): string {
+  return leftOut === null
+    ? "Earlier versions of memory entries are not in the file."
+    : `The memory of projects and teams is not in the file: ${LEFT_OUT_REASONS[leftOut] ?? leftOut.replaceAll("_", " ")}.`;
 }
 
 /** A size in bytes as the person reads it, such as "1.5 MiB". */
@@ -137,6 +165,13 @@ export function listText(items: string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
+export function readExportResult(value: unknown): ExportResult {
+  return {
+    counts: readCounts(readRecord(value).counts),
+    memory_left_out: readMemoryLeftOut(value),
+  };
+}
+
 export function readPreparedExport(value: unknown): PreparedExport {
   const fields = readRecord(value);
   const notice = readRecord(fields.notice);
@@ -149,7 +184,7 @@ export function readPreparedExport(value: unknown): PreparedExport {
       placeholders_made_nameless: readNumber(notice.placeholders_made_nameless),
       written_as_is: readTextList(notice.written_as_is).map(visibleText),
     },
-    counts: readCounts(fields.counts),
+    ...readExportResult(value),
   };
 }
 
@@ -180,6 +215,9 @@ export function readImportResult(value: unknown): ImportResult {
   const links = readRecord(fields.links_not_carried);
   return {
     counts: readCounts(fields.counts),
+    pinned_memory_titles: readTextList(
+      readRecord(fields.memory).pinned_titles,
+    ).map(visibleText),
     placeholders_nameless: readNumber(fields.placeholders_nameless),
     environment_variables_without_value: readList(
       fields.environment_variables_without_value,

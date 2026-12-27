@@ -21,6 +21,7 @@ import {
   readHistory,
   readScheduleList,
   repeatWords,
+  reviewedScopeText,
   rowDescription,
   rowName,
   saveFields,
@@ -431,7 +432,7 @@ describe("maker, last changer, and changes (0035)", () => {
     for (const reason of officeReasons) {
       expect(OFF_REASON_TEXT[reason]).toContain("only you can switch it on");
     }
-    expect(Object.keys(OFF_REASON_TEXT)).toHaveLength(12);
+    expect(Object.keys(OFF_REASON_TEXT)).toHaveLength(13);
     expect(
       offReasonText(schedule({ off_reason: "switched_off_by_person" })),
     ).toStartWith("Switched off by you:");
@@ -488,5 +489,39 @@ describe("maker, last changer, and changes (0035)", () => {
     expect(
       staleText("refused", "the schedule changed since it was read"),
     ).toBeNull();
+  });
+});
+
+describe("a schedule that reviews a memory (0101/FR-010)", () => {
+  const review = schedule({
+    text: "Look through\nthe memory.",
+    repeat: { kind: "weekly", days: ["mon"], time: "09:00" },
+    memory_scope: { kind: "team", id: "web", name: "Web" },
+  });
+
+  test("a save sends the fixed text and the weekly repeat back", () => {
+    expect(saveFields(draftOf(review), review.id, 3)).toMatchObject({
+      text: review.text,
+      target_agent_id: "a1",
+      repeat: { kind: "weekly", days: ["mon"], time: "09:00" },
+    });
+  });
+
+  test("the person is not told to repair a text that the office fixed", () => {
+    expect(draftProblems(draftOf(review))).toEqual([]);
+  });
+
+  test("names the memory that it reviews", () => {
+    expect(reviewedScopeText({ kind: "team", id: "web", name: "Web" })).toBe(
+      "the memory of the team Web",
+    );
+  });
+
+  test("an archived team is a reason to be off", () => {
+    expect(
+      offReasonText({ ...review, on: false, off_reason: "scope_archived" }),
+    ).toBe(
+      "Switched off by the office: its team was archived; only you can switch it on again.",
+    );
   });
 });

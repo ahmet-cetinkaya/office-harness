@@ -22,6 +22,7 @@ const COUNTS = {
   cards: 0,
   tasks: 0,
   task_sessions: 0,
+  memory_entries: 3,
 };
 const PREPARED = {
   export_id: "export-1",
@@ -164,7 +165,7 @@ describe("the office export flow", () => {
     });
     expect(run.last().dialog).toBeNull();
     expect(run.last().exportStatus).toBe(
-      "The office was exported to office-backup.json: 1 project, 2 agents, 0 teams, 0 templates, 1 schedule, 0 cards, 0 tasks, 0 task sessions.",
+      "The office was exported to office-backup.json: 1 project, 2 agents, 0 teams, 0 templates, 1 schedule, 0 cards, 0 tasks, 0 task sessions, 3 memory entries. Earlier versions of memory entries are not in the file.",
     );
     expect(run.spoken.at(-1)).toBe(run.last().exportStatus ?? "");
   });

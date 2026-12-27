@@ -25,6 +25,8 @@
     row: OrganizationRow;
     /** Set on an agent row. */
     extras: AgentRowExtras | null;
+    /** What is new or waits in the memory of a project or team, as text (0101). */
+    memoryMark: string | null;
     isSelected: boolean;
     /** The row with tabindex 0 (roving tabindex). */
     isTabStop: boolean;
@@ -42,6 +44,7 @@
   let {
     row,
     extras,
+    memoryMark,
     isSelected,
     isTabStop,
     isFocused,
@@ -60,7 +63,7 @@
   const label = $derived(
     row.agent !== null && row.place !== null && extras !== null
       ? agentRowName({ agent: row.agent, place: row.place, ...extras })
-      : placeRowName(row),
+      : placeRowName(row, memoryMark),
   );
 
   let element = $state<HTMLElement>();
@@ -224,6 +227,13 @@
             >{isGroup
               ? countsText({ ...row.counts, running: 0, needsYou: 0 })
               : countsText(row.counts)}</span
+          >
+        {/if}
+        {#if memoryMark !== null}
+          <span
+            data-memory-mark
+            class="shrink-0 rounded-[5px] border border-hair px-1 whitespace-nowrap"
+            >{memoryMark}</span
           >
         {/if}
       {/if}

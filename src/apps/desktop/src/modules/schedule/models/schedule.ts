@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { FieldFailure } from "../../../core/api";
-import type { HierarchyTree } from "../../hierarchy";
 
 export type RepeatKind = "once" | "daily" | "weekly" | "every_hours";
 export type WeekdayCode = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -29,7 +28,8 @@ export type OffReason =
   | "switched_off_by_person"
   | "template_refused"
   | "agent_archived"
-  | "imported";
+  | "imported"
+  | "scope_archived";
 
 /** Who made a schedule: the person, or an agent by id, shown by its name. */
 export type Maker =
@@ -75,6 +75,15 @@ export interface Schedule {
   last_changer?: Changer;
   /** The count of kept changes; the person's save names the one it read. */
   version?: number;
+  /** The memory that this schedule reviews; its text is then fixed (0101/FR-010). */
+  memory_scope?: ReviewedScope | null;
+}
+
+/** The project or the team whose memory a schedule reviews. */
+export interface ReviewedScope {
+  kind: "project" | "team";
+  id: string;
+  name: string;
 }
 
 export type ChangeKind = "made" | "edited" | "switched_on" | "switched_off";
@@ -160,6 +169,7 @@ export const OFF_REASON_TEXT: Record<OffReason, string> = {
   template_refused: `its parent, command, or folder no longer passes the rules of a new schedule; ${ONLY_PERSON_SWITCHES_ON}`,
   agent_archived: `its target, parent, or maker was archived; ${ONLY_PERSON_SWITCHES_ON}`,
   imported: `it came in off with an imported office; ${ONLY_PERSON_SWITCHES_ON}`,
+  scope_archived: `its team was archived; ${ONLY_PERSON_SWITCHES_ON}`,
 };
 
 const RESULT_TEXT: Record<string, string> = {
@@ -332,10 +342,19 @@ export function switchText(schedule: Schedule): "on" | "off" {
 
 /** Why the office switched a schedule off, as a sentence, or null. */
 export function offReasonText(schedule: Schedule): string | null {
-  if (schedule.off_reason === null) return null;
-  const by =
-    schedule.off_reason === "switched_off_by_person" ? "you" : "the office";
-  return `Switched off by ${by}: ${OFF_REASON_TEXT[schedule.off_reason]}.`;
+  return schedule.off_reason === null
+    ? null
+    : offReasonSentence(schedule.off_reason);
+}
+
+export function offReasonSentence(reason: OffReason): string {
+  const by = reason === "switched_off_by_person" ? "you" : "the office";
+  return `Switched off by ${by}: ${OFF_REASON_TEXT[reason]}.`;
+}
+
+/** "the memory of the team Web": what a review schedule looks through. */
+export function reviewedScopeText({ kind, name }: ReviewedScope): string {
+  return `the memory of the ${kind} ${name}`;
 }
 
 export function resultText(result: string | null): string {
@@ -391,9 +410,15 @@ export interface LeadOption {
   label: string;
 }
 
+/** The teams whose leads a new temp can be made under. The shape is named here,
+ * because the hierarchy module depends on this one through the memory. */
+export interface TeamsWithLeads {
+  teams: readonly { name: string; lead: { id: string } | null }[];
+}
+
 /** The team leads of the tree, "Ana (Platform)", in the tree's order. */
 export function leadOptions(
-  tree: HierarchyTree,
+  tree: TeamsWithLeads,
   agents: readonly { id: string; name: string }[],
 ): LeadOption[] {
   return tree.teams.flatMap((team) => {
@@ -460,6 +485,9 @@ export interface ScheduleDraft {
   days: WeekdayCode[];
   hours: string;
   on: boolean;
+  /** The memory that the schedule reviews; it fixes the text, the kind of
+   * target, and a repeat on one day of the week. */
+  reviewedScope: ReviewedScope | null;
 }
 
 export function emptyDraft(
@@ -481,6 +509,7 @@ export function emptyDraft(
     days: [],
     hours: "6",
     on: true,
+    reviewedScope: null,
   };
 }
 
@@ -501,6 +530,7 @@ export function draftOf(schedule: Schedule): ScheduleDraft {
     days: [...(repeat.days ?? [])],
     hours: String(repeat.hours ?? 6),
     on: schedule.on,
+    reviewedScope: schedule.memory_scope ?? null,
   };
 }
 
@@ -664,7 +694,10 @@ function targetProblems(draft: ScheduleDraft): FieldProblem[] {
 export function draftProblems(draft: ScheduleDraft): FieldProblem[] {
   const found = [
     textProblem("name", draft.name, NAME_MAX_CHARACTERS),
-    textProblem("text", draft.text, TEXT_MAX_CHARACTERS),
+    // The office fixed the text of a review; the person cannot repair it.
+    draft.reviewedScope === null
+      ? textProblem("text", draft.text, TEXT_MAX_CHARACTERS)
+      : null,
     repeatProblem(draft),
   ].filter((item): item is FieldProblem => item !== null);
   return [...found, ...targetProblems(draft)];

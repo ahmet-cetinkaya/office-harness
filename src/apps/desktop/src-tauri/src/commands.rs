@@ -21,7 +21,8 @@ use tauri_plugin_dialog::DialogExt;
 use crate::api_error::{
     APP_ICON_FAILED, ATTACHMENT_COPY_FAILED, ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED,
     EDITOR_NOT_FOUND, EDITOR_NOT_SET, FOLDER_PICK_FAILED, LINK_OPEN_FAILED, LOGIN_START_FAILED,
-    OFFICE_FILE_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
+    MEMORY_EXPORT_FAILED, OFFICE_FILE_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED,
+    WINDOW_TITLE_FAILED,
 };
 use crate::app_icon;
 use crate::attachment_copies::{self, CopyFolder};
@@ -29,6 +30,7 @@ use crate::body_links;
 use crate::channels;
 use crate::code_editor::{self, OpenEditorError};
 use crate::connection::{Connection, ConnectionState};
+use crate::memory_export;
 use crate::office_files;
 use crate::office_transfer;
 use crate::repository_links;
@@ -544,6 +546,16 @@ pub async fn pick_folder(window: WebviewWindow) -> Result<Option<String>, ApiErr
     let Some(turn) = FolderDialogTurn::take() else {
         return Ok(None);
     };
+    ask_for_folder(window, turn)
+        .await?
+        .map(folder_text)
+        .transpose()
+}
+
+async fn ask_for_folder(
+    window: WebviewWindow,
+    turn: FolderDialogTurn,
+) -> Result<Option<PathBuf>, ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
         let _turn = turn;
         let picked = window
@@ -551,12 +563,46 @@ pub async fn pick_folder(window: WebviewWindow) -> Result<Option<String>, ApiErr
             .file()
             .set_parent(&window)
             .blocking_pick_folder();
-        picked_path(picked, FOLDER_PICK_FAILED)?
-            .map(folder_text)
-            .transpose()
+        picked_path(picked, FOLDER_PICK_FAILED)
     })
     .await
     .map_err(|error| ApiError::new(FOLDER_PICK_FAILED, error.to_string()))?
+}
+
+/// What an export of a memory wrote, for the person to find it.
+#[derive(Debug, Serialize)]
+pub struct WrittenMemory {
+    folder: String,
+    file_count: usize,
+}
+
+/// Takes no path: it writes only into a new folder in the one that the person
+/// picks in its own dialog (0101/FR-005). It answers `None` when the dialog is
+/// closed, or while another folder dialog of the app is open.
+#[tauri::command]
+pub async fn export_memory_folder(
+    window: WebviewWindow,
+    connection: State<'_, Connection>,
+    scope: Value,
+) -> Result<Option<WrittenMemory>, ApiError> {
+    let Some(turn) = FolderDialogTurn::take() else {
+        return Ok(None);
+    };
+    let Some(parent) = ask_for_folder(window, turn).await? else {
+        return Ok(None);
+    };
+    let export = memory_export::download(connection.inner(), &scope).await?;
+    let data_folder = connection.data_folder_path();
+    let file_count = export.file_count();
+    let folder = tauri::async_runtime::spawn_blocking(move || {
+        memory_export::write(&export, &parent, &data_folder)
+    })
+    .await
+    .map_err(|error| ApiError::new(MEMORY_EXPORT_FAILED, error.to_string()))??;
+    Ok(Some(WrittenMemory {
+        folder: folder.to_string_lossy().into_owned(),
+        file_count,
+    }))
 }
 
 #[cfg(test)]

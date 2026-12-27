@@ -6,14 +6,13 @@ import {
   type OfficePreview,
 } from "../models/office-preview";
 import {
-  readCounts,
+  readExportResult,
   readImportResult,
   readPreparedExport,
   type ImportResult,
-  type OfficeCounts,
+  type ExportResult,
   type PreparedExport,
 } from "../models/office-result";
-import { readRecord } from "../models/office-fields";
 
 export interface PreviewedImport {
   importId: string;
@@ -36,13 +35,11 @@ export function createOfficeBackupService(client: CoreClient) {
       client.exportOfficeFile(exportId),
 
     /** Records the export once the file is in place (FR-008). */
-    finishExport: async (exportId: string): Promise<OfficeCounts> =>
-      readCounts(
-        readRecord(
-          await client.sendRequest("office.export.done", {
-            export_id: exportId,
-          }),
-        ).counts,
+    finishExport: async (exportId: string): Promise<ExportResult> =>
+      readExportResult(
+        await client.sendRequest("office.export.done", {
+          export_id: exportId,
+        }),
       ),
 
     cancelExport: async (exportId: string): Promise<void> => {

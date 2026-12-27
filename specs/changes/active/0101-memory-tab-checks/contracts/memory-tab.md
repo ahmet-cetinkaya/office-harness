@@ -15,7 +15,7 @@ Every request here is for the person; an agent gets `only the person does this`.
 
 An item of the list: `item_id`, `entry_id`, `proposal_id` or null, `item_kind` (`entry`, `proposed_entry`, `change`, `removal`), `title`, `text`, `kind`, `source`, `state`, `version`, `author` (`kind`, `id`, `name`), `changed_at`, `reason` (of a removal, else null), `base_version` (of a change or a removal, else null), `marks` (any of `pinned`, `new`, `changed`, `waiting`, `needs_look`), `flags`. A list has at most 200 active entries, 200 waiting, 200 archived, and 200 rejected items, so the window can hold all of them and searches and filters by itself with the rule of 0100/FR-003.
 
-`flags`: `reason` (`similar_title`, `not_read`, `source_gone`), `other_entry_id` or null, `found_at`. `checks`: `daily_check`, `last_check_at`, `sources_checked`, `is_near_cap`, `weekly_review` (`schedule_id`, `agent_id`, `agent_name`, `repeat`, `is_on`, `off_reason`) or null. `review`: `review_id`, `agent_id`, `agent_name`, `started_at`, or null.
+`flags`: `reason` (`similar_title`, `not_read`, `source_gone`), `other_entry_id` or null, `found_at`. `checks`: `daily_check`, `last_check_at`, `sources_checked`, `is_near_cap`, `weekly_review` (`schedule_id`, `agent_id`, `agent_name`, `repeat`, `is_on`, `off_reason`) or null. `sources_checked` is false only when the last check did not find the folder of the project. `review`: `review_id`, `agent_id`, `agent_name`, `started_at`, or null.
 
 ## Changing
 
@@ -38,21 +38,29 @@ Each request that changes an entry names `version`, the one that the window show
 | `memory.review.start` | `scope`, `agent_id` |
 | `memory.review.end` | `review_id` |
 
-- `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then.
+- `memory.decide`: `version` is the current version of the entry that the window shows, for a proposed entry its own. `approve` is refused with `conflict` when `base_version` of the proposal is another one than the current version; `approve_edited` and `reject` pass then. A proposal that another window decided answers `conflict` while it is still kept (rejected), and `not_found` when it is gone (approved).
+- A title that another active entry has answers `invalid` with `field` `title`; a reached cap answers `invalid` without a field; a save for a scope that is gone answers `not_found`.
 - `repeat` has the weekly form of `schedule.save` with one day.
-- `memory.undo.preview` without an agent answers only `writers`. With one it answers `writers` (the agents that wrote in the scope, deleted ones too), `plan_id`, `archived`, `reverted`, `rejected`, and `kept` with a reason for each (`changed_later`, `title_in_use`, `version_gone`). `memory.undo.run` answers `conflict` with a new preview when an entry of the list changed.
-- `memory.export` changes nothing and answers `folder_name` `files` (`name`, `text`), and `next`, in pages like the list, with every secret placeholder and every stored secret value already written as "[secret]". The desktop core reads all pages first, then writes them, as it writes the office file: it makes a new folder in the picked one, with "-2", "-3", and so on at the end when the name is taken, replaces no file, and removes what it wrote when a write fails.
+- `memory.checks.set`, `memory.weekly_review.set`, and `memory.review.end` answer `{}`, the last one also when the review had ended already. `memory.review.start` answers `review_id`, and `conflict` while a review of the scope is open.
+- `memory.weekly_review.set` with an agent makes the review schedule, or changes the one that is there and switches it on. `is_on: false` deletes it, so `weekly_review` is null after it. A broken rule answers `invalid` with `field` `agent_id` or `repeat`. The window offers the agents of `memory.review.agents`. The office takes each agent that is no temp and whose reach holds the scope, also a stopped one that is set already.
+- `memory.undo.preview` without an agent answers only `writers`; its lists are empty. With one it also answers what the undo does. `since` is Unix time in milliseconds.
+  - `writers`: the agents that wrote in the scope, deleted ones too, by name: `agent_id`, `name`, `kind` (`agent` or `temp`).
+  - `plan_id`: names exactly this list for the run, or null when there is nothing to undo.
+  - `archived` and `reverted`: `entry_id` and the `title` of now. `rejected`: `item_id` and `title`.
+  - `kept`: `entry_id`, `title`, `reason` (`changed_later`, `title_in_use`, `version_gone`), and `changed_by`, the author of the later change for `changed_later`, else null.
+- `memory.undo.run` answers the numbers `archived`, `reverted`, and `rejected`. When an entry of the list changed, it answers `conflict` and changes nothing; the error data (`fields`) holds the new answer of the preview as `preview`.
+- `memory.export` changes nothing and answers `folder_name`, `files` (`name`, `text`), `next`, and `revision`, in pages like the list, with every secret placeholder and every stored secret value already written as "[secret]". The desktop core reads all pages first, then writes them, as it writes the office file: it makes a new folder in the picked one, with "-2", "-3", and so on at the end when the name is taken, replaces no file, and removes what it wrote when a write fails. It refuses a name with anything but ASCII letters, digits, "-", "_", and ".", so the names come from ids and kinds alone. An export without files is refused before a folder is made.
 - `memory.review.agents` answers the agents that can review: `agent_id`, `name`, `status`.
 
 ## Events
 
 | Event | Body | When |
 |---|---|---|
-| `memory.changed` | `scope`, `new`, `changed`, `waiting`, `newest_change` | an entry, a proposal, a flag, a check setting, or a review of the scope changed, or the tab was seen |
+| `memory.changed` | `scope`, `new`, `changed`, `waiting`, `newest_change` | an entry, a proposal, a flag, a check setting, or a review of the scope changed, its review schedule changed in any place, or the tab was seen |
 | `memory.scope_removed` | `scope` | the project or the team was deleted |
 
 After `client.resync` the window reads `memory.scopes` and an open list again.
 
 ## Schedules
 
-A schedule row gets `memory_scope` (`scope` with its name, or null). With a value the window shows the text as fixed. `schedule.save` then refuses another text, a new temp as target, and a repeat other than weekly on one day. Agent, day, and time stay the person's to change.
+A schedule row gets `memory_scope` (`kind`, `id`, and `name` of the scope, or null). With a value the window shows the text as fixed. `schedule.save` then refuses another text, a new temp as target, and a repeat other than weekly on one day. Agent, day, and time stay the person's to change. A schedule of an archived team is off with the reason `scope_archived`.

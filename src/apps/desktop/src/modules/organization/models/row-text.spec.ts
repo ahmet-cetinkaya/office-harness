@@ -109,6 +109,9 @@ describe("organization row text", () => {
     expect(placeRowName({ ...row, hasNoLead: true })).toBe(
       "Team web, no lead, 2 agents, 1 running",
     );
+    expect(placeRowName(row, "memory: 3 new")).toBe(
+      "Team web, 2 agents, 1 running, memory: 3 new",
+    );
   });
 
   test("names the Archived group with its name and the number as text (SPEC accessibility)", () => {

@@ -11,7 +11,8 @@ export class CoreRequestError extends Error {
   readonly code: string;
   /**
    * What the server sent under `error.fields`, unchanged and unchecked: read
-   * it with `fieldFailures`, `conflictCurrent`, or `capLimit`.
+   * it with `fieldFailures`, `conflictCurrent`,
+   * `conflictMemoryCount`, or `capLimit`.
    */
   readonly fields: unknown;
 
@@ -80,6 +81,16 @@ export function conflictCurrent(
   if (!isRecord(error.fields)) return undefined;
   const { current } = error.fields;
   return isRecord(current) ? current : undefined;
+}
+
+/** The number of memory entries that a delete would take now, from the
+ * `conflict` answer to a delete that named another one, or undefined. */
+export function conflictMemoryCount(
+  error: CoreRequestError,
+): number | undefined {
+  if (!isRecord(error.fields)) return undefined;
+  const { memory_entry_count: count } = error.fields;
+  return typeof count === "number" ? count : undefined;
 }
 
 /** The card cap from a refusal that names it, or undefined. */

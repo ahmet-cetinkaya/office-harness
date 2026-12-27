@@ -58,8 +58,13 @@ export function createAgentService(client: CoreClient) {
       (await send("agent.create", { ...agent })) as Agent,
     createProject: async (project: NewProject) =>
       (await send("project.create", { ...project })) as Project,
-    deleteProject: async (projectId: string) => {
-      await send("project.delete", { project_id: projectId });
+    /** Deletes a project; the number of its memory entries is the one that
+     * the question named (0100/FR-007). */
+    deleteProject: async (projectId: string, memoryEntryCount: number) => {
+      await send("project.delete", {
+        project_id: projectId,
+        expected_memory_entries: memoryEntryCount,
+      });
     },
     renameProject: async (
       projectId: string,

@@ -29,6 +29,7 @@
     "allow-pick-folder",
     "allow-set-app-icon",
     "allow-export-office-file",
+    "allow-export-memory-folder",
     "allow-import-office-file",
     "allow-preview-office-import",
     "allow-confirm-office-import",
