@@ -40,6 +40,7 @@ import {
   type FileFixture,
   type FixtureContent,
 } from "./file-fixture";
+import type {} from "./mock-memory";
 
 /** One seeded agent with the fields the 0003 suites assert on. The mock
  * answers them on every agent it returns; left out, the office holds none. */
@@ -333,6 +334,13 @@ export interface OfficeSeed {
   /** The 0002 tree shape that `hierarchy.tree` answers with. Left out, the
    * office holds no tree answer at all and `hierarchy.tree` answers empty. */
   hierarchy?: HierarchyTree;
+  /** The memory entries that a delete takes, by the id of the team, the
+   * project, or the archived agent (0100/FR-007). Zero when left out. */
+  memoryEntryCounts?: Record<string, number>;
+  /** The count of the memory entries for a delete question fails with this. */
+  memoryCountFailure?: string;
+  /** Milliseconds that this count waits before it answers. */
+  memoryCountDelayMs?: number;
   /** The text of the snapshot frame that follows `terminal.attach`. */
   snapshots?: Record<string, string>;
   /** Agents that never ran: `terminal.attach` answers `not_found`. */
@@ -521,6 +529,12 @@ export interface MockCoreOptions {
   /** The folder dialog's answers, one per "pick_folder", in order. A dialog
    * closes without a pick once the list runs out. */
   folderPicks?: FolderPick[];
+  /** What an export of a memory answers: what it wrote, a failure, or null
+   * for a closed folder dialog, which is also the default (0101/FR-005). */
+  memoryExport?:
+    | { folder: string; file_count: number }
+    | { failure: { code: string; message: string } }
+    | null;
   /** True lets the OS grant the permission to notify, so each notification
    * that the webview sends shows in `calls` as `plugin:notification|notify`.
    * Left out, the browser's own notification object stays, as before. */
@@ -623,6 +637,7 @@ export interface ConfirmationSeed {
   expected_temp_ids?: string[];
   expected_team_ids?: string[];
   expected_team_id?: string | null;
+  expected_memory_entries?: number | null;
   secret_name?: string | null;
   shown_command?: string | null;
   shown_folder?: string | null;
@@ -741,6 +756,10 @@ declare global {
       changeScheduleElsewhere(scheduleId: string): void;
       /** Another window renames a team: the tree changes and its event is sent. */
       renameTeamElsewhere(teamId: string, name: string): void;
+      /** The person's other window changes how many entries a memory holds. */
+      setMemoryEntryCount(id: string, count: number): void;
+      /** The delete questions that hold their memory now, by the id of it. */
+      openDeleteQuestions(): string[];
       /** Another window deletes a team; its agents lose their team. */
       deleteTeamElsewhere(teamId: string): void;
       /** Another window moves an agent into a team as a member. */
@@ -1173,6 +1192,13 @@ export async function installMockCore(
         refusal:
           "limit_structure_changes_per_agent is a whole number from 1 to 100",
       },
+      limit_memory_writes_per_agent: {
+        fallback: "20",
+        min: 1,
+        max: 100,
+        refusal:
+          "limit_memory_writes_per_agent is a whole number from 1 to 100",
+      },
       temp_idle_minutes: {
         fallback: "30",
         min: 5,
@@ -1279,6 +1305,9 @@ export async function installMockCore(
       systemPromptFailures: structuredClone(mock.systemPromptFailures ?? {}),
       /** The 0002 hierarchy shape, kept in step with the agents. */
       hierarchy: structuredClone(mock.office?.hierarchy ?? null),
+      memoryEntryCounts: { ...mock.office?.memoryEntryCounts },
+      /** The open delete questions, each with the id of its memory. */
+      deleteQuestions: new Map<string, string>(),
       actions: structuredClone(mock.office?.actions ?? []) as ActionEntry[],
       notifications: structuredClone(mock.office?.notifications ?? []),
       needsYou: structuredClone(mock.office?.needsYou ?? []),
@@ -1515,12 +1544,21 @@ export async function installMockCore(
         | { field: string; rule: string; message: string }[]
         | { cap: number }[]
         | { current: unknown }
+        | { memory_entry_count: number }
         | { agent_ids: string[]; temp_ids: string[]; team_ids: string[] }
         | { reason: string; agent_ids?: string[] },
     ): never => {
       throw fields === undefined
         ? { code, message }
         : { code, message, fields };
+    };
+    /** Refuses a delete that does not name the memory entries it takes now. */
+    const refuseOtherMemoryCount = (id: string, expected: unknown): void => {
+      const count = office.memoryEntryCounts[id] ?? 0;
+      if (Number(expected ?? 0) === count) return;
+      refuse("conflict", `conflict: the memory has ${count} entries now`, {
+        memory_entry_count: count,
+      });
     };
     // The CEO guide of 0073, as the office answers its three requests.
     const GUIDE_DEFAULT_TEXT =
@@ -2518,6 +2556,7 @@ export async function installMockCore(
       agentId: string,
       fields: Record<string, unknown>,
     ) => {
+      refuseOtherMemoryCount(agentId, fields.expected_memory_entries);
       const below = archivedBelow(agentId);
       const settled = settleWorktrees(
         [...below].reverse().concat(agentId),
@@ -4687,6 +4726,12 @@ export async function installMockCore(
         setupRefusals.delete(kind);
         refuse("invalid", setupRefusal);
       }
+      if (
+        kind.startsWith("memory.") &&
+        !kind.startsWith("memory.delete_question.")
+      ) {
+        return window.__mockMemory?.answer(kind, fields) ?? { scopes: [] };
+      }
       switch (kind) {
         case "office.protection":
           return (
@@ -4806,6 +4851,10 @@ export async function installMockCore(
               `project ${project?.name} is still used by ${users.join(" and ")}`,
             );
           }
+          refuseOtherMemoryCount(
+            String(fields.project_id),
+            fields.expected_memory_entries,
+          );
           office.projects = office.projects.filter(
             (project) => project.id !== fields.project_id,
           );
@@ -4905,10 +4954,31 @@ export async function installMockCore(
           if (team === undefined) {
             return refuse("not_found", "not found: the team does not exist");
           }
+          refuseOtherMemoryCount(team.id, fields.expected_memory_entries);
           const answer = deleteTeamRow(team);
           if (team.lead !== null) record(team.lead.id, "team_delete");
           return answer;
         }
+        case "memory.delete_question.open": {
+          const id = String(
+            fields.team_id ?? fields.project_id ?? fields.agent_id,
+          );
+          await new Promise((resolve) =>
+            setTimeout(resolve, mock.office?.memoryCountDelayMs ?? 0),
+          );
+          if (mock.office?.memoryCountFailure !== undefined) {
+            refuse("internal", mock.office.memoryCountFailure);
+          }
+          const questionId = `delete-question-${office.nextId++}`;
+          office.deleteQuestions.set(questionId, id);
+          return {
+            question_id: questionId,
+            entry_count: office.memoryEntryCounts[id] ?? 0,
+          };
+        }
+        case "memory.delete_question.close":
+          office.deleteQuestions.delete(String(fields.question_id));
+          return {};
         case "agent.move": {
           const tree = treeOf();
           const agentId = String(fields.agent_id);
@@ -6180,6 +6250,8 @@ export async function installMockCore(
           return {
             counts: (mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT)
               .counts,
+            memory: (mock.officeBackup?.prepared ?? DEFAULT_PREPARED_EXPORT)
+              .memory,
           };
         case "office.export.cancel":
         case "office.import.cancel":
@@ -6794,6 +6866,7 @@ export async function installMockCore(
         maker: existing?.maker ?? { kind: "person" },
         last_changer: { kind: "person" },
         version: existing?.version ?? 1,
+        memory_scope: existing?.memory_scope ?? null,
       };
       if (existing === undefined) {
         office.scheduleChanges[schedule.id] = [
@@ -6983,6 +7056,11 @@ export async function installMockCore(
             if (pick !== null && typeof pick === "object") throw pick.failure;
             return pick;
           }
+          case "export_memory_folder": {
+            const written = mock.memoryExport ?? null;
+            if (written !== null && "failure" in written) throw written.failure;
+            return written;
+          }
           case "open_attachment_copy":
             if (mock.attachmentCopyRefusal !== undefined) {
               throw mock.attachmentCopyRefusal;
@@ -7117,6 +7195,10 @@ export async function installMockCore(
           recordScheduleChange(schedule, "edited", ["text"]);
           pushEvent({ type: "schedule.changed", schedule });
         },
+        setMemoryEntryCount: (id: string, count: number) => {
+          office.memoryEntryCounts[id] = count;
+        },
+        openDeleteQuestions: () => [...office.deleteQuestions.values()],
         deleteTeamElsewhere: (teamId: string) => {
           const team = treeOf().teams.find((known) => known.id === teamId);
           if (team !== undefined) deleteTeamRow(team);

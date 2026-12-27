@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { Agent, ArchivedAgent } from "../../modules/agent";
-import { AGENT_TABS, type AgentTab } from "../../modules/notification";
+import type { AgentTab } from "../../modules/notification";
 
 /** What the agent region shows: nothing chosen, an active or an archived agent, or a gone agent. */
 export type RegionView =
@@ -52,24 +52,6 @@ export function regionViewOf(
     return { kind: "deleted", name: shown.name };
   }
   return { kind: "empty" };
-}
-
-/** The tab that an arrow, Home, or End key moves to, or null for other keys. */
-export function tabAfterKey(
-  tab: AgentTab,
-  key: string,
-  tabs: readonly AgentTab[] = AGENT_TABS,
-): AgentTab | null {
-  const index = tabs.indexOf(tab);
-  const last = tabs.length - 1;
-  const targets: Record<string, number> = {
-    ArrowRight: index === last ? 0 : index + 1,
-    ArrowLeft: index === 0 ? last : index - 1,
-    Home: 0,
-    End: last,
-  };
-  const target = targets[key];
-  return target === undefined ? null : tabs[target];
 }
 
 const CUT_SIGN = "\u2026";

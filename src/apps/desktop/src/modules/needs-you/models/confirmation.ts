@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { visibleText } from "../../agent";
+import { deletedEntriesText } from "../../memory";
 import { quotedTimeText } from "../../waiting";
 import { readDocument, type ItemDocument } from "./item-document";
 import { waitText } from "./needs-you";
@@ -25,6 +26,8 @@ export interface ConfirmationEntry {
   expectedTempIds: string[];
   expectedTeamIds: string[];
   expectedTeamId: string | null;
+  /** The memory entries that a delete takes, or null (0100/FR-007). */
+  expectedMemoryEntries: number | null;
   secretName: string | null;
   currentCommand: string | null;
   newCommand: string | null;
@@ -72,7 +75,8 @@ export interface ConfirmationRow {
   askerName: string;
   /** "asks to archive agent Bo"; the asker's name is not part of it. */
   actionText: string;
-  /** The agents, temps, and teams the action also ends or restores. */
+  /** The agents, temps, and teams the action also ends or restores, and the
+   * memory entries that go with a delete. */
   alsoLines: string[];
   secretText: string | null;
   changes: ChangeLine[];
@@ -142,6 +146,10 @@ export function readConfirmations(value: unknown): ConfirmationEntry[] {
     expectedTempIds: textList(entry.expected_temp_ids),
     expectedTeamIds: textList(entry.expected_team_ids),
     expectedTeamId: textOrNull(entry.expected_team_id),
+    expectedMemoryEntries:
+      typeof entry.expected_memory_entries === "number"
+        ? entry.expected_memory_entries
+        : null,
     secretName: textOrNull(entry.secret_name),
     currentCommand: textOrNull(entry.current_command),
     newCommand: textOrNull(entry.new_command),
@@ -238,7 +246,7 @@ function namesOf(
   return ids.map((id) => visibleText(names.get(id) ?? fallback)).join(", ");
 }
 
-/** The lines that name the agents, temps, and teams an action also touches. */
+/** The lines that name what an action also touches. */
 export function alsoLinesOf(
   entry: ConfirmationEntry,
   names: ReadonlyMap<string, string>,
@@ -258,6 +266,9 @@ export function alsoLinesOf(
     lines.push(
       `${lead} team: ${namesOf([entry.expectedTeamId], names, GONE_TEAM_TEXT)}`,
     );
+  }
+  if (entry.expectedMemoryEntries !== null) {
+    lines.push(deletedEntriesText(entry.expectedMemoryEntries));
   }
   return lines;
 }

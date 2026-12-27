@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  conflictMemoryCount,
   reasonText,
   toCoreRequestError,
   type CoreClient,
@@ -21,6 +22,11 @@ import {
   type WorktreeChoice,
   type WorktreeStatus,
 } from "../../agent";
+import {
+  createDeleteQuestion,
+  type DeleteQuestionController,
+  type DeleteTarget,
+} from "../../memory";
 import { EMPTY_TREE, type HierarchyTree } from "../models/hierarchy";
 import { placeOf, type CreatePlace } from "../models/placement";
 import type { PlaceChangeResult } from "../models/place-change";
@@ -57,6 +63,14 @@ export type FailureText = string | null;
 export type PlaceChangeOutcome =
   | { kind: "done"; result: PlaceChangeResult }
   | { kind: "refused"; reason: string };
+
+/** What a team delete came to; "recounted" when the number of its memory
+ * entries is not the one that the question named (0100/FR-007). */
+export type TeamDeleteOutcome = PlaceChangeOutcome | { kind: "recounted" };
+
+/** True when a delete would take another number of memory entries. */
+const isRecounted = (rejection: unknown): boolean =>
+  conflictMemoryCount(toCoreRequestError(rejection)) !== undefined;
 
 /**
  * Owns the tree snapshot and the create flows. It reads `hierarchy.tree` and
@@ -210,9 +224,26 @@ export function createHierarchyController(
         describeName,
       ),
 
+    /** The memory entries that a delete takes, for its question. */
+    memoryQuestion: (target: DeleteTarget): DeleteQuestionController =>
+      createDeleteQuestion(client, target),
+
     /** Deletes a team after its question (0040/FR-007). */
-    deleteTeam: (teamId: string): Promise<PlaceChangeOutcome> =>
-      changePlace(() => service.deleteTeam(teamId)),
+    deleteTeam: async (
+      teamId: string,
+      memoryEntryCount: number,
+    ): Promise<TeamDeleteOutcome> => {
+      let isOtherNumber = false;
+      const outcome = await changePlace(async () => {
+        try {
+          return await service.deleteTeam(teamId, memoryEntryCount);
+        } catch (rejection) {
+          isOtherNumber = isRecounted(rejection);
+          throw rejection;
+        }
+      });
+      return isOtherNumber ? { kind: "recounted" } : outcome;
+    },
 
     /** Moves a member or an agent without a role (0040/FR-006). */
     moveAgent: (move: AgentMove): Promise<PlaceChangeOutcome> =>
@@ -279,12 +310,14 @@ export function createHierarchyController(
 
     /** Deletes an agent and, when asked, its whole subtree (FR-006). The
      * count is what the confirmation showed; the server recounts it. A
-     * worktree that changed after the question answers "changed" (0010). */
+     * worktree (0010), or a number of memory entries (0100/FR-007), that
+     * changed after the question answers "changed". */
     deleteSubtree: async (
       agentId: string,
       includeDescendants: boolean,
       descendantCount: number,
       descendantIds: readonly string[],
+      memoryEntryCount: number | null,
       choice?: WorktreeChoice,
     ): Promise<DeleteOutcome> => {
       const removedIds = includeDescendants
@@ -296,13 +329,17 @@ export function createHierarchyController(
           agentId,
           includeDescendants,
           descendantCount,
+          memoryEntryCount,
           choice,
         );
         return { kind: "deleted", result };
       } catch (rejection) {
         unmarkOwnDeletes();
         const failed = failedOutcome(rejection, choice ?? KEEP_WORKTREES);
-        return { ...failed, message: capitalizeFirst(failed.message) };
+        return {
+          kind: isRecounted(rejection) ? "changed" : failed.kind,
+          message: capitalizeFirst(failed.message),
+        };
       }
     },
 

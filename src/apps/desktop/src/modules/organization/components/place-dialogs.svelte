@@ -16,9 +16,9 @@
     | { kind: "new_agent"; projectId: string | null }
     | { kind: "add_lead" | "add_member"; teamId: string }
     | { kind: "from_template"; projectId: string | null; teamId: string | null }
-    | { kind: "delete_team"; teamId: string }
+    | { kind: "delete_team"; teamId: string; isAskedAgain?: true }
     | { kind: "change_folder"; projectId: string }
-    | { kind: "delete_project"; projectId: string };
+    | { kind: "delete_project"; projectId: string; isAskedAgain?: true };
 
   /** A team or agent that a dialog made, for the view to show. */
   export interface CreatedItem {
@@ -32,7 +32,6 @@
   import {
     AgentFormDialog,
     type AgentFormPlace,
-    ConfirmDialog,
     type CreateOutcome,
     type NewAgent,
     type NewAgentRole,
@@ -50,6 +49,7 @@
   import { CreateFromTemplateDialog } from "../../template";
   import { folderAgentsOf } from "../models/folder-agents";
   import { placeResultText } from "../models/place-result";
+  import DeletePlaceDialog from "./delete-place-dialog.svelte";
   import PlaceChangeDialog from "./place-change-dialog.svelte";
   import ProjectFolderDialog from "./project-folder-dialog.svelte";
 
@@ -62,11 +62,22 @@
     onresult: (text: string) => void;
     /** Called after the close of a dialog that made a team or an agent. */
     oncreated?: (item: CreatedItem) => void;
+    /** Opens the delete question again, after its close: the number of memory
+     * entries is not the one that it named (0100/FR-007). */
+    onaskagain: (request: PlaceRequest) => void;
     onclose: () => void;
   }
 
-  let { request, store, hierarchy, tree, onresult, oncreated, onclose }: Props =
-    $props();
+  let {
+    request,
+    store,
+    hierarchy,
+    tree,
+    onresult,
+    oncreated,
+    onaskagain,
+    onclose,
+  }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   // The dialogs mount with the templates the store already holds; the
@@ -163,28 +174,43 @@
   }
 
   // Each delete reads its target before the dialog closes and unmounts.
-  async function deleteTeam(): Promise<void> {
+  async function deleteTeam(memoryEntryCount: number): Promise<void> {
     const target = team;
     const officeController = controller;
+    const askAgain = onaskagain;
     onclose();
     if (target === null) return;
     const nameOf = (agentId: string) =>
       office.agents.find((agent) => agent.id === agentId)?.name ?? agentId;
-    const outcome = await hierarchy.deleteTeam(target.id);
+    const outcome = await hierarchy.deleteTeam(target.id, memoryEntryCount);
     if (outcome.kind === "done") {
       onresult(
         placeResultText(`Team ${target.name} deleted.`, outcome.result, nameOf),
       );
+    } else if (outcome.kind === "recounted") {
+      askAgain({ kind: "delete_team", teamId: target.id, isAskedAgain: true });
     } else {
       officeController.showNotice(HIERARCHY_REFUSAL_LEAD, outcome.reason);
     }
   }
 
-  function deleteProject(): void {
+  async function deleteProject(memoryEntryCount: number): Promise<void> {
     const target = project;
     const officeController = controller;
+    const askAgain = onaskagain;
     onclose();
-    if (target !== null) void officeController.deleteProject(target.id);
+    if (target === null) return;
+    const outcome = await officeController.deleteProject(
+      target.id,
+      memoryEntryCount,
+    );
+    if (outcome === "recounted") {
+      askAgain({
+        kind: "delete_project",
+        projectId: target.id,
+        isAskedAgain: true,
+      });
+    }
   }
 
   /** Runs before the dialog unmounts, so it still knows the project. */
@@ -276,25 +302,25 @@
     {onclose}
   />
 {:else if request.kind === "delete_team" && team !== null}
-  <ConfirmDialog
-    text={{
-      title: `Delete team ${team.name}?`,
-      body: `${agentCountText(agentsLosingTeam())} their team. They keep running and show in the No team group of their project; each temp stays under its parent.`,
-      confirmLabel: "Delete team",
-      isDestructive: true,
-    }}
-    onconfirm={() => void deleteTeam()}
+  <DeletePlaceDialog
+    {hierarchy}
+    target={{ team_id: team.id }}
+    title={`Delete team ${team.name}?`}
+    body={`${agentCountText(agentsLosingTeam())} their team. They keep running and show in the No team group of their project; each temp stays under its parent.`}
+    confirmLabel="Delete team"
+    isAskedAgain={request.isAskedAgain === true}
+    ondelete={deleteTeam}
     oncancel={onclose}
   />
 {:else if request.kind === "delete_project" && project !== null}
-  <ConfirmDialog
-    text={{
-      title: `Delete project ${project.name}?`,
-      body: "The server refuses this while an agent or a team still uses the project, and names them.",
-      confirmLabel: "Delete project",
-      isDestructive: true,
-    }}
-    onconfirm={deleteProject}
+  <DeletePlaceDialog
+    {hierarchy}
+    target={{ project_id: project.id }}
+    title={`Delete project ${project.name}?`}
+    body="The server refuses this while an agent or a team still uses the project, and names them."
+    confirmLabel="Delete project"
+    isAskedAgain={request.isAskedAgain === true}
+    ondelete={deleteProject}
     oncancel={onclose}
   />
 {/if}

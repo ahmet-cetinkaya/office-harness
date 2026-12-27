@@ -26,6 +26,7 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "pick_folder",
     "set_app_icon",
     "export_office_file",
+    "export_memory_folder",
     "import_office_file",
     "preview_office_import",
     "confirm_office_import",

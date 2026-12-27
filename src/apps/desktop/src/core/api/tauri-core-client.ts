@@ -85,6 +85,24 @@ export function pickFolder(): Promise<string | null> {
   return call("pick_folder");
 }
 
+/** Where an export of a memory is, and how many files it has. */
+export interface WrittenMemory {
+  folder: string;
+  file_count: number;
+}
+
+/**
+ * Writes the active entries of one memory as files into a new folder, in the
+ * one that the person picks in the system's own dialog (0101/FR-005). Null
+ * when the dialog is closed. The webview never holds the files.
+ */
+export function exportMemoryFolder(scope: {
+  kind: string;
+  id: string;
+}): Promise<WrittenMemory | null> {
+  return call("export_memory_folder", { scope });
+}
+
 /** The name of the machine that runs the office, for the status bar. */
 export function readMachineName(): Promise<string> {
   return call("machine_name");

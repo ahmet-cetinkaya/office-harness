@@ -23,6 +23,7 @@ mod drawing_notes;
 mod file_dialogs;
 #[cfg(target_os = "linux")]
 mod file_drops;
+mod memory_export;
 mod navigation_guard;
 mod office_files;
 mod office_transfer;
@@ -96,6 +97,7 @@ fn main() {
             commands::pick_folder,
             commands::set_app_icon,
             commands::export_office_file,
+            commands::export_memory_folder,
             commands::import_office_file,
             commands::preview_office_import,
             commands::confirm_office_import,

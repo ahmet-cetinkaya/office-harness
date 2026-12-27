@@ -87,10 +87,18 @@ export function createHierarchyService(client: CoreClient) {
       });
     },
 
-    /** Deletes a team; its agents keep running without a team (0040/FR-007). */
-    deleteTeam: async (teamId: string): Promise<PlaceChangeResult> =>
+    /** Deletes a team; its agents keep running without a team (0040/FR-007).
+     * The number of memory entries is the one that the question named. */
+    deleteTeam: async (
+      teamId: string,
+      memoryEntryCount: number,
+    ): Promise<PlaceChangeResult> =>
       readPlaceChange(
-        await send("team.delete", { team_id: teamId, confirm: true }),
+        await send("team.delete", {
+          team_id: teamId,
+          confirm: true,
+          expected_memory_entries: memoryEntryCount,
+        }),
       ),
 
     /** Moves a member or an agent without a role into a team, or to No team
@@ -148,11 +156,13 @@ export function createHierarchyService(client: CoreClient) {
 
     /** Deletes an agent and, when asked, its whole subtree; the server
      * recounts `descendant_count` (FR-006). The worktree choice is the one
-     * the question gave (0010, FR-005). */
+     * the question gave (0010, FR-005). The number of memory entries is the
+     * one of a permanent delete's question (0100/FR-007), or null. */
     deleteSubtree: async (
       agentId: string,
       includeDescendants: boolean,
       descendantCount: number,
+      memoryEntryCount: number | null,
       choice?: WorktreeChoice,
     ): Promise<DeleteResult> =>
       readDeleteResult(
@@ -160,6 +170,9 @@ export function createHierarchyService(client: CoreClient) {
           agent_id: agentId,
           include_descendants: includeDescendants,
           descendant_count: descendantCount,
+          ...(memoryEntryCount === null
+            ? {}
+            : { expected_memory_entries: memoryEntryCount }),
           ...choice,
         }),
       ),

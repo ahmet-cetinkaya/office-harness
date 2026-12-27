@@ -191,6 +191,7 @@ describe("hold controller", () => {
       schedule_cap: "50",
       limit_schedules_per_agent: "10",
       limit_structure_changes_per_agent: "20",
+      limit_memory_writes_per_agent: "20",
     });
   });
 
@@ -212,6 +213,7 @@ describe("hold controller", () => {
       schedule_cap: "50",
       limit_schedules_per_agent: "10",
       limit_structure_changes_per_agent: "20",
+      limit_memory_writes_per_agent: "20",
     });
 
     expect(failure).toBe(
@@ -276,6 +278,7 @@ describe("hold controller", () => {
       schedule_cap: "50",
       limit_schedules_per_agent: "10",
       limit_structure_changes_per_agent: "20",
+      limit_memory_writes_per_agent: "20",
     });
 
     expect(failure).toBe(
