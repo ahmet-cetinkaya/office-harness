@@ -9,14 +9,20 @@
 
 mod support;
 
+use std::fs;
+use std::path::Path;
+
+use office_harnessd::server::ServerOptions;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use support::archive_office::ok;
 use support::memory_office::{Agent, Fixture, added, entry_fields, pin, replace_fields, seed};
-use support::office_client::{Client, error_text};
+use support::office_client::{Client, Leave, Office, error_text};
 use support::secret_agents::{call, contains, save};
 use wire::PAGE_BYTES;
 
 const ENTRIES_OF_SC_006: usize = 20;
+const LATE_VALUE: &str = "Marker-Value-0102";
 
 async fn replaced(agent: &Agent, id: &str, version: u32, text: &str) {
     let mut fields = replace_fields(id, version, text);
@@ -209,6 +215,55 @@ async fn an_export_names_its_files_from_ids_and_holds_no_secret() {
         assert_eq!(error_text(&answer).0, "refused", "{kind}");
     }
     fixture.office.serving.stop().await;
+}
+
+/// A store that was locked at the start gives its values to the export, and an
+/// undo keeps no value again that was unknown at its save.
+#[tokio::test]
+async fn a_store_that_opens_after_the_start_counts_for_an_export_and_an_undo() {
+    let mut fixture = Fixture::open().await;
+    save(&mut fixture.client, "API_KEY", LATE_VALUE).await;
+    let id = added(&fixture.lea, "Port").await;
+    replaced(&fixture.max, &id, 1, "later").await;
+    let target = all_of_max(&fixture);
+    let office = reopened_with_late_value(fixture.office).await;
+    let mut client = office.client().await;
+
+    let scope = json!({"scope": target["scope"]});
+    let export = ok(&mut client, "memory.export", scope).await;
+    let text = export["files"][0]["text"].as_str().expect("text");
+    assert!(text.ends_with("later [secret]\n"), "{text}");
+    assert!(!export.to_string().contains(LATE_VALUE), "{export}");
+
+    let preview = ok(&mut client, "memory.undo.preview", target.clone()).await;
+    let run = with_plan(target, &preview);
+    let answer = ok(&mut client, "memory.undo.run", run).await;
+    assert_eq!(answer["reverted"], 1, "{answer}");
+    let kept: String = Connection::open(office.serving.office.config.database_path())
+        .expect("database")
+        .query_row("SELECT text FROM memory_entries", [], |row| row.get(0))
+        .expect("the text of the entry");
+    assert_eq!(kept, "text of it [secret API_KEY]");
+    office.serving.stop().await;
+}
+
+/// Starts the office again with a locked store that opens after the start.
+/// Every text has a value of it that no save could replace.
+async fn reopened_with_late_value(office: Office) -> Office {
+    let key = office.serving.office.config.secret_key_path();
+    let away = key.with_extension("away");
+    let edit = |database: &Path| {
+        let database = Connection::open(database).expect("database");
+        for table in ["memory_entries", "memory_versions"] {
+            let with_value = format!("UPDATE {table} SET text = text || ' ' || ?1");
+            database.execute(&with_value, [LATE_VALUE]).expect("texts");
+        }
+        fs::rename(&key, &away).expect("lock");
+    };
+    let options = ServerOptions::default();
+    let office = Box::pin(office.restart_editing(Leave::Normally, options, edit)).await;
+    fs::rename(&away, &key).expect("unlock");
+    office
 }
 
 /// 200 entries of the largest text come in pages, each file once.

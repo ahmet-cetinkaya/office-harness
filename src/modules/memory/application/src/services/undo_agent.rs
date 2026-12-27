@@ -2,8 +2,11 @@
 
 use std::sync::Arc;
 
-use kernel::Timestamp;
-use memory_domain::{Author, EntryState, EntryVersion, Revert, Scope, UndoPlan, UndoSource};
+use kernel::{TextRedactor, Timestamp};
+use memory_domain::{
+    Author, Content, EntryState, EntryVersion, MemoryEntry, Revert, Scope, UndoPlan, UndoSource,
+    replaced_content,
+};
 
 use super::MemoryLock;
 use super::entry_rules::check_open;
@@ -53,9 +56,13 @@ impl UndoAgent {
 
     /// # Errors
     /// `Storage`.
-    pub fn plan(&self, target: &UndoTarget) -> Result<UndoPlan, MemoryApplicationError> {
+    pub fn plan(
+        &self,
+        target: &UndoTarget,
+        redactor: &dyn TextRedactor,
+    ) -> Result<UndoPlan, MemoryApplicationError> {
         let _turn = self.lock.acquire();
-        self.plan_now(target)
+        self.plan_now(target, redactor)
     }
 
     /// Does what the plan with this id says, as one change.
@@ -67,11 +74,12 @@ impl UndoAgent {
         &self,
         target: &UndoTarget,
         plan_id: &str,
+        redactor: &dyn TextRedactor,
         at: Timestamp,
     ) -> Result<UndoPlan, UndoFault> {
         let closed = self.lock.acquire();
         check_open(&closed, &target.scope, &Author::person())?;
-        let plan = self.plan_now(target)?;
+        let plan = self.plan_now(target, redactor)?;
         if plan.is_empty() || plan.id() != plan_id {
             return Err(UndoFault::PlanChanged(Box::new(plan)));
         }
@@ -79,16 +87,32 @@ impl UndoAgent {
         Ok(plan)
     }
 
-    fn plan_now(&self, target: &UndoTarget) -> Result<UndoPlan, MemoryApplicationError> {
+    /// The words are without the secrets that the office learned after a
+    /// save, because a revert keeps the earlier ones as a new version.
+    fn plan_now(
+        &self,
+        target: &UndoTarget,
+        redactor: &dyn TextRedactor,
+    ) -> Result<UndoPlan, MemoryApplicationError> {
         let UndoTarget {
             scope,
             agent_id,
             since,
         } = target;
         let listed = self.store.listed_entries(scope)?;
+        let without_secrets =
+            |content: &Content| replaced_content(content, &|text| redactor.redact_text(text));
+        let mut entries: Vec<MemoryEntry> = listed.into_iter().map(|listed| listed.entry).collect();
+        for entry in &mut entries {
+            entry.content = without_secrets(&entry.content);
+        }
+        let mut versions = self.store.versions_written_since(scope, agent_id, *since)?;
+        for version in versions.values_mut().flatten() {
+            version.content = without_secrets(&version.content);
+        }
         let source = UndoSource {
-            entries: listed.into_iter().map(|listed| listed.entry).collect(),
-            versions: self.store.versions_written_since(scope, agent_id, *since)?,
+            entries,
+            versions,
             proposals: self.store.proposals_in(scope)?,
         };
         Ok(UndoPlan::of(source, agent_id, *since))
