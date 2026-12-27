@@ -14,6 +14,7 @@ mod invisible_characters;
 mod memory_id;
 mod memory_rule;
 mod query;
+mod replaced_text;
 mod scope;
 
 pub use access::{Place, PlaceFault, ScopeChoice, WriteWay};
@@ -31,4 +32,5 @@ pub use entry_state::EntryState;
 pub use memory_id::MemoryId;
 pub use memory_rule::{MemoryField, MemoryRule, UnknownWord};
 pub use query::{QUERY_MAX_CHARS, Query};
+pub use replaced_text::{numbered_title, replaced_content};
 pub use scope::{Scope, ScopeKind};

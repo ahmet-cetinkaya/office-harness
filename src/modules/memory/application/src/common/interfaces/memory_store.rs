@@ -62,4 +62,11 @@ pub trait MemoryStore: Send + Sync {
     ) -> Result<(), MemoryApplicationError>;
 
     fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError>;
+
+    /// Replaces values in the texts of every entry, version, and proposal in
+    /// every state, within the rules of 0100/D10, and says how many changed.
+    fn replace_values(
+        &self,
+        replace: &dyn Fn(&str) -> String,
+    ) -> Result<usize, MemoryApplicationError>;
 }

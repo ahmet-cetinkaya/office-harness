@@ -84,7 +84,7 @@ fn author(row: &Row<'_>) -> rusqlite::Result<Author> {
 }
 
 /// A column that holds one of a set of words, or an id.
-fn word<T>(row: &Row<'_>, column: usize) -> rusqlite::Result<T>
+pub(super) fn word<T>(row: &Row<'_>, column: usize) -> rusqlite::Result<T>
 where
     T: FromStr,
     T::Err: std::error::Error + Send + Sync + 'static,

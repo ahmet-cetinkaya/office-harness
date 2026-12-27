@@ -364,6 +364,12 @@ pub fn start_with(
         .connect(Arc::new(BriefingQueueBridge::new(
             &hierarchy.send_directive,
         )));
+    let memory = build_memory_services(
+        &connection,
+        (Arc::clone(&hierarchy.tree), Arc::clone(&agent_bridge_store)),
+        agent.briefing_texts.clone(),
+        storage_alerts.clone(),
+    );
     let secret = build_secret_services(
         &connection,
         config,
@@ -374,7 +380,7 @@ pub fn start_with(
             &connection,
             Arc::clone(&agent_bridge_store),
             Arc::clone(&agent.handlers),
-            needs_you_bridge.clone(),
+            (needs_you_bridge.clone(), Arc::clone(&memory.replace_values)),
             events.clone(),
             (storage_alerts.clone(), log.clone()),
         )),
@@ -398,12 +404,6 @@ pub fn start_with(
         config.attachments_folder_path(),
         log,
     )?;
-    let memory = build_memory_services(
-        &connection,
-        (Arc::clone(&hierarchy.tree), Arc::clone(&agent_bridge_store)),
-        agent.briefing_texts.clone(),
-        storage_alerts.clone(),
-    );
     let backup = build_backup_services(
         &connection,
         Arc::clone(&hierarchy.holds),

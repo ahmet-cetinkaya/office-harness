@@ -15,6 +15,7 @@ use super::entry_rows::{
     SELECT_ENTRY, SELECT_PROPOSAL, SELECT_VERSION, read_entry, read_proposal, read_version,
 };
 use super::kept_caps::{trim_archived, trim_rejected, trim_versions};
+use super::replaced_values::replace_values;
 
 /// One shared SQLite connection, the way the host app hands the database to
 /// every module (each module keeps its own tables).
@@ -302,6 +303,13 @@ impl MemoryStore for MemoryRepository {
                 EntryState::Active | EntryState::Proposed => Ok(()),
             }
         })
+    }
+
+    fn replace_values(
+        &self,
+        replace: &dyn Fn(&str) -> String,
+    ) -> Result<usize, MemoryApplicationError> {
+        self.write(|transaction| replace_values(transaction, replace))
     }
 
     fn reject_proposal(&self, id: MemoryId, at: Timestamp) -> Result<(), MemoryApplicationError> {
