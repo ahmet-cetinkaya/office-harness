@@ -160,16 +160,41 @@ fn the_template_refused_reason_survives_a_reopen() {
     assert_eq!(repository.list().expect("list"), [refused]);
 }
 
+/// The repository of today names the columns of `0009_schedule_memory_reviews.sql`
+/// in each statement, so a table of an older script needs them to be read.
+fn add_columns_of_reviews(connection: &Connection) {
+    if connection
+        .prepare("SELECT reviewed_kind, reviewed_id FROM schedule_schedules")
+        .is_err()
+    {
+        connection
+            .execute_batch(
+                "ALTER TABLE schedule_schedules ADD COLUMN reviewed_kind TEXT; \
+                 ALTER TABLE schedule_schedules ADD COLUMN reviewed_id TEXT;",
+            )
+            .expect("columns of reviews");
+    }
+}
+
 #[test]
 fn the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run() {
+    assert_script_keeps_every_schedule_and_run(7);
+}
+
+#[test]
+fn the_script_of_the_memory_reviews_keeps_every_schedule_and_run() {
+    assert_script_keeps_every_schedule_and_run(8);
+}
+
+fn assert_script_keeps_every_schedule_and_run(script_index: usize) {
     let connection = Connection::open_in_memory().expect("open");
     connection
         .execute_batch("PRAGMA foreign_keys = ON")
         .expect("pragma");
-    let (before, last) = SCRIPTS.split_at(SCRIPTS.len() - 1);
-    for script in before {
+    for script in &SCRIPTS[..script_index] {
         connection.execute_batch(script).expect("older script");
     }
+    add_columns_of_reviews(&connection);
     let shared = Arc::new(Mutex::new(connection));
     let repository = ScheduleRepository::new(Arc::clone(&shared));
     let mut kept = hourly(1, "Kept");
@@ -185,11 +210,13 @@ fn the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run() {
         .expect("run before the script");
     let before = repository.list().expect("list");
 
-    shared
-        .lock()
-        .expect("lock")
-        .execute_batch(last[0])
-        .expect("last script");
+    {
+        let connection = shared.lock().expect("lock");
+        connection
+            .execute_batch(SCRIPTS[script_index])
+            .expect("the script");
+        add_columns_of_reviews(&connection);
+    }
 
     assert_eq!(repository.list().expect("list"), before);
     assert_eq!(before.len(), 2);
@@ -709,7 +736,9 @@ fn rows_of_every_old_kind_and_result_load_as_agent_schedules_after_the_migration
 
     connection.execute_batch(SCRIPTS[2]).expect("third script");
     // The loader reads the columns of the newest script.
-    connection.execute_batch(SCRIPTS[3]).expect("maker script");
+    for script in &SCRIPTS[3..] {
+        connection.execute_batch(script).expect("later script");
+    }
 
     let repository = ScheduleRepository::new(Arc::new(Mutex::new(connection)));
     let loaded = repository.list().expect("list");
@@ -1245,6 +1274,7 @@ fn rows_of_every_old_kind_and_result_keep_through_the_maker_migration_as_the_per
     insert_rows_of_every_old_kind(&connection);
 
     connection.execute_batch(SCRIPTS[3]).expect("maker script");
+    add_columns_of_reviews(&connection);
 
     let repository = ScheduleRepository::new(Arc::new(Mutex::new(connection)));
     let loaded = repository.list().expect("list");
@@ -1327,6 +1357,7 @@ fn the_person_off_reason_migration_keeps_schedules_runs_and_changes() {
     for script in &SCRIPTS[..4] {
         connection.execute_batch(script).expect("old script");
     }
+    add_columns_of_reviews(&connection);
     let shared = Arc::new(Mutex::new(connection));
     let repository = ScheduleRepository::new(Arc::clone(&shared));
     let by_agent = made_by(1, "Agent made", &lead(7));
@@ -1342,11 +1373,13 @@ fn the_person_off_reason_migration_keeps_schedules_runs_and_changes() {
         .expect("run");
     let before = repository.list().expect("list");
 
-    shared
-        .lock()
-        .expect("lock")
-        .execute_batch(SCRIPTS[4])
-        .expect("person off reason script");
+    {
+        let connection = shared.lock().expect("lock");
+        connection
+            .execute_batch(SCRIPTS[4])
+            .expect("person off reason script");
+        add_columns_of_reviews(&connection);
+    }
 
     assert_eq!(repository.list().expect("list"), before);
     assert_eq!(repository.history(by_agent.id).expect("history").len(), 1);
@@ -1371,6 +1404,7 @@ fn the_imported_script_keeps_every_old_row_and_accepts_only_known_reasons() {
     for script in &SCRIPTS[..imported_script] {
         connection.execute_batch(script).expect("older script");
     }
+    add_columns_of_reviews(&connection);
     let shared = Arc::new(Mutex::new(connection));
     let repository = ScheduleRepository::new(Arc::clone(&shared));
     for (number, reason) in [
@@ -1385,11 +1419,13 @@ fn the_imported_script_keeps_every_old_row_and_accepts_only_known_reasons() {
     }
     let before = repository.list().expect("list");
 
-    shared
-        .lock()
-        .expect("lock")
-        .execute_batch(SCRIPTS[imported_script])
-        .expect("imported script");
+    {
+        let connection = shared.lock().expect("lock");
+        connection
+            .execute_batch(SCRIPTS[imported_script])
+            .expect("imported script");
+        add_columns_of_reviews(&connection);
+    }
 
     assert_eq!(repository.list().expect("list"), before);
     let connection = shared.lock().expect("lock");
