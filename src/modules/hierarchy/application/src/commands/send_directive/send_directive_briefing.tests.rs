@@ -474,6 +474,28 @@ fn a_withdraw_refuses_the_briefing_of_now_not_the_older_listed_text() {
     assert!(!push_current(&harness, &family, &texts));
 }
 
+/// The queued text holds what the comparison leaves out, so the text alone
+/// would not keep the update out.
+#[test]
+fn a_withdraw_while_no_briefing_can_be_built_keeps_the_update_out() {
+    let family = family();
+    let with_pin = format!("{FIRST}{PINNED}Port");
+    let texts = FakeBriefingTexts::with_current(&with_pin);
+    let harness = briefing_harness(&family, &texts);
+    harness.set_readiness(Readiness::Busy);
+    assert!(push_current(&harness, &family, &texts));
+    let update = waiting_update(&harness, &family);
+    texts.set_current(None);
+
+    harness
+        .handler
+        .withdraw_by_person(family.member, update.entry_id, update.version)
+        .expect("withdrawn");
+
+    texts.set_current(Some(&with_pin));
+    assert!(!push_current(&harness, &family, &texts));
+}
+
 #[test]
 fn the_update_of_a_start_waits_behind_an_entry_whose_typing_began() {
     let family = family();

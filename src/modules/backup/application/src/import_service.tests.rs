@@ -72,6 +72,7 @@ impl OfficeWriter for FakeWriter {
         }
         *self.writes.lock().unwrap() += 1;
         Ok(WriteOutcome {
+            pinned_titles: Vec::new(),
             counts: Counts::of(document),
             schedule_off_reasons: Vec::new(),
             holds_in_force: true,

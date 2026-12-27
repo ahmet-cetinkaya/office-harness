@@ -26,6 +26,9 @@ pub struct WriteOutcome {
     pub counts: Counts,
     /// The off reason of each schedule, in the order of the file's schedules.
     pub schedule_off_reasons: Vec<String>,
+    /// The titles of the pinned memory entries as the import wrote them: one
+    /// that was equal to another has a number (0100/D10).
+    pub pinned_titles: Vec<String>,
     /// False when the holds could not be read again after the commit: the
     /// import stands, and the holds apply from the next start of the server.
     pub holds_in_force: bool,

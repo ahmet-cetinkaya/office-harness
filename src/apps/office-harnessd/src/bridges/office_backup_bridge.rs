@@ -236,9 +236,10 @@ fn write_in_transaction(
     let outcome = WriteOutcome {
         counts: plan.counts(),
         schedule_off_reasons: plan.schedule_off_reasons(),
+        pinned_titles: plan.pinned_titles(),
         holds_in_force: true,
     };
-    let import_entry = record_import(&transaction, plan, &outcome.counts, now_ms)?;
+    let import_entry = record_import(&transaction, plan, &outcome, now_ms)?;
     transaction.commit().map_err(storage_error)?;
     Ok(Committed {
         import_entry,
@@ -252,14 +253,14 @@ fn write_in_transaction(
 fn record_import(
     transaction: &Transaction,
     plan: &ImportPlan,
-    counts: &Counts,
+    outcome: &WriteOutcome,
     now_ms: i64,
 ) -> Result<ActionEntry, BackupError> {
     let memory = MemorySummary {
-        pinned_titles: plan.pinned_titles(),
+        pinned_titles: outcome.pinned_titles.clone(),
         left_out: None,
     };
-    let detail = file_detail(counts, &memory);
+    let detail = file_detail(&outcome.counts, &memory);
     let import_entry = append(
         transaction,
         &import_record(ActionResult::Ok, detail, now_ms),

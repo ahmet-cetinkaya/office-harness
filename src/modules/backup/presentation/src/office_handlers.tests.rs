@@ -60,6 +60,7 @@ struct CountingWriter;
 impl OfficeWriter for CountingWriter {
     fn write(&self, document: &OfficeDocument, _now_ms: i64) -> Result<WriteOutcome, BackupError> {
         Ok(WriteOutcome {
+            pinned_titles: Vec::new(),
             counts: Counts::of(document),
             schedule_off_reasons: vec!["imported".to_owned(); document.schedules.len()],
             holds_in_force: true,

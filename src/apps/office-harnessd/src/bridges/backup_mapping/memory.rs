@@ -20,6 +20,8 @@ use super::{ExportRefs, ImportIds};
 /// The most characters of an agent name, which the name of an author keeps
 /// also after a replaced secret made it longer.
 pub const AUTHOR_NAME_MAX_CHARS: usize = 64;
+/// What an export writes in place of a named placeholder.
+const NAMELESS_PLACEHOLDER: &str = "[secret]";
 const FIRST_VERSION: u32 = 1;
 /// No entry has this version, so a change of it stays out of date.
 const OUTDATED_VERSION: u32 = 0;
@@ -197,8 +199,14 @@ fn stored_content(
     shown_content(&content, redactor)
 }
 
+/// The name within its limit. A placeholder that is longer than a name can be
+/// goes as a whole, and an author without a name would refuse the file.
 fn shown_name(name: &str, redactor: &dyn TextRedactor) -> String {
-    cut_to(&redactor.redact_text(name), AUTHOR_NAME_MAX_CHARS)
+    let shown = cut_to(&redactor.redact_text(name), AUTHOR_NAME_MAX_CHARS);
+    if shown.is_empty() {
+        return NAMELESS_PLACEHOLDER.to_owned();
+    }
+    shown
 }
 
 fn record_author(author: &Author, redactor: &dyn TextRedactor) -> MemoryAuthor {

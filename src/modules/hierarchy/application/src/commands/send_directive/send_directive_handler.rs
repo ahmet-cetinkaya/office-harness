@@ -364,6 +364,9 @@ pub struct SendDirectiveHandler {
     /// update: the one being typed or typed last, or the one the person withdrew (0068/D8, PB-2).
     /// Its lock also makes the check and the push of an update one step.
     settled_briefings: Mutex<HashMap<AgentId, String>>,
+    /// For each agent, its briefing update queued last and the compared text
+    /// of that briefing, for a withdraw at which no briefing can be built.
+    queued_briefings: Mutex<HashMap<AgentId, (EntryId, String)>>,
     /// For each agent, the queued entry that carries the briefing of its
     /// last start, which is typed even when it equals the given one: the new
     /// conversation has not seen it (0068 FR-002).
@@ -438,6 +441,7 @@ impl SendDirectiveHandler {
             unwithdrawn_archived: Mutex::default(),
             briefing_texts,
             settled_briefings: Mutex::default(),
+            queued_briefings: Mutex::default(),
             start_briefings: Mutex::default(),
             sessions_without_given: Mutex::default(),
             unqueued_starts: Mutex::default(),
@@ -1426,7 +1430,9 @@ impl SendDirectiveHandler {
                 .briefing_texts
                 .as_ref()
                 .and_then(|texts| texts.current(target, self.session_holds(target)))
-                .map_or_else(|| entry.text.clone(), |briefing| briefing.compared_text);
+                .map(|briefing| briefing.compared_text)
+                .or_else(|| self.compared_text_queued(target, entry_id))
+                .unwrap_or_else(|| entry.text.clone());
             settled.insert(target, refused);
         }
         drop(settled);
@@ -1858,7 +1864,13 @@ impl SendDirectiveHandler {
             return false;
         }
         let entry = self.briefing_update_entry(target, text);
-        matches!(self.queue.push(entry), DirectivePush::Added { .. })
+        let entry_id = entry.entry_id;
+        let is_added = matches!(self.queue.push(entry), DirectivePush::Added { .. });
+        if is_added {
+            self.queued_briefings()
+                .insert(target, (entry_id, compared_text.to_owned()));
+        }
+        is_added
     }
 
     /// Puts the briefing update of a start before every waiting entry of
@@ -1917,6 +1929,8 @@ impl SendDirectiveHandler {
         let is_added = matches!(self.queue.push_at_head(entry), DirectivePush::Added { .. });
         if is_added {
             self.start_briefings().insert(target, (entry_id, start));
+            self.queued_briefings()
+                .insert(target, (entry_id, briefing.compared_text));
         }
         is_added
     }
@@ -1999,6 +2013,19 @@ impl SendDirectiveHandler {
             Origin::BriefingUpdate,
             false,
         )
+    }
+
+    fn compared_text_queued(&self, target: AgentId, entry_id: EntryId) -> Option<String> {
+        self.queued_briefings()
+            .get(&target)
+            .filter(|(queued_id, _)| *queued_id == entry_id)
+            .map(|(_, compared_text)| compared_text.clone())
+    }
+
+    fn queued_briefings(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, (EntryId, String)>> {
+        self.queued_briefings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn settled_briefings(&self) -> std::sync::MutexGuard<'_, HashMap<AgentId, String>> {

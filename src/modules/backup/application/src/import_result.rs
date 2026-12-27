@@ -13,7 +13,6 @@ use kernel::visible_text;
 use serde::{Deserialize, Serialize};
 
 use crate::error::BackupError;
-use crate::memory_summary::pinned_titles;
 use crate::ports::WriteOutcome;
 use crate::preview::PreviewMemory;
 
@@ -118,7 +117,7 @@ impl ImportResult {
         let mut result = Self {
             counts: outcome.counts.clone(),
             memory: PreviewMemory {
-                pinned_titles: pinned_titles(document),
+                pinned_titles: outcome.pinned_titles.clone(),
             },
             placeholders_nameless,
             environment_variables_without_value,

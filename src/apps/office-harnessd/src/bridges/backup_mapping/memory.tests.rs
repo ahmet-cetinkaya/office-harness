@@ -160,3 +160,29 @@ fn a_value_that_the_importing_office_keeps_secret_does_not_come_in() {
         "use [secret THE_FIRST_LONG_NAME]"
     );
 }
+
+/// The placeholder of a secret with the longest name has more characters than
+/// an agent name can have.
+#[test]
+fn an_author_whose_whole_name_is_a_secret_keeps_a_name() {
+    struct LongestName;
+    impl TextRedactor for LongestName {
+        fn redact_text(&self, text: &str) -> String {
+            text.replace(VALUE, &format!("[secret {}]", "A".repeat(64)))
+        }
+
+        fn stream(&self) -> Box<dyn StreamRedactor> {
+            NoRedaction.stream()
+        }
+    }
+    let mut stored = row("Port", "text");
+    stored.entry.author.name = VALUE.to_owned();
+    let mut refs = ExportRefs::default();
+    refs.projects.insert("stored".to_owned(), "p1".to_owned());
+    let mut document = OfficeDocument::empty();
+    document.memory_entries = export_memory(&[stored], &refs, &LongestName);
+    make_nameless(&mut document).expect("nameless");
+
+    assert_eq!(document.memory_entries[0].author.name, "[secret]");
+    check(&document).expect("the office takes its own file");
+}
