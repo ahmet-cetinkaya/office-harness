@@ -38,5 +38,6 @@ The changed 0068/SC-009 and 0099/SC-006 have their tests in `fit.tests.rs`.
 
 ## Known gaps
 
+- The move of a team with entries to another project and the import of an exported office with a memory are shown by tests, not in the built app.
 - A line of the action record that was written before a secret was saved keeps its title (0026/A13).
 - The way through macOS and Windows is covered by the automatic server tests only.

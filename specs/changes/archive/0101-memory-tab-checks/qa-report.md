@@ -15,7 +15,7 @@ The packaged app ran against its own server in a closed box without a network. T
 - **US3:** the person adds, edits, pins, archives, restores, and deletes an entry.
 - **US4:** the undo names its changes first and then makes them; the export writes one Markdown file for each active entry.
 - **US5:** the daily check is switched off and on; an entry whose source file is gone shows the reason.
-- **US6:** the request of a review waits with the words "memory review", the writes of the reviewer wait, and the review ends. A weekly review is set, changed, turned off, and set again.
+- **US6:** the request of a review waits with the words "memory review", the writes of the reviewer wait, and the review ends. A weekly review is set, changed, and turned off; after the archive of its team it is off with that reason.
 
 This run found one fault that the browser tests had not shown: the Memory tab did not open with the server of the first part, because the stand-in server of the tests sent more fields. It is repaired, and the stand-in answers as the server does (#491).
 
@@ -36,5 +36,5 @@ This run found one fault that the browser tests had not shown: the Memory tab di
 
 ## Known gaps
 
-- That an archive of its team turns a weekly review off with the reason is tested in `memory_weekly_review.rs`, and not yet seen in the built app.
+- The way through the tab with the keyboard alone is shown by the browser tests, not in the built app.
 - When another agent changed an entry after the picked one, and that later change was undone, an undo of the picked agent leaves the entry as it is and names it. The person can edit it.
