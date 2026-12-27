@@ -361,6 +361,30 @@ test("the delete question names the entry, and Cancel keeps it (0101/FR-002)", a
   await expect(rows(page)).toHaveCount(1);
 });
 
+test("a delete takes no version that came after the question (0101/FR-002)", async ({
+  page,
+}) => {
+  await openMemory(page, [PORT]);
+  await row(page, PORT.item_id).click();
+  await button(page, "Delete permanently").click();
+  const dialog = page.getByRole("dialog", {
+    name: "Delete this entry permanently?",
+  });
+  await changeAsAgent(page, PORT.item_id, "The text of the agent.");
+  await expect(agentRegion(page)).toContainText("The text of the agent.");
+
+  const confirm = dialog.getByRole("button", { name: "Delete permanently" });
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("the entry changed");
+  // The refusal does not make the question take the newer version.
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("the entry changed");
+  expect(await keptItems(page)).toHaveLength(1);
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(agentRegion(page)).toContainText("The text of the agent.");
+});
+
 test("a change shows both versions, and the approved one becomes the entry (0101/FR-003, SC-003)", async ({
   page,
 }) => {

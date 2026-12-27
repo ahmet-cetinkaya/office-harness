@@ -23,9 +23,13 @@
   async function confirm(): Promise<void> {
     isDeleting = true;
     const result = await remove();
+    // After a delete the button stays unavailable until the page is left.
+    if (result.kind === "done") {
+      ondeleted();
+      return;
+    }
     isDeleting = false;
-    if (result.kind === "done") ondeleted();
-    else failure = result.message;
+    failure = result.message;
   }
 </script>
 

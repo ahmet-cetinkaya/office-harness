@@ -40,7 +40,9 @@
   }
 
   let editing = $state.raw<Editing | null>(null);
-  let isAsked = $state(false);
+  /** What the open delete question is about: the version that the person saw
+   * when they asked, because the open entry can become newer. */
+  let asked = $state.raw<MemoryEntry | null>(null);
   let isBusy = $state(false);
   let failure = $state<string | null>(null);
   let heading = $state<HTMLElement | null>(null);
@@ -237,7 +239,7 @@
         variant="outline-danger"
         size="compact"
         disabled={isBusy}
-        onclick={() => (isAsked = true)}
+        onclick={() => (asked = entry)}
       >
         Delete permanently
       </Button>
@@ -265,11 +267,12 @@
   </article>
 {/if}
 
-{#if isAsked}
+{#if asked !== null}
+  {@const entryAsked = asked}
   <DeleteEntryQuestion
-    entryTitle={entry.title}
-    remove={() => tab.remove(entry)}
+    entryTitle={entryAsked.title}
+    remove={() => tab.remove(entryAsked)}
     {ondeleted}
-    oncancel={() => (isAsked = false)}
+    oncancel={() => (asked = null)}
   />
 {/if}
