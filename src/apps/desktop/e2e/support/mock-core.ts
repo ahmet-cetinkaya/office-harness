@@ -1170,6 +1170,13 @@ export async function installMockCore(
         refusal:
           "limit_structure_changes_per_agent is a whole number from 1 to 100",
       },
+      limit_memory_writes_per_agent: {
+        fallback: "20",
+        min: 1,
+        max: 100,
+        refusal:
+          "limit_memory_writes_per_agent is a whole number from 1 to 100",
+      },
       temp_idle_minutes: {
         fallback: "30",
         min: 5,
