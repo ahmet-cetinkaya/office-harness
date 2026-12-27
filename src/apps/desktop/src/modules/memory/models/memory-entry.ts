@@ -59,6 +59,8 @@ export interface MemoryEntry extends EntryHead {
   versions: EntryVersion[];
   /** Oldest proposal first, so that the first asked is the first decided. */
   waiting: EntryProposal[];
+  /** Newest proposal first. */
+  rejected: EntryProposal[];
 }
 
 /** Puts an entry together from its first page and the parts of all pages. */
@@ -66,15 +68,18 @@ export function entryOf(
   head: EntryHead,
   parts: readonly EntryPart[],
 ): MemoryEntry {
+  const proposals = parts
+    .filter((part) => part.part_kind === "proposal")
+    .sort((first, second) => first.made_at - second.made_at);
   return {
     ...head,
     versions: parts
       .filter((part) => part.part_kind === "version")
       .sort((first, second) => second.number - first.number),
-    waiting: parts
-      .filter((part) => part.part_kind === "proposal")
-      .filter((proposal) => proposal.state === "waiting")
-      .sort((first, second) => first.made_at - second.made_at),
+    waiting: proposals.filter((proposal) => proposal.state === "waiting"),
+    rejected: proposals
+      .filter((proposal) => proposal.state === "rejected")
+      .reverse(),
   };
 }
 

@@ -69,6 +69,7 @@ describe("an entry of a memory", () => {
       "early",
       "late",
     ]);
+    expect(entry.rejected.map((kept) => kept.item_id)).toEqual(["decided"]);
   });
 
   test("names the fields that a proposal changes", () => {

@@ -15,6 +15,7 @@
   import MemoryForm from "./memory-form.svelte";
   import MemoryHistory from "./memory-history.svelte";
   import MemoryProposal from "./memory-proposal.svelte";
+  import RejectedProposals from "./rejected-proposals.svelte";
 
   interface Props {
     entry: MemoryEntry;
@@ -263,6 +264,9 @@
         onedit={() => edit(proposal.item_id, proposal)}
       />
     {/each}
+    {#if entry.rejected.length > 0}
+      <RejectedProposals proposals={entry.rejected} />
+    {/if}
     <MemoryHistory versions={entry.versions} />
   </article>
 {/if}

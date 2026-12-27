@@ -452,6 +452,15 @@ test("new entries, removals, and changes end as the person decides (0101/SC-003)
     [secondEntry.item_id]: "rejected",
     [portRemoval.item_id]: "rejected",
   });
+
+  // A rejected proposal still says what it was, but offers nothing to do.
+  await row(page, PORT.item_id).click();
+  const rejected = agentRegion(page).getByRole("region", {
+    name: "Rejected proposals",
+  });
+  await expect(rejected).toContainText("proposed to remove this entry");
+  await expect(rejected).toContainText("Reason: ");
+  await expect(rejected.getByRole("button")).toHaveCount(0);
 });
 
 test("an outdated change cannot be approved as it is, but after an edit it can (0101/FR-003)", async ({
