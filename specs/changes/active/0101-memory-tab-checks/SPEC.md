@@ -275,7 +275,7 @@ The undo, before the confirm:
 | An agent proposes the removal of an entry outside its reach. | Unauthorized | Refused as for an entry that does not exist (0100/FR-002). |
 | The program of the picked agent cannot call the call helper. | Failure | No proposal comes. The review shows as open until the person ends it or 24 hours passed, and nothing in the memory changes. |
 | The source is a commit, a path outside the folder of the project, or a path in a team without a project. | Boundary | The check does not look at it and sets no flag for it. |
-| The source is a file that exists only in the own worktree of an agent. | Boundary | It is flagged as gone, because the check looks only in the folder of the project. |
+| The source is a file that exists only in the own worktree of an agent. | Boundary | No flag: the check looks only in the folder of the project, and only a file that a save or an earlier check found there can be gone. |
 | The folder of the project does not exist on this machine. | Failure | The check sets no flag for sources and says that it did not check them. |
 | The background server was off for 5 days. | Failure | One check runs at the next start, not five. |
 | The export folder cannot be written, or the disk is full. | Failure | No file of this export stays, and the reason shows (FR-005). |
