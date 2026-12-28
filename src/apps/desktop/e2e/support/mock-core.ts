@@ -818,6 +818,8 @@ declare global {
          * links of the cards that named it, as the real server does. */
         deleteAgentElsewhere(agentId: string): Promise<void>;
         deleteProjectElsewhere(projectId: string): Promise<void>;
+        /** Another window renames a project (0040/FR-005). */
+        renameProjectElsewhere(projectId: string, name: string): Promise<void>;
         /** Another window gives a project another folder (0097). */
         moveProjectElsewhere(projectId: string, folder: string): Promise<void>;
         /** Another window ends a temp: the office clears its cards' assignee. */
@@ -7484,6 +7486,15 @@ export async function installMockCore(
           },
           deleteProjectElsewhere: async (projectId: string) => {
             await answer("project.delete", { project_id: projectId });
+          },
+          renameProjectElsewhere: async (projectId: string, name: string) => {
+            await answer("project.rename", {
+              project_id: projectId,
+              name,
+              expected_name: office.projects.find(
+                (known) => known.id === projectId,
+              )?.name,
+            });
           },
           moveProjectElsewhere: async (projectId: string, folder: string) => {
             await answer("project.set_folder", {
