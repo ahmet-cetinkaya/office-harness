@@ -240,3 +240,79 @@ fn drawing_the_same_text_again_changes_no_cell_but_a_new_colour_does() {
     screen.process(b"\x1b[H\x1b[31mworking\x1b[0m");
     assert!(screen.take_cell_change());
 }
+
+/// The rows of a terminal of `columns` that shows the kept lines.
+fn shown_at(columns: u16, lines: &[u8]) -> Vec<String> {
+    let mut later = emulator(columns, 12);
+    later.process(lines);
+    let mut rows = later.screen_view().rows;
+    rows.truncate(
+        rows.iter()
+            .rposition(|row| !row.is_empty())
+            .map_or(0, |last| last + 1),
+    );
+    rows
+}
+
+#[test]
+fn finished_lines_of_a_wide_drawing_read_right_in_a_narrow_terminal() {
+    let mut screen = emulator(20, 6);
+    let rule = "-".repeat(20);
+    // As a CLI draws its input box, and draws it again over itself.
+    screen.process(format!("{rule}\r\n> \r\n{rule}\x1b[1A\r> hello\x1b[K").as_bytes());
+
+    let lines = screen.finished_lines();
+
+    assert_eq!(
+        shown_at(20, &lines),
+        [rule.as_str(), "> hello", rule.as_str()]
+    );
+    assert_eq!(
+        shown_at(12, &lines),
+        [
+            "------------",
+            "--------",
+            "> hello",
+            "------------",
+            "--------"
+        ]
+    );
+}
+
+#[test]
+fn a_finished_line_that_the_width_broke_is_one_line_again() {
+    let mut screen = emulator(10, 3);
+    let words = "one two three four five six seven";
+    screen.process(format!("{words}\r\n{words}\r\nend").as_bytes());
+
+    let shown = shown_at(40, &screen.finished_lines());
+
+    assert_eq!(shown, [words, words, "end"]);
+}
+
+#[test]
+fn the_look_of_a_finished_line_ends_with_it() {
+    let mut screen = emulator(20, 3);
+    screen.process(b"\x1b[41mred\r\nstill red\r\n\x1b[mplain");
+
+    let lines = String::from_utf8(screen.finished_lines()).expect("text");
+
+    let last = lines.lines().last().expect("a line");
+    assert_eq!(last, "plain");
+    assert_eq!(lines.matches("41m").count(), 2, "{lines:?}");
+}
+
+#[test]
+fn the_screen_of_a_full_screen_program_comes_after_the_lines_before_it() {
+    let mut screen = emulator(20, 3);
+    screen.process(b"a\r\nb\r\nc\r\nd\x1b[?1049h\x1b[Hprogram\x1b[3;1Hfooter");
+
+    let shown = shown_at(20, &screen.finished_lines());
+
+    assert_eq!(shown, ["a", "b", "c", "d", "program", "", "footer"]);
+}
+
+#[test]
+fn an_empty_screen_has_no_finished_line() {
+    assert_eq!(emulator(20, 3).finished_lines(), b"");
+}

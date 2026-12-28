@@ -135,6 +135,36 @@ fn output_is_recorded_without_a_client_and_survives_a_server_restart() {
     assert!(text.contains("DONE") && text.contains("L049."));
 }
 
+/// The program draws its box again with the cursor moved up by one row. In a
+/// narrower terminal each side of the box takes two rows, so the same moves
+/// would write into the side.
+#[cfg(unix)]
+#[test]
+fn the_drawing_of_a_run_that_is_over_shows_whole_in_a_narrower_terminal() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    let key = spawn_fixture(&runtime, agent, &["box"]);
+    wait_until("the exit", || sink.has_exited());
+
+    let attachment = runtime
+        .attach(
+            agent,
+            Some(&key),
+            size(30, 24),
+            std::sync::Arc::new(support_null()),
+        )
+        .expect("attach saved output");
+
+    let mut shown = vt100::Parser::new(size(30, 24).rows(), size(30, 24).columns(), 0);
+    shown.process(&attachment.snapshot);
+    let side = "-".repeat(40);
+    assert_eq!(
+        shown.screen().contents().trim_end(),
+        format!("{side}\n> hello\n{side}")
+    );
+}
+
 /// `ConPTY` writes screen or cursor sequences when the child exits, and that
 /// counts as output after the quiet period. It is real platform behavior, so
 /// Windows accepts one `OutputResumed` directly before `Exited`.

@@ -168,6 +168,16 @@ impl SessionCore {
         self.store = None;
         (false, Some(TerminalEvent::OutputStorageFailed))
     }
+
+    /// The output of a run that is over shows later in a terminal of another
+    /// width, so the file gets its lines in the place of its drawing. After a
+    /// failed write the file still holds the drawing, which shows as well as
+    /// it can.
+    fn keep_finished_lines(&mut self) {
+        if let Some(store) = self.store.as_mut() {
+            let _ = store.replace(&self.emulator.finished_lines());
+        }
+    }
 }
 
 #[derive(Default)]
@@ -622,6 +632,7 @@ impl TerminalSession {
         {
             let mut core = locked(&self.core);
             core.subscribers.clear();
+            core.keep_finished_lines();
         }
         locked(&self.lifecycle).exit_code = Some(exit_code);
         self.lifecycle_changed.notify_all();
