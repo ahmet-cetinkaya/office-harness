@@ -55,10 +55,33 @@ fn a_plain_office_lists_only_the_counts_and_the_secret_notice() {
         [
             LEFT_START_AGENTS,
             LEFT_CREATE_SECRETS,
-            LEFT_TURN_ON_SWITCHES
+            LEFT_TURN_ON_SWITCHES,
+            LEFT_SET_WHAT_THE_FILE_LACKS
         ]
         .map(str::to_owned)
     );
+}
+
+/// The file cannot say whether the person changed them, so the line always shows.
+#[test]
+fn an_import_names_what_to_set_again_because_the_file_does_not_hold_it() {
+    let result = result_of(&OfficeDocument::empty(), &[]);
+
+    let line = result
+        .left_to_do
+        .iter()
+        .find(|line| line.ends_with("They are not in the file."))
+        .expect("the line shows");
+    for kind in [
+        "personas",
+        "changed system prompts",
+        "Expert mode",
+        "the CEO guide",
+        "the agent language",
+        "the limits of agents for structure changes and memory writes",
+    ] {
+        assert!(line.contains(kind), "{kind} is not named");
+    }
 }
 
 #[test]

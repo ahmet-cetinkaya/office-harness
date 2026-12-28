@@ -34,6 +34,9 @@ const LEFT_CREATE_SECRETS: &str =
     "Create the secrets again and grant them to the agents. No secret and no grant came.";
 const LEFT_TURN_ON_SWITCHES: &str = "Turn on \"Agents may change the office structure\" and, \
      for a CEO, \"Keep this CEO awake\" if you want them. Both are off after an import.";
+const LEFT_SET_WHAT_THE_FILE_LACKS: &str = "Set the personas, changed system prompts, \
+     Expert mode, the CEO guide, the agent language, and the limits of agents for structure \
+     changes and memory writes again if you changed them. They are not in the file.";
 const LEFT_REPLACE_PLACEHOLDERS: &str =
     "Replace each [secret] placeholder in the texts with the name of a secret.";
 const LEFT_SET_ENVIRONMENT: &str =
@@ -142,6 +145,7 @@ impl ImportResult {
             (self.counts.agents > 0, LEFT_START_AGENTS),
             (true, LEFT_CREATE_SECRETS),
             (true, LEFT_TURN_ON_SWITCHES),
+            (true, LEFT_SET_WHAT_THE_FILE_LACKS),
             (self.placeholders_nameless > 0, LEFT_REPLACE_PLACEHOLDERS),
             (
                 !self.environment_variables_without_value.is_empty(),
