@@ -66,6 +66,14 @@
       : placeRowName(row, memoryMark),
   );
 
+  /**
+   * A name starts at 8 letters and takes the free width up to its length, so
+   * in a narrow row the words beside it are cut before the name is.
+   */
+  const NAME_WIDTH = "max-w-max shrink-0 grow basis-[8ch] truncate";
+  /** Longer texts beside the name share the free width with it. */
+  const SIDE_TEXT_WIDTH = "max-w-max grow basis-[8ch] truncate";
+
   let element = $state<HTMLElement>();
 
   // A drag that selects text in the row ends in a click; it must not
@@ -170,38 +178,36 @@
         {#if renameField !== undefined}
           {@render renameField()}
         {:else}
-          <span class="truncate font-mono font-medium">{row.name}</span>
+          <span class="{NAME_WIDTH} font-mono font-medium">{row.name}</span>
         {/if}
         {#if placeMark !== null}
           <span class="shrink-0 text-mut">{placeMark}</span>
         {/if}
         {#if extras.otherProjectName !== null}
-          <span class="truncate text-mut"
+          <span class="{SIDE_TEXT_WIDTH} text-mut"
             >project: {extras.otherProjectName}</span
           >
         {/if}
-        <span class="shrink-0 whitespace-nowrap"
+        <span class="truncate"
           >{extras.archived === null
             ? listStatusText(row.agent, extras.isStopping)
             : ARCHIVED_STATUS_TEXT}</span
         >
         {#if extras.keepAwakeText != null}
-          <span class="shrink-0 whitespace-nowrap text-mut"
-            >{extras.keepAwakeText}</span
-          >
+          <span class="truncate text-mut">{extras.keepAwakeText}</span>
         {/if}
         {#if extras.archived?.placeText != null}
-          <span class="truncate text-mut">{extras.archived.placeText}</span>
+          <span class="{SIDE_TEXT_WIDTH} text-mut"
+            >{extras.archived.placeText}</span
+          >
         {/if}
         {#if extras.archived !== null}
-          <span class="shrink-0 whitespace-nowrap text-mut"
-            >{extras.archived.dateText}</span
-          >
+          <span class="truncate text-mut">{extras.archived.dateText}</span>
         {/if}
         {#if extras.holdMark !== null}
           <span
             class={[
-              "shrink-0 whitespace-nowrap",
+              "truncate",
               extras.holdMark === ON_HOLD_MARK ? "font-medium" : "text-mut",
             ]}>{extras.holdMark}</span
           >
@@ -214,16 +220,16 @@
       {:else if renameField !== undefined}
         {@render renameField()}
       {:else}
-        <span class={["truncate", isGroup ? "text-mut" : "font-medium"]}
+        <span class={[NAME_WIDTH, isGroup ? "text-mut" : "font-medium"]}
           >{row.name}</span
         >
         {#if row.hasNoLead}
-          <span class="shrink-0 whitespace-nowrap text-mut"
+          <span class="truncate text-mut"
             >{NO_LEAD_TEXT}{row.counts === null ? "" : ","}</span
           >
         {/if}
         {#if row.counts !== null}
-          <span class="shrink-0 whitespace-nowrap text-mut"
+          <span class="truncate text-mut"
             >{isGroup
               ? countsText({ ...row.counts, running: 0, needsYou: 0 })
               : countsText(row.counts)}</span
@@ -232,7 +238,7 @@
         {#if memoryMark !== null}
           <span
             data-memory-mark
-            class="shrink-0 rounded-[5px] border border-hair px-1 whitespace-nowrap"
+            class="truncate rounded-[5px] border border-hair px-1"
             >{memoryMark}</span
           >
         {/if}
