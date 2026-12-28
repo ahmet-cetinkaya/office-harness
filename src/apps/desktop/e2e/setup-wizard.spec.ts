@@ -191,6 +191,33 @@ test("a change of the command turns Next off again (FR-003)", async ({
   await expect(button(page, "Next")).toBeDisabled();
 });
 
+test("the CEO step says what the question of Claude Code allows, only for claude (0113/FR-004)", async ({
+  page,
+}) => {
+  const note = "Claude Code asks before the CEO first calls the office.";
+  await openSetup(page);
+  await goToCeoStep(page);
+  await expect(wizard(page)).toContainText(note);
+  await expectNoViolations(page);
+  await button(page, "Read what it allows").click();
+  const opened = await page.evaluate(() =>
+    window.__mockCore.calls.filter(
+      (call) => call.command === "open_repository_link",
+    ),
+  );
+  expect(JSON.stringify(opened)).toContain(
+    "docs/supported-clis.md#questions-of-claude-code",
+  );
+
+  await button(page, "Back").click();
+  await wizard(page).getByRole("combobox", { name: "Command preset" }).click();
+  await page.getByRole("option", { name: "Codex" }).click();
+  await checkCli(page);
+  await button(page, "Next").click();
+  await expect(wizard(page)).toContainText("Command: codex");
+  await expect(wizard(page)).not.toContainText(note);
+});
+
 test("the model and the level of the CEO step change only the CEO (0078/FR-004)", async ({
   page,
 }) => {

@@ -33,7 +33,9 @@ pub fn shim_program(running: &Path, installed: &Path) -> PathBuf {
     }
 }
 
-fn same_contents(first: &Path, second: &Path) -> bool {
+/// Whether both files can be read and hold the same bytes.
+#[must_use]
+pub fn same_contents(first: &Path, second: &Path) -> bool {
     let (Ok(first_file), Ok(second_file)) = (File::open(first), File::open(second)) else {
         return false;
     };

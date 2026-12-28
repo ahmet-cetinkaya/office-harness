@@ -173,6 +173,46 @@ async fn the_child_gets_its_own_credential_and_never_the_office_token() {
     }
 }
 
+/// The stand-in sets a `PATH` of its own, so it first keeps the one it got.
+fn keep_session_path(program: &Path) {
+    let script = fs::read_to_string(program).expect("script");
+    let kept = script.replacen('\n', "\nexport SESSION_PATH=\"$PATH\"\n", 1);
+    fs::write(program, kept).expect("script");
+}
+
+/// A session whose program is `claude` finds the helper of the running server
+/// by its plain name, also with another program of that name on the `PATH` of
+/// the person; no other program gets the folder (0113/FR-002).
+#[tokio::test]
+async fn claude_finds_the_helper_of_the_running_server_by_name() {
+    for (program, finds_it) in [("claude", true), ("codex", false)] {
+        let office = Office::open().await;
+        office.clis.add("office-harnessd", "echo another office");
+        office.clis.add(
+            program,
+            &call_script(office.records_path(), &[("whoami", "agent.whoami")]),
+        );
+        keep_session_path(&office.clis.tool_folder().join(program));
+        let mut client = office.client().await;
+        let agent = client.create_agent(&office, "Ana", program, None).await;
+        client.start(&agent).await;
+        read_output(office.records_path(), "whoami").await;
+
+        let path = environment_value(office.records_path(), "SESSION_PATH");
+        let first = std::env::split_paths(&path)
+            .map(|folder| folder.join("office-harnessd"))
+            .find(|helper| helper.exists())
+            .expect("a program of that name");
+
+        let running = environment_value(office.records_path(), "OFFICE_HARNESS_CLI");
+        let is_running_server =
+            fs::canonicalize(&first).expect("path") == fs::canonicalize(running).expect("path");
+        assert_eq!(is_running_server, finds_it, "{program}: {path}");
+        assert_eq!(path.contains("/call"), finds_it, "{program}: {path}");
+        office.serving.stop().await;
+    }
+}
+
 /// Runs the helper with the given credential. The server of this test runs
 /// in this test's runtime, so the helper runs on a blocking thread: waiting
 /// for it on the runtime thread would stop the server it talks to.

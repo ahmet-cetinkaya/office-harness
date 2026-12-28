@@ -10,6 +10,7 @@ use agent_domain::value_objects::SystemPrompt;
 use hierarchy_domain::Team;
 use hierarchy_domain::value_objects::TeamName;
 use kernel::{Actor, ArchiveSetId, Timestamp};
+use secret_application::SecretRedactor;
 
 use super::*;
 use crate::bridges::memory_scopes::{project_scope, team_scope};
@@ -168,6 +169,49 @@ fn an_agent_outside_the_tree_has_no_role_the_person_as_lead_and_no_members() {
     assert_eq!((facts.team, facts.lead), (None, BriefingLead::Person));
     assert_eq!(facts.members, Vec::new());
     assert!(!facts.may_direct);
+}
+
+/// The whole briefing of an agent that runs `program`.
+fn briefing_of(role: Role, program: &str, has_call_folder: bool) -> String {
+    let mut office = Office::new();
+    office.guide = Some(format!("Ask with {}.", command_by_variable()));
+    let agent = office.place("Ana", role, None);
+    office.agent(agent).command = AgentCommand::parse(program).expect("command");
+    let facts = with_call_command(&office.agents[&agent], office.facts(agent), has_call_folder);
+    agent_domain::services::build_briefing(&facts, &SecretRedactor::new()).text
+}
+
+#[test]
+fn only_claude_with_a_call_folder_calls_the_office_by_its_plain_name() {
+    for role in [Role::Ceo, Role::Lead, Role::Member] {
+        let by_name = briefing_of(role, "claude --model opus", true);
+        let by_variable = briefing_of(role, "claude --model opus", false);
+
+        assert!(!by_name.contains('$'), "{role:?}: {by_name}");
+        assert!(by_name.contains("run office-harnessd agent-call <request>"));
+        assert!(by_name.contains("Example: office-harnessd agent-call report.send '"));
+        assert!(by_variable.contains("run \"$OFFICE_HARNESS_CLI\" agent-call <request>"));
+        assert_eq!(
+            by_variable.replace(&command_by_variable(), HELPER_NAME),
+            by_name,
+            "{role:?}: nothing else differs"
+        );
+        for program in ["codex", "gemini", "opencode", "agy", "pi"] {
+            assert_eq!(briefing_of(role, program, true), by_variable, "{program}");
+        }
+    }
+}
+
+#[test]
+fn a_custom_text_keeps_the_words_of_the_person() {
+    let mut office = Office::new();
+    let agent = office.place("Ana", Role::Member, None);
+    let words = format!("Run {} agent-call.", command_by_variable());
+    office.agent(agent).system_prompt = Some(SystemPrompt::parse(&words).expect("text"));
+
+    let facts = with_call_command(&office.agents[&agent], office.facts(agent), true);
+
+    assert_eq!(facts.system_prompt.custom_text, Some(words));
 }
 
 #[test]
