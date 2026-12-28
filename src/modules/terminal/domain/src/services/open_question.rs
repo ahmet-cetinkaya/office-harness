@@ -28,6 +28,9 @@ const PERMISSION_PHRASES: [&str; 10] = [
 /// The marks a CLI puts before the selected entry of a choice list.
 const SELECTION_MARKS: [char; 7] = ['❯', '›', '▶', '►', '→', '●', '>'];
 
+/// The mark that `codex` puts before a sent text and before a selected choice.
+const CODEX_MARK: char = '›';
+
 /// The fewest entries a choice list without numbers has.
 const LEAST_CHOICES: usize = 2;
 
@@ -133,8 +136,9 @@ fn row_asks_a_question(row: &str, markers: QuestionMarkers) -> bool {
 /// A numbered entry behind a selection mark on one of the bottom rows. Some
 /// CLIs draw the same mark before a text that the person sent, and that text
 /// can be a numbered list. Above the prompt where the cursor stands such a row
-/// is no question: a dialog has the cursor on its mark or away from any
-/// prompt. For a CLI whose screens are not known the row stays a question.
+/// is no question: a dialog has the cursor on its mark, away from any prompt,
+/// or in a notes field below its indented choices. For a CLI whose screens are
+/// not known the row stays a question.
 fn shows_a_selected_choice(screen: &ScreenView, markers: QuestionMarkers) -> bool {
     let bottom_rows = || {
         let shown = screen.rows.iter().enumerate().rev();
@@ -150,8 +154,15 @@ fn shows_a_selected_choice(screen: &ScreenView, markers: QuestionMarkers) -> boo
         markers == QuestionMarkers::MarkedSentText
             && prompt_row.is_some_and(|prompt| index < prompt)
             && may_be_text_of_the_person(row)
+            && !is_indented_choice_of_codex(row)
     };
     bottom_rows().any(|(index, row)| starts_a_selected_choice(row) && !is_sent_text(index, row))
+}
+
+/// `codex` draws a text that the person sent at the first column, and indents
+/// the choices of a question that has a notes field.
+fn is_indented_choice_of_codex(row: &str) -> bool {
+    row.starts_with(char::is_whitespace) && row.trim_start().starts_with(CODEX_MARK)
 }
 
 /// A selection mark, then a number with `.` or `)`, as in `❯ 1. Yes`.

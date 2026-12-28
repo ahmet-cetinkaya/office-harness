@@ -589,6 +589,31 @@ fn an_indented_mark_of_claude_above_the_prompt_stays_a_question() {
     ));
 }
 
+/// The notes field of a `codex` question looks like a prompt below the choices.
+/// In a narrow terminal its key hint wraps, so that no row holds both keys.
+#[test]
+fn a_codex_question_with_its_notes_open_stays_a_question() {
+    let dialog = [
+        "  Question 1/1 (1 unanswered)",
+        "  Choose an option.",
+        "",
+        "  \u{203a} 1. Option 1  First choice.",
+        "    2. Option 2  Second choice.",
+        "    3. Option 3  Third choice.",
+        "",
+        "  \u{203a} Add notes",
+        "",
+        "  tab or esc to clear notes |",
+        "  enter to submit answer",
+    ];
+    for column in [4, 9] {
+        assert!(shows_open_question_with(
+            &screen_with_cursor(&dialog, 7, column),
+            QuestionMarkers::MarkedSentText
+        ));
+    }
+}
+
 /// The prompt of `agy` could not be recorded without an account, and any
 /// other program can draw what it likes, so their rows hold a text back.
 #[test]
