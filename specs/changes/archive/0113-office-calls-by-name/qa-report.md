@@ -20,4 +20,4 @@ Tests: `only_claude_with_a_call_folder_calls_the_office_by_its_plain_name` and `
 
 ## Known limits
 
-- On Windows the entry of a running server may not be removable. A call folder with a second entry may then not be made right, and the briefing names the variable.
+- On Windows the entry of a running server may not be removable. When it is the wrong entry, the call folder may then not be made right, and the briefing names the variable. A second entry beside the right one goes without a change of the right one.

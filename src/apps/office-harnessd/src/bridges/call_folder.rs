@@ -88,6 +88,9 @@ fn make_folder(folder: &Path, program: &Path) -> io::Result<()> {
     if leads_only_to(folder, program) {
         return Ok(());
     }
+    if is_own_folder(folder) && is_entry_for(program, &entry_of(folder)) {
+        return remove_other_entries(folder);
+    }
     match fs::remove_dir_all(folder) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
@@ -96,12 +99,33 @@ fn make_folder(folder: &Path, program: &Path) -> io::Result<()> {
     make_entry(program, &entry_of(folder))
 }
 
+/// Leaves the right entry in place: Windows does not remove the file of a
+/// running program.
+fn remove_other_entries(folder: &Path) -> io::Result<()> {
+    let right_entry = entry_of(folder);
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.path() == right_entry {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(entry.path())?;
+        } else {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn is_own_folder(folder: &Path) -> bool {
+    fs::symlink_metadata(folder).is_ok_and(|metadata| metadata.is_dir())
+}
+
 /// Whether `folder` is a folder of its own that holds the one entry for
 /// `program` and nothing else.
 fn leads_only_to(folder: &Path, program: &Path) -> bool {
-    let is_own_folder = fs::symlink_metadata(folder).is_ok_and(|metadata| metadata.is_dir());
     let holds_one_entry = fs::read_dir(folder).is_ok_and(|entries| entries.count() == 1);
-    is_own_folder && holds_one_entry && is_entry_for(program, &entry_of(folder))
+    is_own_folder(folder) && holds_one_entry && is_entry_for(program, &entry_of(folder))
 }
 
 fn entry_of(folder: &Path) -> PathBuf {
