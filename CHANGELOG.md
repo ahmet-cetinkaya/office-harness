@@ -31,6 +31,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 #### Your office
 
 - An Office view that shows your agents at desks in an isometric office, with rooms, furniture, and a floor for each team. Its light follows the time of day, or stays at day or night. A pulse of light travels between two desks when one agent sends something to another. Agents and floors have a menu with their actions.
+- The teams of one project stand together in the Office view, on one softly tinted background with the name of the project, and in the same order in the Floors list. The line under a floor names its team and its project, and where there is room, a board on the wall shows the same names. A team without a project stands on its own below them. Floors are numbered from the bottom up, so the numbers above a floor change when it is added, moved, or deleted.
 - An Organization view with a CEO, projects, teams, team leads, and members. Create a project, a team, and each agent one at a time; a team can start without a lead. Rename and move agents and teams, and edit the name, command, folder, and project of an agent from its Settings tab.
 - Another folder for a project, from its detail. The dialog names the agents that start there and says what changes for each of them.
 - Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
