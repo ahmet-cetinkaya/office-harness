@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use tempfile::TempDir;
 use zbus::Guid;
+use zbus::blocking::connection::Builder as BusBuilder;
 
 use super::*;
 
@@ -49,7 +50,7 @@ impl Bus {
         let announced = guid.to_string();
         thread::spawn(move || {
             let (client, _) = listener.accept().expect("client");
-            let _bus = Builder::async_io_unix_stream(client)
+            let _bus = BusBuilder::async_io_unix_stream(client)
                 .server(guid)
                 .expect("server")
                 .p2p()
@@ -119,5 +120,21 @@ fn a_service_that_never_answers_ends_the_call_at_the_limit() {
     );
 
     assert!(answer.is_err());
+    assert!(started.elapsed() < LONG);
+}
+
+#[test]
+fn an_address_that_takes_the_connection_and_stays_silent_gives_way_to_the_next() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("silent");
+    let _silent = UnixListener::bind(&path).expect("listener");
+    let silent = address_of(&path, Guid::generate().as_ref());
+    let bus = Bus::start();
+    let limit = Duration::from_secs(1);
+    let started = Instant::now();
+
+    assert!(connect_to_first(&silent, limit).is_err());
+    assert!(connect_to_first(&format!("{silent};{}", bus.address()), limit).is_ok());
+
     assert!(started.elapsed() < LONG);
 }
