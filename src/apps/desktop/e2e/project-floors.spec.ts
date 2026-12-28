@@ -335,7 +335,7 @@ for (const width of [360, 700, 1200]) {
 
     // The letters of a wide system font: the caption stays in its width.
     await page.addStyleTag({
-      content: "[data-floor-caption] { letter-spacing: 0.5px }",
+      content: "[data-floor-caption] { letter-spacing: 1.5px }",
     });
     const wide = await caption.evaluate((element) => ({
       end: element.getBoundingClientRect().right,
