@@ -115,6 +115,26 @@ test("keys another shortcut has are refused and name it; nothing runs while reco
   await expect(rowOf(page, "Switch agent")).toContainText("Ctrl+Shift+K");
 });
 
+test("the reason of a refusal is in view beside its action, also in a low window, and is read out once", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await openShortcuts(page);
+  const alerts = shortcutsSection(page).getByRole("alert");
+
+  for (const title of ["Hold the office", "Leave the terminal"]) {
+    await recordKeys(page, title, "Control+c");
+
+    await expect(alerts).toHaveCount(1);
+    await expect(alerts).toContainText("The shortcut did not change.");
+    await expect(alerts).toBeInViewport({ ratio: 1 });
+    await expect(rowOf(page, title)).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: `Change ${title}` }),
+    ).toBeFocused();
+  }
+});
+
 test("a key that a CLI reads is refused", async ({ page }) => {
   await openShortcuts(page);
 
