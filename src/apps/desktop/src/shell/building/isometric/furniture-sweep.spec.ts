@@ -974,7 +974,11 @@ describe("the wall board (0064/D12, FR-007)", () => {
     noTeam: WallResult;
   }
 
-  /** The table of research R5b: boards of 14 team sizes, 3 CEO floors, 14 No team floors. */
+  /**
+   * The table of research R5b: boards of 14 team sizes, 3 CEO floors, 14 No
+   * team floors. Since 0114 a name board hangs above the heads, so every team
+   * floor with 2 strips shows it.
+   */
   const THRESHOLD_ROWS: readonly ThresholdRow[] = [
     { width: 312, team: [0, 0], ceo: [0, 0], noTeam: [0, 0] },
     { width: 336, team: [0, 0], ceo: [0, 0], noTeam: [1, 0] },
@@ -982,10 +986,10 @@ describe("the wall board (0064/D12, FR-007)", () => {
     { width: 408, team: [0, 0], ceo: [1, 0], noTeam: [1, 0] },
     { width: 600, team: [1, 0], ceo: [1, 0], noTeam: [2, 0] },
     { width: 676, team: [1, 0], ceo: [1, 0], noTeam: [2, 0] },
-    { width: 791, team: [2, 2], ceo: [1, 0], noTeam: [2, 0] },
-    { width: 792, team: [2, 2], ceo: [1, 0], noTeam: [2, 0] },
-    { width: 983, team: [2, 3], ceo: [1, 0], noTeam: [3, 0] },
-    { width: 984, team: [2, 3], ceo: [1, 0], noTeam: [3, 0] },
+    { width: 791, team: [2, 14], ceo: [1, 0], noTeam: [2, 0] },
+    { width: 792, team: [2, 14], ceo: [1, 0], noTeam: [2, 0] },
+    { width: 983, team: [2, 14], ceo: [1, 0], noTeam: [3, 0] },
+    { width: 984, team: [2, 14], ceo: [1, 0], noTeam: [3, 0] },
     { width: 1128, team: [3, 14], ceo: [1, 0], noTeam: [4, 0] },
   ];
 

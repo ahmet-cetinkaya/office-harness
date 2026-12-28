@@ -8,7 +8,7 @@ import {
   characterKindOf,
   type CharacterKind,
 } from "../../assets/characters/character-kind";
-import type { Building, Desk, Floor } from "../building";
+import type { Building, Desk, Floor, ProjectGroup } from "../building";
 import type { FloorRows } from "../desk-focus";
 import {
   CEO_FLOOR_COLUMNS,
@@ -40,6 +40,7 @@ import {
   endFurnishingBuild,
   furnitureFor,
 } from "./furnishing-cache";
+import type { NameBoard } from "./name-boards";
 import {
   placeRoomProps,
   placeWallBoard,
@@ -54,17 +55,20 @@ import {
 import {
   box,
   floorFurnishing,
+  hasSecondStrip,
   PROP_SIZES,
   STRIP_TOP_GAP,
   wallFurnishing,
   type LeadRoomCorner,
   type MemberArea,
   type Furnishing,
+  type FurnishingChoice,
   type RoomFrame,
   type ScenePropPlacement,
   type SecondStrip,
+  type WallEnds,
 } from "./room-furniture";
-import { propPartsOf } from "./room-props";
+import { propPartsOf, WALL_BOARD_FRONT, WALL_BOARD_RIM } from "./room-props";
 import type { SceneTone } from "./scene-colors";
 
 /*
@@ -100,7 +104,19 @@ const COLUMN_WORLD_WIDTH = ISOMETRIC_COLUMN_WIDTH / BACK_WALL_SHRINK;
 const ROOM_PADDING = 12;
 const FLOOR_GAP = 20;
 
+/**
+ * The frame around the floors of a project (0114/FR-001), in CSS px: its label
+ * stands on its top line, above the first floor and the sign that can rise over it, and
+ * its sides lie in the padding of the view, so no floor gets narrower.
+ */
+const FRAME_LABEL_HEIGHT_PX = 20;
+const FRAME_HEAD_PX = 26;
+const FRAME_FOOT_PX = 8;
+const FRAME_OUTSET_PX = 10;
+
 const WALL_HEIGHT = 70;
+/** A back wall with a name board is higher, so that no head reaches up to the names. */
+const NAME_BOARD_WALL_HEIGHT = 130;
 const WALL_THICKNESS = 6;
 const SLAB_HEIGHT = 20;
 /** The caption of a floor stands below its slab, on the view background. */
@@ -288,8 +304,18 @@ export interface DepthRange {
   far: number;
 }
 
+/** The frame around the floors of one project, on screen (0114/FR-001). */
+export interface ProjectFrame {
+  id: string;
+  label: string;
+  /** From the middle of its label, which stands on the top line, to its bottom line. */
+  box: ScreenBox;
+  labelHeight: number;
+}
+
 export interface IsometricLayout {
   floors: IsometricFloor[];
+  projectFrames: ProjectFrame[];
   desks: IsometricDesk[];
   boxes: SceneBox[];
   props: ScenePropPlacement[];
@@ -315,6 +341,7 @@ export interface SceneContent {
   boxes: readonly SceneBox[];
   props: readonly ScenePropPlacement[];
   characters: readonly SceneCharacter[];
+  nameBoards: readonly NameBoard[];
   depth: DepthRange;
   floorViews: readonly FloorView[];
 }
@@ -371,19 +398,20 @@ export function projectInFloor(
 }
 
 /**
- * The eye of a floor looks from before the middle of its room toward the top
- * of the back wall, which therefore stays in place. The eye's plane touches
+ * The eye of a floor looks from before the middle of its room toward the back
+ * wall, at the height of the side walls, so a higher back wall changes no place
+ * inside the room. The eye's plane touches
  * the top front edge of the side walls, the nearest part of the room, so
  * every part shrinks and the drawing stays inside the room's box. The eye
  * stands as far back as makes the foot of the back wall shrink by
  * `BACK_WALL_SHRINK`, so a deep room and a shallow one look alike.
  */
 function floorViewOf(room: RoomFrame): FloorView {
-  const near = viewDepth({ y: room.wallTop, z: room.depth });
+  const near = viewDepth({ y: room.sideWallTop, z: room.depth });
   const backWallFoot = near - viewDepth({ y: room.floorY, z: 0 });
   return {
     bottom: room.floorY - SLAB_HEIGHT,
-    aim: { x: (room.left + room.right) / 2, y: room.wallTop, z: 0 },
+    aim: { x: (room.left + room.right) / 2, y: room.sideWallTop, z: 0 },
     near,
     eyeDistance: (backWallFoot * BACK_WALL_SHRINK) / (1 - BACK_WALL_SHRINK),
   };
@@ -519,6 +547,8 @@ function characterFrameAt(
 /** The eyes stand on the face, and the sleep sign a little in front of it. */
 const EYES_IN_FRONT = 0.5;
 const SIGN_IN_FRONT = 1;
+/** The names stand a little in front of the board that they are written on. */
+const NAMES_IN_FRONT = 0.25;
 
 /**
  * A picture that the art draws in `box`, as an upright quad where it stands in
@@ -692,9 +722,27 @@ function deskFrontOf(row: number): number {
   return FIRST_DESK_FRONT + row * ROW_DEPTH;
 }
 
-/** The world height of a floor whose wall top shows at `top` on screen. */
-function floorYOf(top: number): number {
-  return -top / HEIGHT_TO_SCREEN - WALL_HEIGHT;
+/** The room whose back wall shows its top at `top` on screen. */
+function roomFrameOf(
+  walls: WallEnds,
+  top: number,
+  backWallHeight: number,
+  depth: number,
+): RoomFrame {
+  const roomAt = (floorY: number): RoomFrame => ({
+    ...walls,
+    floorY,
+    wallTop: floorY + backWallHeight,
+    sideWallTop: floorY + WALL_HEIGHT,
+    depth,
+  });
+  const atZero = roomAt(0);
+  const topAtZero = projectInFloor(floorViewOf(atZero), {
+    x: 0,
+    y: atZero.wallTop,
+    z: 0,
+  }).y;
+  return roomAt((topAtZero - top) / HEIGHT_TO_SCREEN);
 }
 
 /** The slab under the floor, the back wall, and the two side walls. */
@@ -713,12 +761,12 @@ function shellBoxes(room: RoomFrame): SceneBox[] {
     box(
       "wall",
       { x: room.left, y: room.floorY, z: 0 },
-      { x: room.left + WALL_THICKNESS, y: room.wallTop, z: room.depth },
+      { x: room.left + WALL_THICKNESS, y: room.sideWallTop, z: room.depth },
     ),
     box(
       "wall",
       { x: room.right - WALL_THICKNESS, y: room.floorY, z: 0 },
-      { x: room.right, y: room.wallTop, z: room.depth },
+      { x: room.right, y: room.sideWallTop, z: room.depth },
     ),
   ];
 }
@@ -737,7 +785,7 @@ const FLOOR_BEFORE_CORNER_ROOM = FRONT_GAP / 2;
  */
 function leadRoomOf(
   plan: FloorPlan,
-  room: RoomFrame,
+  room: WallEnds,
   gridLeft: number,
 ): LeadRoomCorner | null {
   if (!plan.isCornerRoom) return null;
@@ -781,10 +829,15 @@ function floorSignOf(
   }
   const windowTop = projectInFloor(view, {
     x: leadRoom.middle,
-    y: room.wallTop - STRIP_TOP_GAP,
+    y: room.sideWallTop - STRIP_TOP_GAP,
     z: 0,
   });
-  const halfWidth = Math.min(windowTop.x - floorLeft, floorRight - windowTop.x);
+  // On a raised wall the windows beside the room hang as high as the sign.
+  const isBesideWindows = room.wallTop > room.sideWallTop;
+  const signEnd = isBesideWindows
+    ? projectInFloor(view, { x: leadRoom.right, y: room.sideWallTop, z: 0 }).x
+    : floorRight;
+  const halfWidth = Math.min(windowTop.x - floorLeft, signEnd - windowTop.x);
   return {
     top: windowTop.y - top - SIGN_WINDOW_GAP_PX - SIGN_HEIGHT_PX,
     height: SIGN_HEIGHT_PX,
@@ -1462,6 +1515,44 @@ interface PlacedFloor {
   rows: FloorRows;
 }
 
+/** The room of a floor, and what decides the pieces on its back wall. */
+interface RoomPlan {
+  room: RoomFrame;
+  choice: FurnishingChoice;
+  leadRoom: LeadRoomCorner | null;
+  /** The left edge of the first desk column. */
+  gridLeft: number;
+}
+
+function roomPlanOf(
+  floor: Floor,
+  plan: FloorPlan,
+  top: number,
+  left: number,
+): RoomPlan {
+  const wallEnds: WallEnds = { left, right: left + plan.roomWidth };
+  const gridLeft = left + ROOM_PADDING;
+  const choice: FurnishingChoice = {
+    hasPicture: floor.kind === "team",
+    hasShelf: floor.kind !== "no-team",
+    hasNameBoard: floor.kind === "team",
+  };
+  const leadRoom = leadRoomOf(plan, wallEnds, gridLeft);
+  // Every team floor of one width has the same wall, so the building is even.
+  const wallHeight =
+    choice.hasNameBoard && hasSecondStrip(wallEnds, choice, leadRoom)
+      ? NAME_BOARD_WALL_HEIGHT
+      : WALL_HEIGHT;
+  const room = roomFrameOf(wallEnds, top, wallHeight, roomDepthOf(plan));
+  return { room, choice, leadRoom, gridLeft };
+}
+
+/** How far the sign of a floor rises over the top of its back wall, in CSS px. */
+function signRiseOf(floor: Floor, plan: FloorPlan, left: number): number {
+  const { room, leadRoom } = roomPlanOf(floor, plan, 0, left);
+  return Math.max(0, -floorSignOf(room, floorViewOf(room), 0, leadRoom).top);
+}
+
 function placeFloor(
   floor: Floor,
   plan: FloorPlan,
@@ -1470,21 +1561,14 @@ function placeFloor(
   isPinned: boolean,
   hasProps: boolean,
 ): PlacedFloor {
-  const floorY = floorYOf(top);
-  const room: RoomFrame = {
+  const { room, choice, leadRoom, gridLeft } = roomPlanOf(
+    floor,
+    plan,
+    top,
     left,
-    right: left + plan.roomWidth,
-    floorY,
-    wallTop: floorY + WALL_HEIGHT,
-    depth: roomDepthOf(plan),
-  };
+  );
+  const { floorY } = room;
   const view = floorViewOf(room);
-  const gridLeft = left + ROOM_PADDING;
-  const choice = {
-    hasPicture: floor.kind === "team",
-    hasShelf: floor.kind !== "no-team",
-  };
-  const leadRoom = leadRoomOf(plan, room, gridLeft);
   const wall = wallFurnishing(room, choice, leadRoom);
   const ground = floorFurnishing(room, memberAreaOf(plan, gridLeft, leadRoom));
   const desks: IsometricDesk[] = [];
@@ -1626,6 +1710,26 @@ function depthRangeOf(placed: readonly PlacedFloor[]): DepthRange {
   return { near: nearest + DEPTH_MARGIN, far: farthest - DEPTH_MARGIN };
 }
 
+function projectFrameOf(
+  { id, label }: ProjectGroup,
+  first: IsometricFloor,
+  labelTop: number,
+  bottom: number,
+): ProjectFrame {
+  const top = labelTop + FRAME_LABEL_HEIGHT_PX / 2;
+  return {
+    id,
+    label,
+    box: {
+      left: first.left - FRAME_OUTSET_PX,
+      top,
+      width: first.width + 2 * FRAME_OUTSET_PX,
+      height: bottom - top,
+    },
+    labelHeight: FRAME_LABEL_HEIGHT_PX,
+  };
+}
+
 /**
  * The Isometric building for a width: floors from the top in the order of the
  * floor layout, each a room with its back wall, its office, and its desks in
@@ -1635,14 +1739,32 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
   const { building, width, floorAreaHeight, hasProps = true } = input;
   const flat = floorLayout({ regionWidth: width, floorAreaHeight });
   const placed: PlacedFloor[] = [];
+  const projectFrames: ProjectFrame[] = [];
+  const groupByFloorId = new Map(
+    building.projectGroups.flatMap((group) =>
+      group.floors.map(({ id }) => [id, group] as const),
+    ),
+  );
   let top = 0;
+  let labelTop = 0;
   for (const floor of building.floors) {
+    const group = groupByFloorId.get(floor.id);
     const plan = floorPlanOf(floor, width);
     const left = (width - plan.roomWidth) / 2;
+    if (group?.floors[0].id === floor.id) {
+      labelTop = top;
+      top += FRAME_HEAD_PX + signRiseOf(floor, plan, left);
+    }
     const isPinned = isFloorPinned(flat, floor);
     const floorPlaced = placeFloor(floor, plan, top, left, isPinned, hasProps);
     placed.push(floorPlaced);
-    top += floorPlaced.floor.height + FLOOR_GAP;
+    top += floorPlaced.floor.height;
+    if (group?.floors.at(-1)?.id === floor.id) {
+      const first = placed[placed.length - group.floors.length].floor;
+      top += FRAME_FOOT_PX;
+      projectFrames.push(projectFrameOf(group, first, labelTop, top));
+    }
+    top += FLOOR_GAP;
   }
   if (hasProps) endFurnishingBuild();
   deskPropChoices.endBuild();
@@ -1650,6 +1772,7 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
   const pinned = placed.find(({ floor }) => floor.isPinned);
   return {
     floors: placed.map(({ floor }) => floor),
+    projectFrames,
     desks: placed.flatMap(({ floor }) => floor.desks),
     boxes: placed.flatMap(({ boxes }) => boxes),
     props: placed.flatMap(({ props }) => props),
@@ -1658,6 +1781,25 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
     pinnedHeight: pinned === undefined ? 0 : pinned.floor.height,
     depth: placed.length === 0 ? EMPTY_DEPTH : depthRangeOf(placed),
   };
+}
+
+/** The names on the paper of the wall board of a team floor, if it shows. */
+function nameBoardsOf({ floor, wallBoard }: IsometricFloor): NameBoard[] {
+  const place = wallBoard?.box ?? null;
+  if (place === null || floor.teamName === null) return [];
+  const { center, size } = place;
+  return [
+    {
+      team: floor.teamName,
+      project: floor.projectName,
+      center: { ...center, z: center.z + WALL_BOARD_FRONT + NAMES_IN_FRONT },
+      size: {
+        x: size.x - 2 * WALL_BOARD_RIM,
+        y: size.y - 2 * WALL_BOARD_RIM,
+        z: 0,
+      },
+    },
+  ];
 }
 
 /** The part of the layout that the scene draws. */
@@ -1671,6 +1813,7 @@ export function sceneContentOf(layout: IsometricLayout): SceneContent {
       status: desk.agent.status,
       home,
     })),
+    nameBoards: layout.floors.flatMap(nameBoardsOf),
     depth: layout.depth,
     floorViews: layout.floors.map(({ view }) => view),
   };

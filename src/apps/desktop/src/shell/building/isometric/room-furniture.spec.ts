@@ -17,7 +17,7 @@ import type { SceneTone } from "./scene-colors";
 const WIDE_ROOM_WIDTH = 672;
 const NARROW_ROOM_WIDTH = 336;
 const ROOM_DEPTH = 300;
-const TEAM_ROOM = { hasPicture: true, hasShelf: true };
+const TEAM_ROOM = { hasPicture: true, hasShelf: true, hasNameBoard: true };
 
 function roomOf(width: number): RoomFrame {
   return {
@@ -25,6 +25,7 @@ function roomOf(width: number): RoomFrame {
     right: 12 + width,
     floorY: 20,
     wallTop: 90,
+    sideWallTop: 90,
     depth: ROOM_DEPTH,
   };
 }
@@ -90,7 +91,11 @@ describe("wallFurnishing (0051/D16)", () => {
       expectInside(room, wallFurnishing(room, TEAM_ROOM, null));
       expectInside(
         room,
-        wallFurnishing(room, { hasPicture: false, hasShelf: false }, null),
+        wallFurnishing(
+          room,
+          { hasPicture: false, hasShelf: false, hasNameBoard: false },
+          null,
+        ),
       );
     }
   });
@@ -114,7 +119,8 @@ describe("the second window strip (0064/D12)", () => {
   });
 
   test("gives the wall board a place centred on the strip, its top at the strip top, hung on the wall", () => {
-    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    const plainRoom = { ...TEAM_ROOM, hasNameBoard: false };
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), plainRoom, null);
     const { boxes, board } = wall.secondStrip!;
     const frame = boxes.find(({ tone }) => tone === "frame")!;
     expect(board.center.x).toBe(frame.center.x);
@@ -123,6 +129,15 @@ describe("the second window strip (0064/D12)", () => {
     );
     expect(board.center.z - board.size.z / 2).toBe(0);
     expect(board.size).toEqual({ x: 52, y: 30, z: 4 });
+  });
+
+  test("gives a name board the size of the strip (0114/FR-005)", () => {
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    const { boxes, board } = wall.secondStrip!;
+    const frame = boxes.find(({ tone }) => tone === "frame")!;
+    expect(board.center.x).toBe(frame.center.x);
+    expect(board.center.y).toBe(frame.center.y);
+    expect(board.size).toEqual({ ...frame.size, z: 4 });
   });
 });
 

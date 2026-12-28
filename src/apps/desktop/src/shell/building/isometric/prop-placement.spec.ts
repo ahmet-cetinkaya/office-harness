@@ -21,7 +21,14 @@ import {
   type PropObstacles,
 } from "./prop-placement";
 
-const ROOM = { left: 100, right: 1300, floorY: 0, wallTop: 70, depth: 600 };
+const ROOM = {
+  left: 100,
+  right: 1300,
+  floorY: 0,
+  wallTop: 70,
+  sideWallTop: 70,
+  depth: 600,
+};
 /** The slots below stand one after the other along the left wall. */
 const FIRST_SLOT = "left-wall:0";
 const SECOND_SLOT = "left-wall:1";

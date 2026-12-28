@@ -57,6 +57,7 @@
   import { sceneColorsOf } from "./scene-colors";
   import type { SceneFailure } from "./scene-state";
   import type { ActionEntry } from "../../../modules/audit";
+  import ProjectFrames from "./project-frames.svelte";
   import SignalLayer from "./signal-layer.svelte";
 
   interface Props {
@@ -624,6 +625,7 @@
     style:height="{layout.height - ceoHeight}px"
     style:--pinned-height="{headerHeight + layout.pinnedHeight}px"
   >
+    <ProjectFrames frames={layout.projectFrames} offset={ceoHeight} />
     {#each otherFloors as placed (placed.floor.id)}
       {@render floorGroup(placed, ceoHeight)}
     {/each}

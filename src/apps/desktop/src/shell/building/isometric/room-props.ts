@@ -125,12 +125,24 @@ function floorLampOf(origin: Origin): PropParts {
   };
 }
 
-function wallBoardOf(origin: Origin): PropParts {
-  const markZ = 1.5;
+/** The dark rim around the paper of a wall board. */
+export const WALL_BOARD_RIM = 4;
+const WALL_BOARD_PAPER_FRONT = 1.5;
+/** The front of a wall board with its marks, from the middle of its depth. */
+export const WALL_BOARD_FRONT = WALL_BOARD_PAPER_FRONT + MARK_DEPTH;
+
+/** The board fills its place; a name board covers the marks with its names. */
+function wallBoardOf(origin: Origin, { x, y }: WorldPoint): PropParts {
+  const markZ = WALL_BOARD_PAPER_FRONT;
   return {
     boxes: [
-      solid(origin, "laptop", [-26, -2, 52, 2.8], [0, 30]),
-      solid(origin, "paper", [-22, 0.8, 44, 0.7], [4, 22]),
+      solid(origin, "laptop", [-x / 2, -2, x, 2.8], [0, y]),
+      solid(
+        origin,
+        "paper",
+        [-x / 2 + WALL_BOARD_RIM, 0.8, x - 2 * WALL_BOARD_RIM, 0.7],
+        [WALL_BOARD_RIM, y - 2 * WALL_BOARD_RIM],
+      ),
       mark(origin, "laptop", [-17, 19, 18, 2], markZ),
       mark(origin, "laptop", [-17, 14, 24, 2], markZ),
       mark(origin, "laptop", [9, 19, 3, 3], markZ),
@@ -140,13 +152,15 @@ function wallBoardOf(origin: Origin): PropParts {
   };
 }
 
-const FORMS: Record<RoomKind, (origin: Origin) => PropParts> = {
-  cabinet: cabinetOf,
-  seating: seatingOf,
-  "water-point": waterPointOf,
-  "floor-lamp": floorLampOf,
-  "wall-board": wallBoardOf,
-};
+/** Each form stands on `origin`; only the wall board follows the size of its place. */
+const FORMS: Record<RoomKind, (origin: Origin, size: WorldPoint) => PropParts> =
+  {
+    cabinet: cabinetOf,
+    seating: seatingOf,
+    "water-point": waterPointOf,
+    "floor-lamp": floorLampOf,
+    "wall-board": wallBoardOf,
+  };
 
 function hasVolume({ size }: WorldBox): boolean {
   return size.x > 0 && size.y > 0 && size.z > 0;
@@ -189,7 +203,7 @@ export function buildProp(
   if (!hasVolume(place)) return null;
   const { center, size } = place;
   const origin = { ...center, y: center.y - size.y / 2 };
-  const parts = FORMS[kind](origin);
+  const parts = FORMS[kind](origin, size);
   if (facing === "front") return parts;
   // Round parts stand on the origin, so the turn leaves them where they are.
   return {

@@ -57,7 +57,10 @@ export interface Furnishing {
 export interface SecondStrip {
   /** The frame, pane, and sill boxes of the strip, as `boxes` of the wall holds them. */
   boxes: SceneBox[];
-  /** The place of the wall board: centred on the strip, its top at the strip top. */
+  /**
+   * The place of the wall board: centred on the strip, its top at the strip
+   * top. A name board has the size of the strip (0114/FR-005).
+   */
   board: Omit<SceneBox, "tone">;
 }
 
@@ -71,7 +74,10 @@ export interface RoomFrame {
   left: number;
   right: number;
   floorY: number;
+  /** The top of the back wall. */
   wallTop: number;
+  /** The top of the side walls: lower than a back wall that is raised for a name board. */
+  sideWallTop: number;
   depth: number;
 }
 
@@ -100,6 +106,8 @@ export interface MemberArea {
 export interface FurnishingChoice {
   hasPicture: boolean;
   hasShelf: boolean;
+  /** A wall board of this room holds the names of its team and project (0114/FR-005). */
+  hasNameBoard: boolean;
 }
 
 const WALL_MARGIN = 60;
@@ -180,7 +188,10 @@ export function box(
   };
 }
 
-function shelfLeftOf(room: RoomFrame): number {
+/** Where a back wall runs, from side to side. */
+export type WallEnds = Pick<RoomFrame, "left" | "right">;
+
+function shelfLeftOf(room: WallEnds): number {
   return room.right - SHELF_RIGHT_GAP - SHELF_WIDTH;
 }
 
@@ -206,8 +217,8 @@ function windowSpans(from: number, to: number): WallSpan[] {
   }));
 }
 
-function windowStrip(span: WallSpan, room: RoomFrame): SceneBox[] {
-  const top = room.wallTop - STRIP_TOP_GAP;
+function windowStrip(span: WallSpan, wallTop: number): SceneBox[] {
+  const top = wallTop - STRIP_TOP_GAP;
   const bottom = top - STRIP_HEIGHT;
   const stripLeft = span.left;
   const right = stripLeft + span.width;
@@ -295,7 +306,7 @@ function picture(middle: number, room: RoomFrame): Furnishing {
  * the side wall of a lead room, so that no piece crosses a wall of the room.
  */
 function wallPiecesStart(
-  room: RoomFrame,
+  room: WallEnds,
   leadRoom: LeadRoomCorner | null,
 ): number {
   const pastSign = room.left + FLOOR_SIGN_SPACE;
@@ -305,11 +316,35 @@ function wallPiecesStart(
 
 /**
  * The own window of a lead room: one strip centred on the room, right behind
- * the lead, the same clearance from both of its walls.
+ * the lead, the same clearance from both of its walls. It keeps its height on
+ * a raised back wall, so the room takes the same furniture everywhere.
  */
 function leadRoomWindow(leadRoom: LeadRoomCorner): WallSpan {
   const left = leadRoom.left + LEAD_ROOM_CLEARANCE;
   return { left, width: 2 * (leadRoom.middle - left) };
+}
+
+/** Whether the shelf fits on the back wall, and the window strips beside it. */
+function wallPlanOf(
+  room: WallEnds,
+  choice: FurnishingChoice,
+  leadRoom: LeadRoomCorner | null,
+): { hasShelf: boolean; spans: WallSpan[] } {
+  const piecesStart = wallPiecesStart(room, leadRoom);
+  const hasShelf = choice.hasShelf && shelfLeftOf(room) >= piecesStart;
+  const stripsEnd = hasShelf
+    ? shelfLeftOf(room) - SHELF_CLEARANCE
+    : room.right - WALL_MARGIN;
+  return { hasShelf, spans: windowSpans(piecesStart, stripsEnd) };
+}
+
+/** Whether the back wall holds the second window strip that a wall board replaces. */
+export function hasSecondStrip(
+  room: WallEnds,
+  choice: FurnishingChoice,
+  leadRoom: LeadRoomCorner | null,
+): boolean {
+  return wallPlanOf(room, choice, leadRoom).spans.length >= 2;
 }
 
 /**
@@ -322,16 +357,11 @@ export function wallFurnishing(
   choice: FurnishingChoice,
   leadRoom: LeadRoomCorner | null,
 ): WallFurnishing {
-  const piecesStart = wallPiecesStart(room, leadRoom);
-  const hasShelf = choice.hasShelf && shelfLeftOf(room) >= piecesStart;
-  const stripsEnd = hasShelf
-    ? shelfLeftOf(room) - SHELF_CLEARANCE
-    : room.right - WALL_MARGIN;
-  const spans = windowSpans(piecesStart, stripsEnd);
-  const strips = spans.map((span) => windowStrip(span, room));
+  const { hasShelf, spans } = wallPlanOf(room, choice, leadRoom);
+  const strips = spans.map((span) => windowStrip(span, room.wallTop));
   const boxes = strips.flat();
   if (leadRoom !== null) {
-    boxes.push(...windowStrip(leadRoomWindow(leadRoom), room));
+    boxes.push(...windowStrip(leadRoomWindow(leadRoom), room.sideWallTop));
   }
   if (hasShelf) boxes.push(...shelf(room));
   const props: ScenePropPlacement[] = [];
@@ -342,27 +372,37 @@ export function wallFurnishing(
     boxes.push(...framed.boxes);
     props.push(...framed.props);
   }
-  return { boxes, props, secondStrip: secondStripOf(spans, strips, room) };
+  return {
+    boxes,
+    props,
+    secondStrip: secondStripOf(spans, strips, room, choice),
+  };
 }
 
 function secondStripOf(
   spans: readonly WallSpan[],
   strips: readonly SceneBox[][],
   room: RoomFrame,
+  { hasNameBoard }: FurnishingChoice,
 ): SecondStrip | null {
   if (spans.length < 2) return null;
   const { left, width } = spans[1];
-  const board = ROOM_FOOTPRINTS["wall-board"];
+  const plain = ROOM_FOOTPRINTS["wall-board"];
+  const size = {
+    x: hasNameBoard ? width : plain.width,
+    y: hasNameBoard ? STRIP_HEIGHT : plain.height,
+    z: plain.depth,
+  };
   const top = room.wallTop - STRIP_TOP_GAP;
   return {
     boxes: strips[1],
     board: {
       center: {
         x: left + width / 2,
-        y: top - board.height / 2,
-        z: board.depth / 2,
+        y: top - size.y / 2,
+        z: size.z / 2,
       },
-      size: { x: board.width, y: board.height, z: board.depth },
+      size,
     },
   };
 }

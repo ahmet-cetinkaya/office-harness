@@ -87,12 +87,13 @@ export function roomOf(
   boxes: readonly SceneBox[],
 ): RoomFrame {
   const slab = boxes.find(({ tone }) => tone === "floor")!;
-  const backWall = boxes.find(({ tone }) => tone === "wall")!;
+  const [backWall, sideWall] = boxes.filter(({ tone }) => tone === "wall");
   return {
     left: floor.left,
     right: floor.left + floor.width,
     floorY: slab.center.y + slab.size.y / 2,
     wallTop: backWall.center.y + backWall.size.y / 2,
+    sideWallTop: sideWall.center.y + sideWall.size.y / 2,
     depth: slab.center.z + slab.size.z / 2,
   };
 }
