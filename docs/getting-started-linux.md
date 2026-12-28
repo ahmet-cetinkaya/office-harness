@@ -112,7 +112,7 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 6. Select the agent, open its Details tab, and choose "Start agent".
 7. Open the Terminal tab and type into the CLI. Press `Alt+0` to move focus back to the app.
 
-Claude Code asks two questions of its own: whether you trust a new folder (choose "Yes, I trust this folder"; the first answer ends the session), and whether the agent may call the office (choose "Yes, and don't ask again"). See [Questions of Claude Code](supported-clis.md#questions-of-claude-code).
+Claude Code asks two questions of its own: whether you trust a new folder (choose "Yes, I trust this folder"; the first answer ends the session), and whether the agent may call the office (choose "Yes, and don't ask again"; the agent then sends every request of its role without a question, and a CEO or a team lead can also start other agents). See [Questions of Claude Code](supported-clis.md#questions-of-claude-code).
 
 ## 5. Make a team (optional)
 
