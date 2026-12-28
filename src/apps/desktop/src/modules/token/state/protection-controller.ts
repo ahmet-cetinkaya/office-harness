@@ -7,6 +7,10 @@ import {
   readProtection,
   type ProtectionView,
 } from "../models/protection";
+import {
+  readSharedService,
+  SHARED_SERVICE_REQUEST,
+} from "../models/shared-service";
 
 export const INITIAL_PROTECTION: ProtectionView = { kind: "loading" };
 
@@ -56,6 +60,17 @@ export function createProtectionController(client: CoreClient) {
         );
       } catch {
         publish({ kind: "failed" });
+      }
+    },
+
+    /** Asks whether a shared service runs; a look that fails counts as no. */
+    isSharedServiceRunning: async (): Promise<boolean> => {
+      try {
+        return readSharedService(
+          await client.sendRequest(SHARED_SERVICE_REQUEST, {}),
+        );
+      } catch {
+        return false;
       }
     },
 
