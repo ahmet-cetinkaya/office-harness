@@ -57,6 +57,7 @@ fn the_files_that_a_session_reads_stay_outside_the_private_folder() {
 
     assert_eq!(config.hooks_folder_path(), data_folder.join("hooks"));
     assert_eq!(config.bin_folder_path(), data_folder.join("bin"));
+    assert_eq!(config.call_folder_path(), data_folder.join("call"));
     assert_eq!(
         config.worktrees_folder_path(),
         data_folder.join("worktrees")

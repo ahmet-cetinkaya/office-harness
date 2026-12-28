@@ -22,7 +22,7 @@ pub use kind::{
 pub use note::{Holding, Telling, telling};
 pub use role_texts::{MEMBER_TEXT, TEAM_LEAD_TEXT, default_text_of};
 pub use text::{
-    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, MAX_LISTED_MEMBERS,
+    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, CallHelperFacts, MAX_LISTED_MEMBERS,
     PinnedTitle, SystemPromptFacts, build_briefing,
 };
 pub use who_am_i::{WhoAmI, WhoAmILead, WhoAmIMember, who_am_i};
