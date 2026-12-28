@@ -20,7 +20,7 @@
   import { officeLight } from "../../../modules/office-light";
   import { NO_LEAD_TEXT, type MenuAnchor } from "../../../modules/organization";
   import Desk from "../desk.svelte";
-  import { teamTasksText, type TeamTasks } from "../team-tasks";
+  import { teamTasksText } from "../team-tasks";
   import { isMenuKey } from "../desk-focus";
   import type { DeskFacts } from "../desk-text";
   import { isMotionOff, REDUCED_MOTION_QUERY } from "../motion";
@@ -83,7 +83,7 @@
     /** Secondary click, Menu key, or Shift+F10 on a floor: opens its menu (0075/FR-003). */
     onfloormenu: (floor: Floor, anchor: MenuAnchor) => void;
     /** A press on the cork board of a floor: shows the Tasks view (0115/FR-007). */
-    onopentasks: (tasks: TeamTasks | null) => void;
+    onopentasks: (floor: Floor) => void;
     /** True while the Floors list is hidden: a floor with no desk is then a tab stop. */
     isFloorsListHidden: boolean;
     /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
@@ -540,11 +540,9 @@
       {floor.label}
     </h2>
     {#if placed.corkBox !== null}
-      <!-- Not a tab stop: the building is one (0005/FR-008), and the navigation opens the Tasks view by key. -->
-      <button
-        type="button"
-        tabindex="-1"
-        aria-label="Show tasks"
+      <!-- A shortcut for the pointer: the caption tells its numbers to assistive technology, and the navigation opens the Tasks view by key. -->
+      <div
+        aria-hidden="true"
         title={tasksText ?? undefined}
         data-cork-board
         class="absolute cursor-pointer"
@@ -552,8 +550,8 @@
         style:left="{placed.corkBox.left}px"
         style:width="{placed.corkBox.width}px"
         style:height="{placed.corkBox.height}px"
-        onclick={() => onopentasks(floor.tasks)}
-      ></button>
+        onclick={() => onopentasks(floor)}
+      ></div>
     {/if}
     {#each placed.desks as placedDesk (placedDesk.desk.agentId)}
       {@const desk = placedDesk.desk}

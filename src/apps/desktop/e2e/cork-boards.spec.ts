@@ -51,7 +51,7 @@ const floorOf = (page: Page, teamId: string): Locator =>
 const tasksTextOf = (page: Page, teamId: string): Locator =>
   floorOf(page, teamId).locator("[data-floor-tasks]");
 const corkBoardOf = (page: Page, teamId: string): Locator =>
-  floorOf(page, teamId).getByRole("button", { name: "Show tasks" });
+  floorOf(page, teamId).locator("[data-cork-board]");
 
 async function openWithTasks(page: Page): Promise<void> {
   await openOfficeWindow(page, "scene", {
@@ -106,11 +106,13 @@ test("a task that another window moves to another agent changes both floors, and
   expect(await timesSaid(page, "Tasks:")).toBe(0);
 });
 
-test("a press on a cork board shows the Tasks view with focus at its heading, and the board is no tab stop", async ({
+test("a press on a cork board shows the Tasks view with focus at its heading, and the board is only for the pointer", async ({
   page,
 }) => {
   await openWithTasks(page);
-  await expect(corkBoardOf(page, "web")).toHaveAttribute("tabindex", "-1");
+  // The caption holds its facts, so assistive technology reads them once.
+  await expect(corkBoardOf(page, "web")).toHaveAttribute("aria-hidden", "true");
+  await expect(corkBoardOf(page, "web")).not.toHaveAttribute("tabindex");
   await expect(
     officeScene(page).locator("button[tabindex='0'], [role][tabindex='0']"),
   ).toHaveCount(1);
@@ -141,7 +143,14 @@ test("a press shows the tasks of the team also when the chosen project has none 
   await corkBoardOf(page, "web").click();
 
   await expect(choice).toHaveText("All projects");
+  const reason = page.locator("[data-choice-change]");
+  await expect(reason).toHaveText(
+    "Now showing all projects, because Shop has no tasks of the team web.",
+  );
   await expect(
     page.getByRole("button", { name: "Plan", exact: true }),
   ).toBeVisible();
+
+  await chooseOption(choice, SHOP.id);
+  await expect(reason).toHaveCount(0);
 });

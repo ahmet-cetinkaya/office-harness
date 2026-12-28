@@ -44,6 +44,14 @@ export function teamTasksText(tasks: TeamTasks): string {
   return `Tasks: ${counts.join(", ")}`;
 }
 
+/** What the Tasks view says after a press on a cork board changed the project choice. */
+export function allProjectsShownText(
+  projectName: string,
+  teamName: string,
+): string {
+  return `Now showing all projects, because ${projectName} has no tasks of the team ${teamName}.`;
+}
+
 /**
  * Whether the project choice of the Tasks view leaves none of the tasks of a
  * team that has some, so that a press on its board would show none of the

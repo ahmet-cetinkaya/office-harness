@@ -117,15 +117,21 @@ describe("pinnedNotesOf (0115)", () => {
     }
   });
 
-  test("the loose notes reach into each quarter of their column", () => {
-    const loose = pinnedNotesOf(tasksOf({ todo: 200 }), FACE).slice(PLACES);
-    const middleX = FACE.width / 8;
-    const middleY = FACE.height / 2;
-    const quarters = new Set(
-      loose.map(({ x, y }) => `${x < middleX} ${y < middleY}`),
-    );
-    expect(quarters.size).toBe(4);
-  });
+  test.each([10, 200 - PLACES])(
+    "%i loose notes reach into each quarter of their column",
+    (count) => {
+      const loose = pinnedNotesOf(
+        tasksOf({ todo: PLACES + count }),
+        FACE,
+      ).slice(PLACES);
+      const middleX = FACE.width / 8;
+      const middleY = FACE.height / 2;
+      const quarters = new Set(
+        loose.map(({ x, y }) => `${x < middleX} ${y < middleY}`),
+      );
+      expect(quarters.size).toBe(4);
+    },
+  );
 
   test("one loose note hides no other note, whatever its card is", () => {
     const grid = pinnedNotesOf(tasksOf({ todo: PLACES }), FACE);

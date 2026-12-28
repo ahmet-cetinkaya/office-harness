@@ -3,7 +3,12 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Card, CardStatus } from "../../modules/board";
-import { isEveryTaskHidden, teamTasksOf, teamTasksText } from "./team-tasks";
+import {
+  allProjectsShownText,
+  isEveryTaskHidden,
+  teamTasksOf,
+  teamTasksText,
+} from "./team-tasks";
 
 function card(id: string, status: CardStatus, assigneeId: string | null): Card {
   return {
@@ -60,6 +65,12 @@ test("teamTasksText says the number of each column (0115/FR-006)", () => {
   const tasks = { todo: ["a", "b"], doing: ["c"], blocked: [], done: ["d"] };
   expect(teamTasksText(tasks)).toBe(
     "Tasks: 2 to do, 1 doing, 0 blocked, 1 done",
+  );
+});
+
+test("allProjectsShownText names the project and the team (0115/FR-007)", () => {
+  expect(allProjectsShownText("Shop", "Web")).toBe(
+    "Now showing all projects, because Shop has no tasks of the team Web.",
   );
 });
 
