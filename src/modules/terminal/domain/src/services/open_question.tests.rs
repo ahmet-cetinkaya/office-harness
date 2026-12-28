@@ -597,6 +597,9 @@ fn a_question_of_the_model_stays_a_question_with_the_cursor_in_its_text_field() 
     for (name, screen) in [
         screen_at_cursor!("claude-question", 27, 2),
         screen_at_cursor!("claude-question-own-answer", 32, 7),
+        screen_at_cursor!("claude-question-many-choices", 26, 2),
+        screen_at_cursor!("claude-question-many-own-answer", 31, 12),
+        screen_at_cursor!("claude-question-many-next", 35, 0),
         screen_at_cursor!("codex-question", 34, 18),
         screen_at_cursor!("codex-question-notes", 31, 4),
         screen_at_cursor!("codex-question-notes-typed", 31, 11),
