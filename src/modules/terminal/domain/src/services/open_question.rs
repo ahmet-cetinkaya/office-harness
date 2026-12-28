@@ -63,6 +63,9 @@ const PI_QUESTION_TITLES: [&str; 3] = [
 pub enum QuestionMarkers {
     Standard,
     Pi,
+    /// For a CLI whose recorded screens show its selection mark also before
+    /// a text that the person sent.
+    MarkedSentText,
 }
 
 impl QuestionMarkers {
@@ -113,7 +116,7 @@ pub fn shows_open_question_with(screen: &ScreenView, markers: QuestionMarkers) -
         .bottom_rows(QUESTION_ROWS)
         .into_iter()
         .any(|row| row_asks_a_question(row, markers))
-        || shows_a_selected_choice(screen)
+        || shows_a_selected_choice(screen, markers)
         || ends_with_a_choice_list(screen, markers)
         || !question_lines(screen).is_empty()
 }
@@ -127,11 +130,12 @@ fn row_asks_a_question(row: &str, markers: QuestionMarkers) -> bool {
             .any(|phrase| lowered.contains(phrase))
 }
 
-/// A numbered entry behind a selection mark on one of the bottom rows. A CLI
-/// also draws its mark before a text that the person sent, and that text can
-/// be a numbered list. Above the prompt where the cursor stands such a row is
-/// no question: a dialog has the cursor on its mark or away from any prompt.
-fn shows_a_selected_choice(screen: &ScreenView) -> bool {
+/// A numbered entry behind a selection mark on one of the bottom rows. Some
+/// CLIs draw the same mark before a text that the person sent, and that text
+/// can be a numbered list. Above the prompt where the cursor stands such a row
+/// is no question: a dialog has the cursor on its mark or away from any
+/// prompt. For a CLI whose screens are not known the row stays a question.
+fn shows_a_selected_choice(screen: &ScreenView, markers: QuestionMarkers) -> bool {
     let bottom_rows = || {
         let shown = screen.rows.iter().enumerate().rev();
         shown
@@ -143,7 +147,9 @@ fn shows_a_selected_choice(screen: &ScreenView) -> bool {
         .filter(|(_, row)| cursor_is_on_a_prompt(screen) && !starts_a_selected_choice(row))
         .map(|(index, _)| index);
     let is_sent_text = |index: usize, row: &str| {
-        prompt_row.is_some_and(|prompt| index < prompt) && may_be_text_of_the_person(row)
+        markers == QuestionMarkers::MarkedSentText
+            && prompt_row.is_some_and(|prompt| index < prompt)
+            && may_be_text_of_the_person(row)
     };
     bottom_rows().any(|(index, row)| starts_a_selected_choice(row) && !is_sent_text(index, row))
 }

@@ -154,8 +154,17 @@ fn a_numbered_list_that_the_person_sent_does_not_keep_the_agent_awake() {
             cursor_column,
         }))
     };
-    assert_eq!(verdict(&items, &screen_with_cursor_at(2)), Ok(()));
-    assert!(verdict(&items, &screen_with_cursor_at(0)).is_err());
+    let verdict_with = |cursor_column, markers| {
+        item_allows_sleep(
+            &items,
+            &screen_with_cursor_at(cursor_column),
+            agent(),
+            markers,
+        )
+    };
+    assert_eq!(verdict_with(2, QuestionMarkers::MarkedSentText), Ok(()));
+    assert!(verdict_with(0, QuestionMarkers::MarkedSentText).is_err());
+    assert!(verdict_with(2, QuestionMarkers::Standard).is_err());
 }
 
 /// 0018/FR-002 (b), changed by 0112: only the latest event says whether a question is
@@ -323,12 +332,19 @@ fn a_pi_agent_at_its_idle_editor_may_sleep() {
 }
 
 #[test]
-fn only_the_pi_program_gets_the_pi_markers() {
+fn each_program_gets_the_markers_of_its_own_screens() {
     let marker_of = |text: &str| question_markers(&AgentCommand::parse(text).expect("a command"));
     for pi in ["pi", "/usr/bin/pi --x", "PI"] {
         assert_eq!(marker_of(pi), QuestionMarkers::Pi, "{pi}");
     }
-    for other in ["claude", "pip", "pi-agent", "npx pi", "codex pi"] {
+    for marked in ["claude", "codex pi", "/usr/bin/gemini --x"] {
+        assert_eq!(
+            marker_of(marked),
+            QuestionMarkers::MarkedSentText,
+            "{marked}"
+        );
+    }
+    for other in ["agy", "opencode", "pip", "pi-agent", "npx pi", "bash"] {
         assert_eq!(marker_of(other), QuestionMarkers::Standard, "{other}");
     }
 }

@@ -508,10 +508,10 @@ macro_rules! screen_at_cursor {
 }
 
 fn markers_of(name: &str) -> QuestionMarkers {
-    if name.starts_with("pi-") {
-        QuestionMarkers::Pi
-    } else {
-        QuestionMarkers::Standard
+    match name.split('-').next() {
+        Some("pi") => QuestionMarkers::Pi,
+        Some("opencode") => QuestionMarkers::Standard,
+        _ => QuestionMarkers::MarkedSentText,
     }
 }
 
@@ -548,7 +548,10 @@ fn a_dialog_below_a_sent_numbered_list_is_a_question() {
         screen_at_cursor!("opencode-approve-command", 16, 6),
     ];
     for (name, screen) in screens {
-        assert!(shows_open_question(&screen), "{name} is a question");
+        assert!(
+            shows_open_question_with(&screen, markers_of(name)),
+            "{name} is a question"
+        );
     }
 }
 
@@ -561,24 +564,35 @@ fn a_numbered_row_stays_a_question_while_the_cursor_is_not_at_the_prompt() {
         screen_at_cursor!("codex-list-unsent", 32, 10),
         screen_at_cursor!("gemini-list-unsent", 19, 11),
     ] {
-        assert!(shows_open_question(&screen), "{name}");
+        assert!(
+            shows_open_question_with(&screen, markers_of(name)),
+            "{name}"
+        );
     }
     let sent = ["\u{276f} 1. blue", "  2. green", "", "\u{276f} "];
-    assert!(!shows_open_question(&screen_with_cursor(&sent, 3, 2)));
+    let asks = |screen| shows_open_question_with(&screen, QuestionMarkers::MarkedSentText);
+    assert!(!asks(screen_with_cursor(&sent, 3, 2)));
     for (row, column) in [(3, 0), (2, 2), (0, 2), (9, 2)] {
         let elsewhere = screen_with_cursor(&sent, row, column);
-        assert!(shows_open_question(&elsewhere), "cursor at {row}, {column}");
+        assert!(asks(elsewhere), "cursor at {row}, {column}");
     }
     let numbered_prompt = ["\u{276f} 1. Yes", "  2. No", "\u{276f} 3. Other"];
-    assert!(shows_open_question(&screen_with_cursor(
-        &numbered_prompt,
-        2,
-        10
-    )));
+    assert!(asks(screen_with_cursor(&numbered_prompt, 2, 10)));
 }
 
 #[test]
 fn an_indented_mark_of_claude_above_the_prompt_stays_a_question() {
     let dialog = [" \u{276f} 1. Yes", "   2. No", "", "\u{276f} "];
-    assert!(shows_open_question(&screen_with_cursor(&dialog, 3, 2)));
+    assert!(shows_open_question_with(
+        &screen_with_cursor(&dialog, 3, 2),
+        QuestionMarkers::MarkedSentText
+    ));
+}
+
+/// The prompt of `agy` could not be recorded without an account, and any
+/// other program can draw what it likes, so their rows hold a text back.
+#[test]
+fn a_numbered_row_of_a_cli_without_a_recording_stays_a_question() {
+    let sent = ["> 1. blue", "  2. green", "", "> "];
+    assert!(shows_open_question(&screen_with_cursor(&sent, 3, 2)));
 }
