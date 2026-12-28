@@ -49,7 +49,7 @@ In its auto mode, Claude Code decides about each command itself and may not ask 
 Claude Code can still ask in these cases:
 
 - One command joins the call with something else, for example another program, a command inside the arguments, or a file for the answer. In the mode "accept edits", Claude Code writes such a file in the project without a question, as it does with other files.
-- A system prompt that you wrote names `"$OFFICE_HARNESS_CLI"`. Claude Code cannot check a variable, so it asks each time. Write `office-harnessd` in its place.
+- A system prompt that you wrote names `"$OFFICE_HARNESS_CLI"`. Claude Code cannot check a variable, so it asks each time. Write `office-harnessd` in its place. In the CEO guide the office does this for you, also after you changed the guide.
 
 The name leads to the running office only in a session that the office started. With the rule for all projects, a `claude` that you start yourself runs another program of that name without a question, if your `PATH` has one.
 
