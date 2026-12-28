@@ -18,6 +18,8 @@ mod click_notifications;
 mod code_editor;
 mod commands;
 mod connection;
+#[cfg(target_os = "linux")]
+mod desktop_entry;
 mod drawing_notes;
 #[cfg(target_os = "linux")]
 mod file_dialogs;
@@ -39,7 +41,10 @@ use tauri::Manager;
 
 fn main() {
     #[cfg(target_os = "linux")]
-    file_dialogs::use_portal_when_it_answers();
+    {
+        desktop_entry::name_windows();
+        file_dialogs::use_portal_when_it_answers();
+    }
     let builder = tauri::Builder::default();
     #[cfg(target_os = "linux")]
     let builder = builder
