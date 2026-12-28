@@ -108,14 +108,18 @@ pub fn kind_entries<'entries>(entries: &'entries [Value], kind: &str) -> Vec<&'e
         .collect()
 }
 
-/// Every byte the office wrote to its data folder.
+/// Every byte the office wrote to its data folder. Of a link it wrote only the
+/// place where it leads: the link in the call folder leads to the program of
+/// the server, here the test itself, which holds the values it looks for.
 pub fn data_folder_bytes(folder: &Path) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut folders = vec![folder.to_path_buf()];
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(&folder).expect("folder").flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            if let Ok(target) = fs::read_link(&path) {
+                bytes.extend(target.into_os_string().into_encoded_bytes());
+            } else if path.is_dir() {
                 folders.push(path);
             } else if let Ok(content) = fs::read(&path) {
                 bytes.extend(content);

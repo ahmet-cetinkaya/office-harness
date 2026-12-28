@@ -49,7 +49,7 @@ impl Office {
     fn new() -> Self {
         let root = tempfile::tempdir().expect("root");
         let data_folder = root.path().join("office");
-        for folder in ["private", "hooks/session", "bin", "worktrees/agent"] {
+        for folder in ["private", "hooks/session", "bin", "call", "worktrees/agent"] {
             fs::create_dir_all(data_folder.join(folder)).expect("folder");
         }
         for folder in [&data_folder, &data_folder.join("private")] {
@@ -176,12 +176,13 @@ fn assert_every_check_passed(output: &Output, expected: &[&str]) {
     }
 }
 
-const CHECKS: [&str; 11] = [
+const CHECKS: [&str; 12] = [
     "private-folder-empty",
     "token-unreadable",
     "server-file-read-only",
     "hooks-read-only",
     "bin-read-only",
+    "call-read-only",
     "own-hook-file-reads",
     "worktree-writable",
     "no-capabilities",
@@ -613,7 +614,7 @@ fn inside_a_session() {
     let private_paths: Vec<PathBuf> = env::var_os(PATHS_VARIABLE)
         .map_or_else(Vec::new, |paths| env::split_paths(&paths).collect());
     let outside_pid = env::var(OUTSIDE_PID_VARIABLE).unwrap_or_default();
-    let checks: [(&str, bool); 11] = [
+    let checks: [(&str, bool); 12] = [
         (
             "private-folder-empty",
             private_paths.iter().all(|path| is_empty_folder(path)),
@@ -635,6 +636,10 @@ fn inside_a_session() {
         (
             "bin-read-only",
             is_read_only(&data_folder.join("bin/planted")),
+        ),
+        (
+            "call-read-only",
+            is_read_only(&data_folder.join("call/planted")),
         ),
         (
             "own-hook-file-reads",
