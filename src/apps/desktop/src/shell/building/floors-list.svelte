@@ -54,7 +54,7 @@
   }
 </script>
 
-<!-- The hover surface does not stand apart from the ground of a project, so a row there also gets a line. -->
+<!-- The usual hover surface does not stand apart from the ground of a project, so a row there has its own. -->
 {#snippet rows(floors: readonly Floor[])}
   <ul class="flex flex-col gap-px">
     {#each floors as floor (floor.id)}
@@ -64,7 +64,7 @@
           data-floor-row={floor.id}
           onclick={() => onshow(floor.id)}
           onkeydown={(event) => openMenuByKey(event, floor.id)}
-          class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-[5px] text-left text-ui text-fg hover:bg-s2 in-data-project-group:hover:inset-ring-1 in-data-project-group:hover:inset-ring-line"
+          class="group flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-[5px] text-left text-ui text-fg hover:bg-s2 in-data-project-group:hover:bg-group-row"
         >
           <span
             class="flex min-w-0 flex-1 items-center gap-2 break-words before:h-[7px] before:w-[7px] before:shrink-0 before:rounded-full before:border-[1.5px] before:border-mut before:content-['']"
@@ -72,7 +72,8 @@
             {floor.label}
           </span>
           <span
-            class="text-xs {floor.needsYouCount > 0
+            class="text-xs in-data-project-group:group-hover:text-fg {floor.needsYouCount >
+            0
               ? 'font-semibold text-acc'
               : 'text-mut'}"
           >

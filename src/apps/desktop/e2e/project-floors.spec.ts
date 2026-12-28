@@ -247,6 +247,16 @@ test("the Floors list sets a project apart by a ground without a line, and by a 
   const group = floorsList(page).getByRole("group", { name: /^Project shop/ });
   await expect(group).toHaveCSS("border-top-width", "0px");
   await expect(group).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const row = group.getByRole("button");
+  const count = row.locator("span").nth(1);
+  const mainText = await row.evaluate(
+    (element) => getComputedStyle(element).color,
+  );
+  await expect(count).not.toHaveCSS("color", mainText);
+  await row.hover();
+  // The ground of a hovered row: main text at 9 percent, not the usual surface.
+  await expect(row).toHaveCSS("background-color", /0\.09\)$/);
+  await expect(count).toHaveCSS("color", mainText);
 
   await page.emulateMedia({ forcedColors: "active" });
 
