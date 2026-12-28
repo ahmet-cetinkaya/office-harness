@@ -1,5 +1,7 @@
 ---
-status: draft
+status: shipped
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-28
 shape: small
 capability: agent-briefing
 ---
@@ -41,6 +43,7 @@ An agent that runs `claude` calls the office with a command that starts with a v
 ### MODIFIED
 
 - **0001/FR-020:** after "which only adds the status hooks," add "and by the call folder of 0113/FR-002 at the front of its `PATH`,". The rest of the requirement stays.
+- **0080/FR-001:** in the list of the files outside the private folder, "and the login copies of the program" becomes "the login copies of the program, and the call folder (0113)". The rest of the requirement stays.
 - **0080/FR-002:** in the list of what a hidden session can read but not change, after "the login copies of the program," add "the call folder (0113),". The rest of the requirement stays.
 - **0068/FR-001:** after "the call helper and the request names, with one example each," the words "written for `claude` as 0113/FR-001 says," are added. The rest of the requirement stays.
 
