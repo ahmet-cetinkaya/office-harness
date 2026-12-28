@@ -65,6 +65,7 @@
   import { isPointInRect, pointerAnchorOf } from "./pointer-anchor";
   import RenameAgentDialog from "./rename-agent-dialog.svelte";
   import { revealDesk } from "./show-floor";
+  import type { TeamTasks } from "./team-tasks";
 
   interface Props {
     /** The panel store: the office, and the project choice the menu's dialogs use. */
@@ -82,7 +83,7 @@
     /** Click or Enter on a desk: opens the agent in the agent region. */
     onopen: (agentId: string, control: HTMLElement) => void;
     /** A press on the cork board of a team: shows the Tasks view. */
-    onopentasks: () => void;
+    onopentasks: (tasks: TeamTasks | null) => void;
     /** Space on a desk: selects the agent and keeps focus on the desk. */
     onselect: (agentId: string) => void;
     /** The search for an agent by name; the window keeps it across views. */

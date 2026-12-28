@@ -4,6 +4,7 @@
 // team. The scene draws the notes; these tests read what the page says of them.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { chooseOption } from "./support/choice-field";
 import {
   openOfficeWindow,
   recordLiveTexts,
@@ -13,6 +14,7 @@ import {
   agent,
   expectNoViolations,
   officeScene,
+  projectSwitcher,
   SECOND_MS,
 } from "./support/window-fixtures";
 
@@ -20,7 +22,10 @@ const TEAMS = ["web", "pay"];
 const AGENTS = [
   agent("ceo", "Ada"),
   ...TEAMS.flatMap((id) => [
-    agent(`lead-${id}`, `Lead ${id}`),
+    // The leads work in the project, so their floors show under its choice.
+    agent(`lead-${id}`, `Lead ${id}`, "working", {
+      project_id: "project-shop",
+    }),
     agent(`member-${id}`, `Member ${id}`),
   ]),
 ];
@@ -36,6 +41,7 @@ const HIERARCHY = {
   })),
   unassigned: [],
 };
+const SHOP = { id: "project-shop", name: "Shop", folder: "/work/shop" };
 const NO_TASKS_TEXT = "Tasks: 0 to do, 0 doing, 0 blocked, 0 done";
 
 const floorOf = (page: Page, teamId: string): Locator =>
@@ -48,7 +54,7 @@ const corkBoardOf = (page: Page, teamId: string): Locator =>
 async function openWithTasks(page: Page): Promise<void> {
   await openOfficeWindow(page, "scene", {
     agents: AGENTS,
-    projects: [],
+    projects: [SHOP],
     hierarchy: HIERARCHY,
     board: [
       { title: "Plan", status: "todo", assigneeId: "lead-web" },
@@ -105,4 +111,19 @@ test("a press on a cork board shows the Tasks view with focus at its heading, an
   await corkBoardOf(page, "web").click();
 
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeFocused();
+});
+
+test("a press shows the tasks of the team also when the chosen project has none of them", async ({
+  page,
+}) => {
+  await openWithTasks(page);
+  const choice = projectSwitcher(page);
+  await chooseOption(choice, SHOP.id);
+
+  await corkBoardOf(page, "web").click();
+
+  await expect(choice).toHaveText("All projects");
+  await expect(
+    page.getByRole("button", { name: "Plan", exact: true }),
+  ).toBeVisible();
 });

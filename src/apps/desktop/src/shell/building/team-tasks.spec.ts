@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Card, CardStatus } from "../../modules/board";
-import { teamTasksOf, teamTasksText } from "./team-tasks";
+import { isEveryTaskHidden, teamTasksOf, teamTasksText } from "./team-tasks";
 
 function card(id: string, status: CardStatus, assigneeId: string | null): Card {
   return {
@@ -61,4 +61,26 @@ test("teamTasksText says the number of each column (0115/FR-006)", () => {
   expect(teamTasksText(tasks)).toBe(
     "Tasks: 2 to do, 1 doing, 0 blocked, 1 done",
   );
+});
+
+describe("isEveryTaskHidden (0115/FR-007)", () => {
+  const inShop = { ...card("c1", "todo", "lead"), projectId: "shop" };
+  const inNone = card("c2", "done", "member");
+  const cards = [inShop, inNone, card("c3", "todo", "someone else")];
+  const tasks = teamTasksOf(TEAM, cards);
+
+  test("is false while the choice shows at least one task, or every project", () => {
+    expect(isEveryTaskHidden(tasks, cards, "shop")).toBe(false);
+    expect(isEveryTaskHidden(tasks, cards, null)).toBe(false);
+  });
+
+  test("is true when the chosen project has no task of the team", () => {
+    expect(isEveryTaskHidden(tasks, cards, "garden")).toBe(true);
+  });
+
+  test("is false for a team without tasks, and before the cards are read", () => {
+    const none = teamTasksOf(TEAM, []);
+    expect(isEveryTaskHidden(none, cards, "garden")).toBe(false);
+    expect(isEveryTaskHidden(null, [], "garden")).toBe(false);
+  });
 });

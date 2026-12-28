@@ -20,7 +20,7 @@
   import { officeLight } from "../../../modules/office-light";
   import { NO_LEAD_TEXT, type MenuAnchor } from "../../../modules/organization";
   import Desk from "../desk.svelte";
-  import { teamTasksText } from "../team-tasks";
+  import { teamTasksText, type TeamTasks } from "../team-tasks";
   import { isMenuKey } from "../desk-focus";
   import type { DeskFacts } from "../desk-text";
   import { isMotionOff, REDUCED_MOTION_QUERY } from "../motion";
@@ -82,8 +82,8 @@
     onmenu: (desk: DeskModel, anchor: MenuAnchor) => void;
     /** Secondary click, Menu key, or Shift+F10 on a floor: opens its menu (0075/FR-003). */
     onfloormenu: (floor: Floor, anchor: MenuAnchor) => void;
-    /** A press on a cork board: shows the Tasks view (0115/FR-007). */
-    onopentasks: () => void;
+    /** A press on the cork board of a floor: shows the Tasks view (0115/FR-007). */
+    onopentasks: (tasks: TeamTasks | null) => void;
     /** True while the Floors list is hidden: a floor with no desk is then a tab stop. */
     isFloorsListHidden: boolean;
     /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
@@ -552,7 +552,7 @@
         style:left="{placed.corkBox.left}px"
         style:width="{placed.corkBox.width}px"
         style:height="{placed.corkBox.height}px"
-        onclick={onopentasks}
+        onclick={() => onopentasks(floor.tasks)}
       ></button>
     {/if}
     {#each placed.desks as placedDesk (placedDesk.desk.agentId)}

@@ -3,6 +3,7 @@
 import {
   cardsIn,
   COLUMNS,
+  visibleCards,
   type Card,
   type CardStatus,
 } from "../../modules/board";
@@ -41,4 +42,22 @@ export function teamTasksText(tasks: TeamTasks): string {
     ({ status, label }) => `${tasks[status].length} ${label.toLowerCase()}`,
   );
   return `Tasks: ${counts.join(", ")}`;
+}
+
+/**
+ * Whether the project choice of the Tasks view leaves none of the tasks of a
+ * team that has some, so that a press on its board would show none of the
+ * notes on it (0115/FR-007).
+ */
+export function isEveryTaskHidden(
+  tasks: TeamTasks | null,
+  cards: readonly Card[],
+  projectChoice: string | null,
+): boolean {
+  if (tasks === null) return false;
+  const taskIds = new Set(COLUMNS.flatMap(({ status }) => tasks[status]));
+  const teamCards = cards.filter(({ id }) => taskIds.has(id));
+  return (
+    teamCards.length > 0 && visibleCards(teamCards, projectChoice).length === 0
+  );
 }

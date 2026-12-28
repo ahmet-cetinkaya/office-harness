@@ -78,6 +78,10 @@
   import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
   import {
+    isEveryTaskHidden,
+    type TeamTasks,
+  } from "./shell/building/team-tasks";
+  import {
     officeShowOf,
     officeTextOf,
     type SceneState,
@@ -240,8 +244,19 @@
     }
   }
 
-  /** Shows the Tasks view from a cork board, with focus at its heading. */
-  function showTasks(): void {
+  /**
+   * Shows the Tasks view from the cork board with `tasks`, with focus at its
+   * heading. A project choice that hides all of them gives way to every
+   * project (0115/FR-007).
+   */
+  function showTasks(tasks: TeamTasks | null): void {
+    const choice = effectiveChoice(
+      panel.office.snapshot.projects,
+      panel.projectChoice,
+    );
+    if (isEveryTaskHidden(tasks, boardSnapshot.cards, choice)) {
+      panel.setProjectChoice(null);
+    }
     windowStore.openView("tasks");
     void tick().then(() => middleHeading()?.focus());
   }

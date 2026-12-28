@@ -40,7 +40,7 @@ The Office view shows who works, but not how much work a team has. The person ha
 - **FR-004** (US1): WHILE a column is not crowded, THE SYSTEM SHALL place its notes in its grid, each with a turn of at most 4 degrees. WHILE a column is crowded, THE SYSTEM SHALL pin all its notes inside the column at places that look random, over and between each other, each with a turn of at most 16 degrees. The turn of every note, and the place of a note in a crowded column, SHALL come from the id of its card alone, so that they are the same in every window and after every start, and a change of another card moves no note of a column that stays crowded.
 - **FR-005** (US1): THE SYSTEM SHALL give the notes of each column their own color: yellow for To do, blue for Doing, red for Blocked, and green for Done, the same in both themes. The column a note hangs in SHALL say the same as its color.
 - **FR-006** (US3): THE SYSTEM SHALL say the number of team tasks in each column to assistive technology with the caption of each team floor, also WHERE the floor has no cork board, and SHALL show the same text in the tooltip of the cork board. A change of these numbers SHALL be said in no live region.
-- **FR-007** (US2): WHEN the person presses a cork board, THE SYSTEM SHALL show the Tasks view as it was last seen, with its project choice as it is. The cork board SHALL be no tab stop, so that the building stays one (0005/FR-008). "Tasks" in the navigation opens the same view with the keyboard.
+- **FR-007** (US2): WHEN the person presses a cork board, THE SYSTEM SHALL show the Tasks view as it was last seen, with its project choice as it is; IF the chosen project holds none of the tasks of that team WHILE the team has some, THEN THE SYSTEM SHALL change the choice to All projects, so that the person sees the tasks on the board. The cork board SHALL be no tab stop, so that the building stays one (0005/FR-008). "Tasks" in the navigation opens the same view with the keyboard.
 - **FR-008** (US1): WHEN a card is made, moved, given to another agent, or deleted, or an agent moves to another team, THE SYSTEM SHALL show it on the cork boards with the next picture, without motion.
 
 ### MODIFIED
@@ -87,7 +87,7 @@ The Office view shows who works, but not how much work a team has. The person ha
 
 ## Assumptions
 
-- **A1:** The Tasks view has no filter for a team, so a press shows it as it is. Setting the project choice would change the other views too, and a team can have cards of more than one project.
+- **A1:** The Tasks view has no filter for a team, so a press shows it as it is. Setting the project choice would change the other views too, and a team can have cards of more than one project; so the choice changes only when it would hide every task of the team (FR-007).
 - **A2:** "The last ones of the Done column" are the newest, because a card that enters a column takes its last place (0027/A4). A rule with days would need a clock and could still crowd the board.
 - **A3:** The notes are about 11 by 10 CSS px, so words on them would not be readable.
 
