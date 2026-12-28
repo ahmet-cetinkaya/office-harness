@@ -17,8 +17,9 @@ use agent_application::common::interfaces::SessionTracking;
 use agent_application::common::models::TrackedSession;
 use serde_json::Value;
 
+use super::home_folder::{home_folder, variable};
+
 const CODEX_HOME_VARIABLE: &str = "CODEX_HOME";
-const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 const CODEX_FOLDER: &str = ".codex";
 const SESSIONS_FOLDER: &str = "sessions";
 const SESSION_FILE_PREFIX: &str = "rollout-";
@@ -64,18 +65,8 @@ impl Default for AttributionTiming {
 /// the `.codex` folder of the home folder.
 #[must_use]
 pub fn sessions_folder(environment: &[(String, String)]) -> Option<PathBuf> {
-    let variable = |name: &str| {
-        environment
-            .iter()
-            .find(|(key, value)| key == name && !value.is_empty())
-            .map(|(_, value)| PathBuf::from(value))
-    };
-    let home = variable(CODEX_HOME_VARIABLE).or_else(|| {
-        HOME_VARIABLES
-            .iter()
-            .find_map(|name| variable(name))
-            .map(|home| home.join(CODEX_FOLDER))
-    })?;
+    let home = variable(environment, CODEX_HOME_VARIABLE)
+        .or_else(|| home_folder(environment).map(|home| home.join(CODEX_FOLDER)))?;
     Some(home.join(SESSIONS_FOLDER))
 }
 
