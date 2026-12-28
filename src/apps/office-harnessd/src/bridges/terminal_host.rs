@@ -10,7 +10,7 @@ use agent_application::common::interfaces::TerminalHost;
 use agent_application::common::models::{
     PrepareLaunch, PreparedLaunch, StartTerminal, StatusHookStyle,
 };
-use agent_domain::services::program_stem;
+use agent_domain::services::{BriefingKind, briefing_kind, program_stem};
 use agent_domain::value_objects::SessionId;
 use kernel::AgentId;
 use terminal_application::common::errors::TerminalRuntimeError;
@@ -20,6 +20,7 @@ use terminal_domain::services::{BatchRefusal, first_batch_refusal, is_batch_scri
 use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use tokio::sync::broadcast::Receiver;
 
+use super::call_folder::CallFolder;
 use super::hook_sessions::{HelperAsks, HookSessions, SessionStart, StatusChannel};
 use super::instructions_files::InstructionsFiles;
 use super::pending_retries::{PendingRetries, SpawnedRun};
@@ -87,10 +88,12 @@ pub struct AgentCalls {
 }
 
 /// How an agent finds the office again from inside its session.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CallHelper {
     pub server_binary: String,
     pub server_file: String,
+    /// The folder in which a `claude` session finds the helper by its name.
+    pub call_folder: Arc<CallFolder>,
 }
 
 /// The environment names of the call credential (contract, Environment).
@@ -175,7 +178,7 @@ impl TerminalHost for TerminalHostBridge {
             SERVER_FILE_VARIABLE.to_owned(),
             self.call_helper.server_file.clone(),
         ));
-        let prepared = self
+        let mut prepared = self
             .launcher
             .prepare(&PrepareRequest {
                 program: request.program.clone(),
@@ -183,6 +186,11 @@ impl TerminalHost for TerminalHostBridge {
                 additions,
             })
             .map_err(|error| failed(&error))?;
+        if briefing_kind(&request.program) == Some(BriefingKind::Claude) {
+            self.call_helper
+                .call_folder
+                .put_on_path(&mut prepared.environment);
+        }
         let program = prepared.program.to_string_lossy().into_owned();
         let hooks = self.hook_launch.plan(
             &request.status_hooks,

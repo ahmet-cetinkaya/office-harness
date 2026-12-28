@@ -11,8 +11,8 @@ use agent_application::common::interfaces::{
 };
 use agent_domain::entities::Agent;
 use agent_domain::services::{
-    BriefingFacts, BriefingLead, BriefingMember, BriefingRole, HelperVariables, PinnedTitle,
-    SystemPromptFacts, default_text_of,
+    BriefingFacts, BriefingKind, BriefingLead, BriefingMember, BriefingRole, CallHelperFacts,
+    PinnedTitle, SystemPromptFacts, briefing_kind, command_program_stem, default_text_of,
 };
 use agent_domain::value_objects::AgentLanguage;
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeSnapshot};
@@ -22,6 +22,7 @@ use memory_application::common::interfaces::MemoryStore;
 use memory_domain::{MemoryEntry, Place};
 
 use crate::bootstrap::ServerLog;
+use crate::bridges::call_folder::{CallFolder, HELPER_NAME};
 use crate::bridges::memory_reach::place_of;
 use crate::bridges::terminal_host::{AGENT_TOKEN_VARIABLE, CLI_VARIABLE, SERVER_FILE_VARIABLE};
 
@@ -81,6 +82,7 @@ pub struct BriefingFactsBridge {
     settings: Arc<dyn SettingsStore>,
     memory: Arc<dyn MemoryStore>,
     guide: GuideReader,
+    call_folder: Arc<CallFolder>,
 }
 
 /// The pinned entries, the newest pin first, and the projects that a CEO
@@ -92,6 +94,10 @@ struct PinnedNow {
 
 impl BriefingFactsBridge {
     #[must_use]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the facts of a briefing come from many stores"
+    )]
     pub fn new(
         tree: Arc<dyn HierarchyStore>,
         agents: Arc<dyn AgentStore>,
@@ -99,6 +105,7 @@ impl BriefingFactsBridge {
         settings: Arc<dyn SettingsStore>,
         memory: Arc<dyn MemoryStore>,
         guide: Arc<dyn CeoGuideSource>,
+        call_folder: Arc<CallFolder>,
         log: ServerLog,
     ) -> Self {
         Self {
@@ -112,6 +119,7 @@ impl BriefingFactsBridge {
                 log,
                 is_failure_logged: AtomicBool::new(false),
             },
+            call_folder,
         }
     }
 
@@ -170,7 +178,7 @@ impl BriefingFactsSource for BriefingFactsBridge {
         let snapshot = self.snapshot()?;
         let project = self.project_name(agent)?;
         let guide = guide_for(&self.guide, std::iter::once(agent), &snapshot);
-        Ok(Some(facts_of(
+        let facts = facts_of(
             agent,
             &snapshot,
             &agents,
@@ -178,6 +186,11 @@ impl BriefingFactsSource for BriefingFactsBridge {
             guide.as_deref(),
             self.language()?,
             self.pinned_now()?.titles_for(agent, &snapshot),
+        );
+        Ok(Some(with_call_command(
+            agent,
+            facts,
+            self.call_folder.is_ready(),
         )))
     }
 
@@ -197,12 +210,13 @@ impl BriefingFactsSource for BriefingFactsBridge {
         );
         let language = self.language()?;
         let pinned = self.pinned_now()?;
+        let has_call_folder = self.call_folder.is_ready();
         Ok(agent_ids
             .iter()
             .filter_map(|agent_id| agents.get(agent_id))
             .map(|agent| {
                 let facts = self.project_name(agent).map(|project| {
-                    facts_of(
+                    let facts = facts_of(
                         agent,
                         &snapshot,
                         &agents,
@@ -210,7 +224,8 @@ impl BriefingFactsSource for BriefingFactsBridge {
                         guide.as_deref(),
                         language,
                         pinned.titles_for(agent, &snapshot),
-                    )
+                    );
+                    with_call_command(agent, facts, has_call_folder)
                 });
                 (agent.id, facts)
             })
@@ -306,14 +321,39 @@ pub(crate) fn facts_of(
         lead: lead_of(row, &snapshot.rows, agents),
         may_direct: !members.is_empty(),
         members,
-        helper: HelperVariables {
-            cli: CLI_VARIABLE.to_owned(),
+        helper: CallHelperFacts {
+            command: command_by_variable(),
             agent_token: AGENT_TOKEN_VARIABLE.to_owned(),
             server_file: SERVER_FILE_VARIABLE.to_owned(),
         },
         language,
         memory,
     }
+}
+
+/// `claude` cannot check a variable before a command runs, so it would ask the
+/// person at each call; its facts and its default text name the program that
+/// its session finds in the call folder (0113/FR-001). The words of the person
+/// stay as they are.
+fn with_call_command(
+    agent: &Agent,
+    mut facts: BriefingFacts,
+    has_call_folder: bool,
+) -> BriefingFacts {
+    let kind = command_program_stem(&agent.command)
+        .as_deref()
+        .and_then(briefing_kind);
+    if has_call_folder && kind == Some(BriefingKind::Claude) {
+        HELPER_NAME.clone_into(&mut facts.helper.command);
+        if let Some(text) = &mut facts.system_prompt.default_text {
+            *text = text.replace(&command_by_variable(), HELPER_NAME);
+        }
+    }
+    facts
+}
+
+fn command_by_variable() -> String {
+    format!("\"${CLI_VARIABLE}\"")
 }
 
 fn lead_of(

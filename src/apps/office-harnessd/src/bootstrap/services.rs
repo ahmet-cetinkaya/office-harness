@@ -53,11 +53,11 @@ use super::{
     refuse_memory_dumps, run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, BoardDirectory, BriefingQueueBridge, CallHelper, ConfinementParts, DataFolderGuard,
-    DocumentIntake, GateInputs, InstructionsFiles, NeedsYouBridge, NotificationBridge, PersonInput,
-    PersonLine, ProjectTeamsBridge, RedactingActionLog, SecretValuesBridge, SessionConfinement,
-    StatusHookFiles, StatusHookLaunch, StoredTextsBridge, SystemClock, helper_launch,
-    status_options_offer,
+    AgentCalls, BoardDirectory, BriefingQueueBridge, CallFolder, CallHelper, ConfinementParts,
+    DataFolderGuard, DocumentIntake, GateInputs, InstructionsFiles, NeedsYouBridge,
+    NotificationBridge, PersonInput, PersonLine, ProjectTeamsBridge, RedactingActionLog,
+    SecretValuesBridge, SessionConfinement, StatusHookFiles, StatusHookLaunch, StoredTextsBridge,
+    SystemClock, helper_launch, status_options_offer,
 };
 use crate::config::Config;
 use crate::confine::installed_program;
@@ -260,11 +260,17 @@ pub fn start_with(
     hook_launch.sweep_stale();
     instructions.sweep_stale();
     confinement.sweep_stale();
+    let call_folder = Arc::new(CallFolder::open(
+        config.call_folder_path(),
+        server_program.clone(),
+        log.clone(),
+    ));
     let agent_calls = AgentCalls {
         store: access.agent_calls.clone(),
         helper: CallHelper {
             server_binary: server_program.display().to_string(),
             server_file: config.server_file_path().display().to_string(),
+            call_folder: Arc::clone(&call_folder),
         },
         hook_launch: hook_launch.clone(),
         instructions: instructions.clone(),
@@ -344,6 +350,7 @@ pub fn start_with(
         &notification.read_agent,
         &(Arc::clone(&redactor) as Arc<dyn TextRedactor>),
         &documents,
+        call_folder,
     )?;
     agent
         .project_teams
