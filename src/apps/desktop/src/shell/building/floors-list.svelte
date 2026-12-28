@@ -63,7 +63,7 @@
           data-floor-row={floor.id}
           onclick={() => onshow(floor.id)}
           onkeydown={(event) => openMenuByKey(event, floor.id)}
-          class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-ui text-fg hover:bg-s2"
+          class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-[5px] text-left text-ui text-fg hover:bg-s2"
         >
           <span
             class="flex min-w-0 flex-1 items-center gap-2 break-words before:h-[7px] before:w-[7px] before:shrink-0 before:rounded-full before:border-[1.5px] before:border-mut before:content-['']"
