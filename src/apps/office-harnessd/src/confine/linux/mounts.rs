@@ -25,7 +25,7 @@ use crate::confine::mount_aliases::{MountEntry, aliases, mounts_inside, parse_mo
 const MOUNTINFO_FILE: &str = "/proc/self/mountinfo";
 const PRIVATE_FOLDER: &str = "private";
 /// Folders that a session reads but must not change.
-const READ_ONLY_FOLDERS: [&str; 2] = ["hooks", "bin"];
+const READ_ONLY_FOLDERS: [&str; 3] = ["hooks", "bin", "call"];
 const WORKTREES_FOLDER: &str = "worktrees";
 const COVER_FILE_SYSTEM: &str = "tmpfs";
 const COVER_OPTIONS: &str = "size=4k,nr_inodes=1,mode=0500";
@@ -156,8 +156,9 @@ const fn failure_at(index: usize) -> Cause {
     }
 }
 
-/// The folder read-only with everything below it, `hooks/` and `bin/`
-/// read-only when they are mounts of their own, and the worktrees writable.
+/// The folder read-only with everything below it, `hooks/`, `bin/`, and
+/// `call/` read-only when they are mounts of their own, and the worktrees
+/// writable.
 fn protect_data_folder(folder: &Path) -> nix::Result<()> {
     bind(folder, Access::ReadOnly)?;
     for name in READ_ONLY_FOLDERS {
