@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: office-scene
 supersedes: 0051/FR-008, 0064/A10, 0064/FR-006, 0064/FR-007, 0064/PB-2, 0064/SC-008, 0114/FR-004, 0114/FR-007, 0114/SC-007
