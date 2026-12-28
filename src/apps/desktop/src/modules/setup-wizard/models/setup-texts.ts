@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { REPOSITORY_URL } from "../../about";
 import type { SetupStatus, SetupStep } from "./setup-state";
 
 /** The heading of each step (FR-002, 0078 D12). */
@@ -42,6 +43,11 @@ export function structureText(isOn: boolean): string {
 /** Said in the Done step after a team was made without a lead (FR-007). */
 export const TEAM_NEXT_TEXT =
   "Add a lead and members to the team in the Organization view, or let the CEO do it.";
+
+export const CLAUDE_CALLS_TEXT =
+  'Claude Code asks before the CEO first calls the office. "Yes, and don\'t ask again" stops this question in its working folder, also for starting other agents.';
+/** What the answer allows, in full. */
+export const CLAUDE_CALLS_URL = `${REPOSITORY_URL}/blob/main/docs/supported-clis.md#questions-of-claude-code`;
 
 export type GuideSource = "default" | "custom";
 
