@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { BACK_WALL_SHRINK } from "./isometric-layout";
 import {
   floorFurnishing,
   FLOOR_SIGN_SPACE,
@@ -198,6 +199,30 @@ describe("the cork board (0115/FR-002)", () => {
     expect(alone.boardStrip).toBeNull();
     expect(alone.cork!.size.x).toBeGreaterThan(both.cork!.size.x);
   });
+
+  test.each([
+    // The free wall and the boards on it, in CSS px as the wall shows them.
+    { freeWall: 89, corkWidth: null, hasNameBoard: false },
+    { freeWall: 91, corkWidth: 91, hasNameBoard: false },
+    { freeWall: 244, corkWidth: 187.5, hasNameBoard: false },
+    { freeWall: 245, corkWidth: 114.5, hasNameBoard: true },
+    { freeWall: 400, corkWidth: 187.5, hasNameBoard: true },
+  ])(
+    "a free wall of $freeWall CSS px has the boards of FR-002",
+    ({ freeWall, corkWidth, hasNameBoard }) => {
+      const cornerGaps = FLOOR_SIGN_SPACE + 20;
+      const room = roomOf(freeWall / BACK_WALL_SHRINK + cornerGaps);
+      const { boxes, cork, boardStrip } = wallFurnishing(room, TEAM_ROOM, null);
+      const corkFrame = boxes.find(
+        ({ center, tone }) => tone === "frame" && center.x === cork?.center.x,
+      );
+      if (corkWidth === null) expect(corkFrame).toBeUndefined();
+      else {
+        expect(corkFrame!.size.x * BACK_WALL_SHRINK).toBeCloseTo(corkWidth);
+      }
+      expect(boardStrip !== null).toBe(hasNameBoard);
+    },
+  );
 
   test("a very wide wall keeps two window strips with the picture between them", () => {
     const wall = wallFurnishing(roomOf(VERY_WIDE_ROOM_WIDTH), TEAM_ROOM, null);
