@@ -1,0 +1,126 @@
+---
+status: draft
+shape: full
+capability: office-scene
+supersedes: 0005/FR-003, 0032/FR-004, 0032/SC-001, 0040/FR-001, 0064/FR-007, 0064/PB-2, 0064/SC-007
+---
+
+# 0114: Teams of one project stand together
+
+## Intent
+
+The Office view orders its floors by the age of the teams, so the teams of one project can stand far apart, and nothing in the building or in the Floors list says which project a team works on. This change puts the teams of one project next to each other, in one frame with one label, and names the team and its project under each floor and on a board on its wall.
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| Project group | The floors of the teams of one project, or of the teams without a project. |
+| Project frame | The line around a project group, with the project label on it. |
+| Project label | The name of the project, or "No project". |
+| Caption | The line of text under a floor, for example "Floor 4 · Payments · Garden Planner · 3 agents · 1 need you". |
+| Name board | The board on the back wall of a team floor that shows the team and its project as if written with a marker. |
+
+## User stories
+
+- **US1 (P1): See which teams belong together.** The person sees at a glance which teams work on the same project. *Why first:* it is the wish itself; the other two add detail. *Independent test:* an office with 3 projects shows 3 closed groups.
+  - **S1:** Given two projects whose teams were created in turns, when the Office view shows, then the floors of each project stand next to each other in one frame with one label.
+  - **S2:** Given the same office, when the person reads the Floors list, then it has the same groups in the same order.
+- **US2 (P2): Read a floor alone.** The person has scrolled to one floor and knows its team and project without looking for the label. *Why second:* a tall group hides its label. *Independent test:* a reader of one caption alone names the team and the project.
+  - **S1:** Given a floor in the middle of a group, when the label is out of view, then the caption names the team and the project.
+- **US3 (P3): The office feels lived in.** The board on the wall carries the names. *Why last:* it repeats the caption. *Independent test:* a reader of one board alone names the team and the project.
+  - **S1:** Given a floor wide enough for a board, when the Office view shows, then the board shows the team and the project as if written with a marker.
+  - **S2:** Given a team without a project, when its board shows, then it has the team and no second line.
+
+## Requirements
+
+### ADDED
+
+- **FR-001** (US1): THE SYSTEM SHALL draw one project frame with one project label around the floors of each project group that shows at least one floor, also around a group of one floor. The CEO floor and the No team floor SHALL stand outside every frame. All frames SHALL look alike; the label, never a color, tells the projects apart.
+- **FR-002** (US1): THE SYSTEM SHALL give each project group, in the building and in the Floors list, the role of a group with the accessible name "Project NAME, N teams", or "No project, N teams", where N is the number of its floors that show ("1 team" for one). The frame and the label SHALL be no tab stop, SHALL do nothing on a press, and SHALL cover no desk, floor menu, or other target; only the tooltip of a cut label reacts to the pointer.
+- **FR-003** (US1): WHILE the Floors list shows, THE SYSTEM SHALL show in it the same project groups, in the same order, each with its label and a line around it, and SHALL let the list grow to 320 CSS px before it scrolls (240 today).
+- **FR-004** (US2): THE SYSTEM SHALL show under each team floor the caption with, in this order, the floor number, the team, the project label, the number of agents that show on the floor, as today, and, WHILE an agent of the floor needs the person, the number of those agents. Under the CEO floor and the No team floor the caption SHALL have the floor's name in place of the team and no project. IF the caption is wider than its floor, THEN THE SYSTEM SHALL cut only the team and the project, each with an ellipsis, SHALL keep at least the first 3 letters of each, and SHALL give both in full to assistive technology and in a tooltip.
+- **FR-005** (US3): WHERE a team floor shows a wall board (0064/FR-007), THE SYSTEM SHALL draw it as a name board: the team on the first line and the project on the second, with no second line for a team without a project. The names SHALL show in the font of the app, never in a font of their own, and SHALL look written with a marker by three things only: an ink color for each line, a line drawn under the team, and a small slant. A name that is too long SHALL be cut with an ellipsis. In both themes the contrast of each ink to the board SHALL be at least 4.5:1.
+- **FR-006** (US1): WHEN a change moves a floor to another place (a new, deleted, moved, or renamed team or project), THE SYSTEM SHALL keep keyboard focus on the same desk or row, SHALL keep a focused desk in view, and SHALL say the change in no live region.
+
+### MODIFIED
+
+Each entry has its full text. What changes, in short: the order and the numbers of the floors (0005/FR-003, 0032/SC-001), the groups in the Floors list (0032/FR-004), the size and the names of the wall board on a team floor (0064/FR-007, 0064/SC-007), the height between the groups (0064/PB-2), and the words, not the behavior, of 0040/FR-001.
+
+- **0005/FR-003** (US1; 0072/US1): THE SYSTEM SHALL arrange the desks as a building: at the top, the CEO floor with the CEO's desk in its own office, which stays in view while the other floors scroll WHILE the floor area is at least 604 CSS px tall and the CEO floor holds no temp, and scrolls with them as the top floor WHILE the floor area is less tall or the CEO floor holds a temp; below it, one team floor per team, in project groups: from the top, the groups follow the order of the projects in the Organization view (by name, ignoring case), with the group No project last, and inside a group the newest team is on top; the team floors are numbered from the bottom up from 1, with no gaps, over all teams of the office; each team floor with the lead's desk alone in a lead office, which stays as an empty room with the text "no lead" WHILE the team has no lead, and the member desks in rows in the order of the Agents view, the lead office beside the member rows, or above them WHILE the middle region is too narrow to hold the lead office and one member desk side by side; each temp's desk on the floor of its parent, the desk of a temp of the CEO on the CEO floor outside the CEO's office; and, at the bottom, the No team floor with the desks of agents without a role. (modified by 0032; modified by 0051 and 0072: the rule that follows holds in the scene, which is the only drawing of the building; on every team floor, the lead office is a walled room in the back left corner with a door in its right wall, of one size on every floor: one desk column wide, and as deep as the back row with the lead's plate; the member desks fill the rest of the grid in reading order, beside the room first and then in the rows in front, under the room too, and on a floor one desk column wide all in front of it; the room has its own window on its back wall, centred behind the lead, with the floor sign above it; no window, picture, or shelf on the back wall crosses a wall of the room) (modified by 0098)
+- **0032/FR-004** (US1; 0072/US1): WHILE the navigation region shows its rows with labels (not in the icon layout of 0033/FR-004), THE SYSTEM SHALL show in the navigation region, under the views, a Floors list with one row for each floor that shows, from top to bottom, in the project groups of 0114/FR-003, each with the floor's label and its number of Needs you items as text, also WHILE the Preparing text or the error shows (the rows and their counts follow the office, not the drawing); and WHEN the user activates a row, THE SYSTEM SHALL show the Office view and, WHILE the scene shows, scroll to that floor and put keyboard focus on its first desk in reading order, or, WHILE the Preparing text or the error shows, keep keyboard focus on the row and announce the Preparing text (0070/FR-005) or the error text once, also when the activation itself makes the Office view show the error (0072/FR-001); and WHILE the scene shows, WHEN the user presses the Menu key or Shift+F10 on a row, THE SYSTEM SHALL open the floor menu of that floor (0075/FR-008), which leaves the activation of the row as it is. (modified by 0072: the clauses about the Preparing text and the error are added; modified by 0075: the floor menu key is added)
+- **0032/SC-001:** With a CEO, 3 teams, 2 agents without a role, and 1 temp, the building shows the CEO floor on top, the 3 team floors in the order and with the numbers of 0005/FR-003, the No team floor with 2 desks at the bottom, each lead alone in its lead office, the members in the order of the Agents view, and the temp on its parent's floor with "temp", in 100% of 10 samples; after a fourth team is created, the numbers of the floors below it do not change, and each team floor above it has a number one higher.
+- **0064/FR-007** (US1): WHILE the Office view shows the Isometric style, WHERE the back wall of a room holds 2 or more window strips, THE SYSTEM SHALL show one wall board in place of the second window strip from the left, centred where that strip stands, on a team floor with the size of that strip and the names of 0114/FR-005, and on every other floor with the size it has today, so that the back wall reads window and board, or window, board, and window where it holds a third strip, and SHALL keep the other window strips, the picture, and the open shelf at their 0051 places; WHERE the back wall holds fewer than 2 window strips, or FR-005 leaves the wall board out, or the wall board would not be a visible prop, THE SYSTEM SHALL show the window strips of the 0051 set and no wall board; and THE SYSTEM SHALL decide the wall board only from the window strips of the back wall and from the check of FR-005 and the visible prop rule against what the floor already shows, the room props of the arrangement included, so that it follows a change of width as they do and shows the same after a restart, in every window of the same width, and in both themes, and SHALL NOT let it change the kind or the place of a room prop of the arrangement.
+- **0064/PB-2:** Every floor, room, lead room, desk, plate, and object of the 0051 set keeps, at every width and team size, the size and the place it has with the props hidden (A14), except the window strip that a shown wall board takes the place of (FR-007), which shows with the props hidden; a project frame adds height between the floors and changes no floor; so the scroll, the CEO floor that stays in view and its height limit (0005/FR-003), the Floors list (0032/FR-004), and bring into view (0051/FR-004) work as before.
+- **0064/SC-007:** A still of one team floor in a middle region 1200 CSS px wide, in the light theme and in the dark theme, shows each new kind that stands on the floor with its top, its front, and a side in 3 different shades, and each new kind that hangs on a wall with at least its front and one edge in 2 different shades; a review of the scene finds 0 props drawn as flat pictures and 0 props with a logo, a wordmark, a brand, or a readable word, the two names on a name board (0114/FR-005) excepted.
+- **0040/FR-001** (US1, US5): WHILE the Organization view shows, THE SYSTEM SHALL show the active agents of the project choice in a tree with, at level 1, the CEO row first, then one project row per project in the order of the project list (by name, ignoring case), then the No project group WHILE it holds rows, then the Archived group last WHILE it holds rows (0044/FR-005); under a project row (or the No project group), its teams in the order of the floors inside a project group (0005/FR-003, the newest team first), then a No team group WHILE the project has agents without a team; under a team row, its lead first WHILE it has one, then its members in the order of creation; under an agent row, its temps, and the temps of those temps at the next level, also when the parent is a member of a team; an agent without a team, and a temp without a parent, in the No team group of its own project, or of No project WHILE it has no project; and a team's lead or member whose own project differs from the team's project under that team, with its own project as text on its row. WHILE one project is chosen, THE SYSTEM SHALL show the row of another project, or the No project group, only above a shown agent row, and SHALL count in it only the agents of the project choice. Each agent row SHALL show the agent's name, "CEO", "lead", or "temp" where it applies, its status as text with a glyph and the notes `asks permission` and `compacting` (0024/FR-020), "On hold" while the agent is on hold, or "held by" and the ancestor's name while the hold of an ancestor covers it (0007/FR-004), a Needs you mark while it has an item, and a second line with the task line and its age (0011/FR-001) followed by the last output line, or the last output line alone while it has no task text. Each project and team row SHALL show its name and, as text, the number of agents under it in the project choice, the number of them that are running, and the number of them with an item, without archived agents, and the memory mark of 0101/FR-006 WHILE it applies. The tree SHALL show each change of these values within 2 seconds. (modified by 0044, 0098, 0101)
+
+### PRESERVED
+
+- **PB-1:** The project choice and the search show the same agents and floors as before, and a floor keeps the number that it has in the whole building (0005/FR-007). A frame goes with its last floor.
+- **PB-2:** The CEO floor stays on top and stays in view under the same conditions (0005/FR-003). The No team floor stays at the bottom with the number 0.
+- **PB-3:** The building is one tab stop, and the keys of 0005/FR-008 and Next waiting go through the desks from the top floor down. They only follow the new order of the floors.
+- **PB-4:** A floor keeps its furniture when it moves or gets another number (0064/FR-002, 0064/SC-003).
+- **PB-5:** The props stay out of the accessibility tree (0064/FR-006, 0064/SC-008). The board is one of them; the caption holds the same facts.
+- **PB-6:** The building stores nothing and needs no new data from the server (0032/PB-4).
+
+## User experience
+
+- **Office view, wide:** a thin line with round corners around each project group, inside the margin that the floors have today, so no floor gets narrower. The label sits on the top line, at the left. The label is cut with an ellipsis when it is wider than its frame or its list, and its tooltip has the full name.
+- **Office view, narrow:** the same frame. No board. The caption cuts the names.
+- **Floors list:** the label as a small heading over the rows of its group.
+- **States:** one project only: one frame. No project in the office: one group "No project". A search with one hit: one frame with one floor. No team at all: no frame.
+- **Words:** "No project", as in the Organization view.
+- **Keyboard and focus:** nothing new to reach; FR-002 and FR-006.
+- **Accessibility:** FR-002. Heading levels stay. The contrast of the frame line is at least 3:1 and of the label at least 4.5:1, in both themes.
+
+## Success criteria
+
+- **SC-001:** With 3 teams in one project, 1 in a second, and 1 without a project, created in mixed order, the Office view and the Floors list show the same order and the same 3 groups, in 10 of 10 samples; and a reader who gets one still picture of the building and no other word names the project of 5 of 5 teams.
+- **SC-002:** After a new team, a deleted team, a team that moves to another project, and a renamed project, the floors have the numbers of 0005/FR-003 without a gap, and the focus is on the same desk (4 of 4).
+- **SC-003:** With a team name and a project name of 60 letters each, at 360, 700, and 1200 CSS px, the caption shows a part of both names and the full text of the agents that need the person, on one line (3 of 3).
+- **SC-004:** On a computer that has fonts for these scripts, the names "Ödeme ve Şifre", "İğde Bahçesi", a Chinese name, and an Arabic name each show on the board with 0 empty boxes and in the right direction of reading (4 of 4), and the app holds 0 font files more than before.
+- **SC-005:** With 30 agents on 10 name boards, 0064/SC-006 holds: 95 percent of the scroll frames take 17 ms or less, an idle scene draws as few frames as before, and the median frame is at most 10 percent above the value without the names. A scroll and a change of an agent's status draw 0 board texts again.
+- **SC-006:** An accessibility check of the building and the Floors list finds each project group with its name and 0 board texts, and the number of tab stops is as before.
+
+## Edge cases
+
+- Two teams were created in the same millisecond: their id decides, in the Office view and in the Organization view alike. Today only the Office view does this.
+- Two projects have the same name in other letters: the order of the Organization view holds.
+- A team points to a project that no longer exists: it stands in No project, as in the Organization view.
+- A project without a team: no frame. The Organization view shows it.
+- An agent works in another project than its team: the floor follows the team. The focus card of the desk names the project of the agent, as today.
+- A name holds signs of code, or marks that turn the direction of reading: it shows as plain text, and the other name and the numbers of the caption keep their places.
+- The computer has no font for the letters of a name: the board shows what the caption shows, as the app does everywhere.
+- The names change while the office shows (a rename): the caption, the label, and the board show the new name together.
+- A floor is too narrow for a board, or the check of 0064/FR-005 leaves the board out: the floor shows its window strip, and the caption holds both names.
+- Heads or plates stand in front of a part of the board, as they do before a window today: this is accepted. The names stand in the upper part of the board, and the caption holds them.
+- The group is taller than the window: its label scrolls out of view with the top of the frame, and the caption names the project on each floor.
+- The project choice is on one project: its frame shows, and the numbers can have gaps, as today.
+
+## Assumptions
+
+- **A1:** A floor number names a place, not a team. The number is stored nowhere and no agent uses it, so nobody loses a reference when it changes.
+- **A2:** The board keeps the place of the second window strip, also on a wall with 2 strips, where that is right of the middle: the middle is often behind the wall of the lead office.
+- **A3:** The owner has seen the mockup and accepted it on 2026-12-28. The writing on its boards is a drawing aid; FR-005 says how the writing looks.
+
+## Out of scope
+
+- Moving a floor by hand, and a color for each project.
+- The project on the board of the CEO floor and of the No team floor.
+- Any change of the Organization view other than the first edge case.
+- A handwriting font, with the app or from the computer.
+- A project label that stays in view while its group scrolls.
+- Folding a project group.
+
+## Clarifications
+
+### Session 2026-12-28
+
+- Q: Which part of the mockup comes into the first release? → A: All of it.
+- Q: Does the board need a handwriting font? → A: No. It would be nice, but not if it needs a font of its own (FR-005).
+- Q: May a floor get another number when a team is added? → A: Yes (0005/FR-003, A1).
+- Q: Does the project label stay in view in a tall group? → A: No, the caption names the project (Edge cases).
+- Q: How tall may the Floors list get? → A: 320 CSS px (FR-003).
+- Q: May heads cover a part of the board, and may the board stand right of the middle? → A: Yes to both (Edge cases, A2).
+- Q: Can a project be folded in the Office view? → A: Not in this change (Out of scope).
