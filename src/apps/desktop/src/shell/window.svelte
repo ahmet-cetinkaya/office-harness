@@ -446,6 +446,17 @@
   ];
   const VIEW_HEADING = "h1[tabindex='-1']";
   let main = $state<HTMLElement | null>(null);
+  let scrollArea = $state<HTMLElement | null>(null);
+
+  // All views share one scroll area, so each one starts at its top. It moves
+  // before the new view shows, which can then scroll to a place of its own.
+  const shownPageKey = $derived(
+    shownFileTab === null ? shownView : fileTabKey(shownFileTab),
+  );
+  $effect.pre(() => {
+    void shownPageKey;
+    untrack(() => scrollArea)?.scrollTo(0, 0);
+  });
   let topBar = $state<HTMLElement | null>(null);
 
   // A view chosen in the drawer closes it, and focus goes to the view's
@@ -607,6 +618,7 @@
       </section>
     {/if}
     <div
+      bind:this={scrollArea}
       data-scroll-area
       class="row-start-2 min-w-0 flex-col {isOneRegion
         ? isAgentShownAlone || isCardFull

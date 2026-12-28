@@ -6,6 +6,7 @@
 
 import { expect, test } from "@playwright/test";
 import { company, deskOf } from "./support/building-fixtures";
+import { openView } from "./support/navigation";
 import {
   agent,
   expectNoViolations,
@@ -82,4 +83,31 @@ test("the scene meets the contrast and name rules in both themes", async ({
     await expect(deskOf(page, "agent-1")).toBeVisible();
     await expectNoViolations(page);
   }
+});
+
+test("a view opens at its top, wherever the view before it was scrolled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await openWindow(page, OFFICE);
+  const area = page.locator("[data-scroll-area]");
+  const scrollTop = () => area.evaluate((node) => node.scrollTop);
+  const scrollToEnd = () =>
+    area.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+      return node.scrollTop;
+    });
+  await expect(page.locator("[data-floor='ceo']")).toBeVisible();
+
+  await openView(page, "Settings");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  expect(await scrollToEnd()).toBeGreaterThan(0);
+  await openView(page, "Office");
+  await expect(page.locator("[data-floor='ceo']")).toBeVisible();
+  expect(await scrollTop()).toBe(0);
+
+  expect(await scrollToEnd()).toBeGreaterThan(0);
+  await openView(page, "Settings");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  expect(await scrollTop()).toBe(0);
 });
