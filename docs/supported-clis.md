@@ -20,7 +20,44 @@ Antigravity CLI (`agy`) follows Gemini CLI. `agy` makes a conversation at the fi
 
 office-harness starts each CLI with your home folder, your login environment, and your CLI configuration. It adds only the flags, environment variables, and startup prompt that you set for that agent. It never creates, changes, or deletes a file in a CLI's configuration. It reads some session files of a CLI to tell its sessions apart.
 
+Claude Code asks two questions of its own before a new team can work: see [Questions of Claude Code](#questions-of-claude-code).
+
 The startup prompt is pasted into the terminal after the first output of the CLI. office-harness never presses Enter for you. If the CLI shows a question first, for example a trust question, you answer it and press Enter to submit the prompt. A change to the additions of a running agent applies at the next session start.
+
+## Questions of Claude Code
+
+**May the agent call the office?** An agent sends its reports, directives, cards, and other requests to the office with the command `office-harnessd agent-call`. Claude Code asks you before it runs this command. The question stands in the terminal of the agent, and the agent shows "asks permission". The office never sets a rule that answers it: you decide.
+
+- **For one project:** choose "Yes, and don't ask again for: office-harnessd agent-call \*". Claude Code then keeps the rule in `.claude/settings.local.json` of the project. The rule also holds for an agent in its own worktree of that project.
+- **For all projects:** add the rule to `~/.claude/settings.json`:
+
+  ```json
+  { "permissions": { "allow": ["Bash(office-harnessd agent-call *)"] } }
+  ```
+
+- **To take it back:** delete the rule from that file, or use `/permissions` in Claude Code.
+
+With this rule an agent sends every request of its role without a question of Claude Code. Know what that includes:
+
+- A CEO or a team lead can create and start agents with any command, for example a shell, or `claude` with its permission checks off. The office does not ask you for this.
+- An agent can read each secret that you granted to it.
+
+The rule gives no new rights in the office. The office checks each request as before, and an archive, a permanent delete, a grant of a secret, and the other "Confirmed actions" in [Running the office structure](agent-api.md#running-the-office-structure) still wait for you. Claude Code still asks for other commands.
+
+In its auto mode, Claude Code decides about each command itself and may not ask you.
+
+Claude Code can still ask in these cases:
+
+- One command joins the call with something else, for example another program, a command inside the arguments, or a file for the answer. In the mode "accept edits", Claude Code writes such a file in the project without a question, as it does with other files.
+- A system prompt that you wrote names `"$OFFICE_HARNESS_CLI"`. Claude Code cannot check a variable, so it asks each time. Write `office-harnessd` in its place. In the CEO guide the office does this for you, also after you changed the guide.
+
+The name leads to the running office only in a session that the office started. With the rule for all projects, a `claude` that you start yourself runs another program of that name without a question, if your `PATH` has one.
+
+Where the office cannot hide its files from the sessions (macOS, Windows, and a Linux system that does not allow user namespaces), an agent can also change the program behind this name. With the rule, that program runs without a question. The office makes the name right again before each start of a `claude` agent.
+
+**Do you trust the folder?** Claude Code asks this at the first start in a new folder. The first answer, "No, exit", is selected and ends the session. To work there, choose "Yes, I trust this folder".
+
+This was checked with Claude Code 2.1.358 on Linux.
 
 ## Model and thinking level
 

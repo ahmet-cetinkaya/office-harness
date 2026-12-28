@@ -464,6 +464,18 @@ fn assert_ended_by_the_sweep(entry: &SweepEntry) {
     );
 }
 
+/// The end of a CLI takes the helper of its PID namespace with it, and the
+/// sweep settles both at the same time: the helper is "ended" or, when the
+/// CLI went first, "not running".
+fn assert_helper_went_with_its_cli(entry: &SweepEntry) {
+    assert_eq!(entry.result, "ok", "{entry:?}");
+    assert!(
+        entry.detail.contains(": ended: pid ")
+            || entry.detail.contains(": left: not running: pid "),
+        "{entry:?}"
+    );
+}
+
 fn forced_count(entries: &[SweepEntry]) -> usize {
     entries
         .iter()
@@ -543,16 +555,11 @@ async fn a_cli_and_its_helper_that_end_on_the_request_are_ended_and_no_agent_sta
     let plan = plan_after_the_sweep(&mut client, SC003_BOUND).await;
 
     assert_all_gone(&marks);
-    for mark in &marks {
-        let entry = scenario.entry_for(mark.pid);
-        assert!(
-            entry
-                .detail
-                .contains(&format!(": ended: pid {}, session ", mark.pid)),
-            "{entry:?}"
-        );
-        assert_eq!(entry.result, "ok");
-    }
+    let [cli, helper] = <[Mark; 2]>::try_from(marks).expect("a CLI and its helper");
+    let cli_entry = scenario.entry_for(cli.pid);
+    assert!(cli_entry.detail.contains(": ended: pid "), "{cli_entry:?}");
+    assert_eq!(cli_entry.result, "ok");
+    assert_helper_went_with_its_cli(&scenario.entry_for(helper.pid));
     assert_eq!(plan["agents"][0]["agent_id"], agent.as_str(), "{plan}");
     assert_eq!(client.status_of(&agent).await, "interrupted");
     let state = client.ask("sweep.state", json!({})).await;
@@ -660,14 +667,7 @@ async fn a_process_with_another_start_time_or_command_or_without_an_identity_is_
             .contains(": left: other command line: "),
         "{left_by_command:?}"
     );
-    // The end of the CLI takes the helper of its PID namespace with it, and the
-    // sweep settles both at the same time: the helper is "ended" or, when the
-    // CLI went first, "not running".
-    let control_detail = scenario.entry_for(control).detail;
-    assert!(
-        control_detail.contains(": ended: ") || control_detail.contains(": left: not running"),
-        "{control_detail}"
-    );
+    assert_helper_went_with_its_cli(&scenario.entry_for(control));
     let mentions_stranger = scenario
         .sweep_entries()
         .iter()

@@ -545,6 +545,7 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 ├── instructions/            # briefing of each running opencode session; a hidden session sees its own only
 ├── attachments/             # files attached to cards, each under its own id (board)
 ├── bin/                     # copies of the server for the start at login
+├── call/                    # one name that leads to the running program, first on the PATH of claude sessions
 ├── worktrees/               # own git worktrees of agents (agent)
 └── private/                 # hidden from agent sessions where the system allows it (0080)
     ├── office.db            # SQLite, WAL mode

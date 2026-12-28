@@ -12,6 +12,8 @@ While an agent's session runs, office-harness gives that session three environme
 
 The office token is not in any agent environment. An agent connection proves its own credential, reaches only the local server, and gets no events and no terminals. On Linux an agent session cannot read the private files of the office (the token, the database, the stored output, and the key file); on Windows, on macOS in this version, and on a Linux system that does not allow it, it can. The reaches that stay open on every system are in [Private files and agent sessions](operations.md#private-files-and-agent-sessions).
 
+In a session of `claude`, the plain name `office-harnessd` leads to the running program: the office puts its folder `call/` first on the `PATH` of that session. In every other session, use the variable: `"$OFFICE_HARNESS_CLI" agent-call`.
+
 An agent asks the office with the helper:
 
 ```sh

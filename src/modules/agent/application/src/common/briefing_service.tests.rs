@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 
 use agent_domain::services::{
-    BriefingFacts, BriefingLead, BriefingRole, CutPart, HelperVariables, PinnedTitle,
+    BriefingFacts, BriefingLead, BriefingRole, CallHelperFacts, CutPart, PinnedTitle,
     SystemPromptFacts,
 };
 use agent_domain::value_objects::AgentCommand;
@@ -122,8 +122,8 @@ fn facts_named(name: &str) -> BriefingFacts {
         lead: BriefingLead::Person,
         members: Vec::new(),
         may_direct: false,
-        helper: HelperVariables {
-            cli: "CLI".to_owned(),
+        helper: CallHelperFacts {
+            command: "\"$CLI\"".to_owned(),
             agent_token: "TOKEN".to_owned(),
             server_file: "SERVER".to_owned(),
         },

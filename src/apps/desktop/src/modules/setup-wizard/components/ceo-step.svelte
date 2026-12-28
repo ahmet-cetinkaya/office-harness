@@ -18,6 +18,7 @@
     SetupController,
     SetupSnapshot,
   } from "../state/setup-controller";
+  import ClaudeCallsNote from "./claude-calls-note.svelte";
   import StructureLine from "./structure-line.svelte";
 
   interface Props {
@@ -108,5 +109,8 @@
     />
     Start the CEO when setup ends
   </label>
+  {#if program === "claude"}
+    <ClaudeCallsNote />
+  {/if}
 {/if}
 <StructureLine canChangeStructure={snapshot.canChangeStructure} />

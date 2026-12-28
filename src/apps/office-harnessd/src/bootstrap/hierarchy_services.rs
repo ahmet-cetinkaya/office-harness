@@ -45,12 +45,12 @@ use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServi
 use crate::bridges::{
     AgentCreatorBridge, AnswerOutcomesBridge, AppliedCeoGuide, ArchiveAgentsBridge,
     ArchiveJournalBridge, BriefingFactsBridge, BriefingQueueBridge, BriefingTextsBridge,
-    CurrentSessions, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
-    DirectiveWakes, DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge,
-    NameCommandWriter, NameGiverParts, NeedsYouBridge, NotificationBridge, OpenerServices,
-    PendingApplyHook, PersonMessageRelay, PersonReportsBridge, PlaceChangeJournalBridge,
-    ProjectsBridge, ReferenceOutcomesBridge, RoleRequestsBridge, ScheduleLabels,
-    ScheduledOutcomeRelay, SessionNameGiver, SettingsRateLimits, SteadyClock,
+    CallFolder, CurrentSessions, DirectiveJournalBridge, DirectiveReceiptBridge,
+    DirectiveTargetBridge, DirectiveWakes, DirectiveWriterBridge, HoldJournalBridge,
+    HoldNotifierBridge, NameCommandWriter, NameGiverParts, NeedsYouBridge, NotificationBridge,
+    OpenerServices, PendingApplyHook, PersonMessageRelay, PersonReportsBridge,
+    PlaceChangeJournalBridge, ProjectsBridge, ReferenceOutcomesBridge, RoleRequestsBridge,
+    ScheduleLabels, ScheduledOutcomeRelay, SessionNameGiver, SettingsRateLimits, SteadyClock,
     StructureAgentSettings, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
     TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge, WakeBook,
     spawn_briefing_watch, spawn_waiting_list_watch,
@@ -216,6 +216,7 @@ pub fn build_hierarchy_services(
     read_agent: &ReadAgentNotificationsHandler,
     redactor: &Arc<dyn TextRedactor>,
     documents: &Arc<DocumentIntake>,
+    call_folder: Arc<CallFolder>,
 ) -> Result<HierarchyServices, StartupError> {
     let repository = open_repository(connection, log);
     let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
@@ -234,6 +235,7 @@ pub fn build_hierarchy_services(
             Arc::new(AppliedCeoGuide(
                 agent.handlers.use_cases().ceo_guide.clone(),
             )),
+            call_folder,
             log.clone(),
         )),
         Arc::new(GivenBriefingRepository::new(connection.clone())),

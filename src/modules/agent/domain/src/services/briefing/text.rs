@@ -73,11 +73,13 @@ pub struct BriefingMember {
     pub status: AgentStatus,
 }
 
-/// The names of the environment variables that the call helper reads. Names
-/// only: the briefing has no way to carry a value of the office.
+/// How the agent runs the call helper, and the names of the environment
+/// variables that the helper reads. Names only: the briefing has no way to
+/// carry a value of the office.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HelperVariables {
-    pub cli: String,
+pub struct CallHelperFacts {
+    /// The words of a shell that start the helper.
+    pub command: String,
     pub agent_token: String,
     pub server_file: String,
 }
@@ -121,7 +123,7 @@ pub struct BriefingFacts {
     /// The direct members that are not archived, in tree order.
     pub members: Vec<BriefingMember>,
     pub may_direct: bool,
-    pub helper: HelperVariables,
+    pub helper: CallHelperFacts,
     /// The language to use with the person (0099); `None` adds no line.
     pub language: Option<AgentLanguage>,
     /// The pinned entries in the reach of the agent, the ones to name first at
@@ -153,7 +155,7 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
         members: members_part(facts, &shown),
         rules: rule_lines(facts),
         language: facts.language.map(language_line),
-        requests: request_parts(&facts.helper.cli),
+        requests: request_parts(&facts.helper.command),
         memory: facts
             .memory
             .as_deref()
@@ -242,8 +244,8 @@ fn rule_lines(facts: &BriefingFacts) -> Vec<String> {
     vec![
         MESSAGING_RULE.to_owned(),
         format!(
-            "Office channel: run \"${}\" agent-call <request> [<json fields>]. It reads {} and {}.",
-            helper.cli, helper.agent_token, helper.server_file
+            "Office channel: run {} agent-call <request> [<json fields>]. It reads {} and {}.",
+            helper.command, helper.agent_token, helper.server_file
         ),
     ]
 }
@@ -255,9 +257,9 @@ fn language_line(language: AgentLanguage) -> String {
     )
 }
 
-fn example_call(cli_variable: &str, request: &str, fields: Option<&str>) -> String {
+fn example_call(helper_command: &str, request: &str, fields: Option<&str>) -> String {
     let fields = fields.map_or_else(String::new, |fields| format!(" '{fields}'"));
-    format!("Example: \"${cli_variable}\" agent-call {request}{fields}")
+    format!("Example: {helper_command} agent-call {request}{fields}")
 }
 
 /// The titles stand in visible form, so a line break in one starts no line of
@@ -280,8 +282,9 @@ fn memory_part(
 }
 
 fn memory_requests(facts: &BriefingFacts) -> Vec<RequestPart> {
-    let call =
-        |request: &str, fields: &str| Some(example_call(&facts.helper.cli, request, Some(fields)));
+    let call = |request: &str, fields: &str| {
+        Some(example_call(&facts.helper.command, request, Some(fields)))
+    };
     // A CEO names the scope of an add; any other agent has one of its own.
     let add_fields = if facts.role == BriefingRole::Ceo {
         r#"{"title":"<title>","text":"<text>","kind":"fact","scope":{"project_id":"<id>"}}"#
@@ -316,9 +319,9 @@ fn memory_requests(facts: &BriefingFacts) -> Vec<RequestPart> {
     ]
 }
 
-fn request_parts(cli_variable: &str) -> Vec<RequestPart> {
+fn request_parts(helper_command: &str) -> Vec<RequestPart> {
     let call =
-        |request: &str, fields: Option<&str>| Some(example_call(cli_variable, request, fields));
+        |request: &str, fields: Option<&str>| Some(example_call(helper_command, request, fields));
     vec![
         RequestPart {
             line: "- agent.whoami: who you are and who you can reach.".to_owned(),
