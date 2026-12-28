@@ -61,6 +61,10 @@ const GREEN_HUE = { from: 90, to: 150 };
 const TINT_OPACITY = 0.15;
 const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
 const HOVER_OPACITY = 0.85;
+// The ground of a project group is the main text at this part over a surface.
+const GROUP_OPACITY =
+  Number(/--group:[^;]*var\(--fg\) (\d+)%/.exec(tokensCss)?.[1]) / 100;
+const GROUP_BACKS = ["bg", "s1", "card"] as const;
 // A selected row (s2) stands apart from the ground, sidebar, and cards under it.
 const SELECTION_MINIMUM = 1.12;
 const SELECTION_BACKS = ["bg", "s1", "card"] as const;
@@ -291,6 +295,19 @@ describe("palette schemes", () => {
           for (const surface of [...TEXT_SURFACES, ...SCENE_TEXT_SURFACES]) {
             expectRatio("fg", surface, TEXT_MINIMUM);
             expectRatio("mut", surface, TEXT_MINIMUM);
+          }
+        });
+
+        test("the texts of a project group reach 4.5:1 on its ground (0114/FR-001)", () => {
+          for (const surface of GROUP_BACKS) {
+            const ground = blend(scheme.fg, scheme[surface], GROUP_OPACITY);
+            const unreadable = ["fg", "mut"].filter(
+              (token) => contrastRatio(color(token), ground) < TEXT_MINIMUM,
+            );
+            expect({ surface, unreadable }).toEqual({
+              surface,
+              unreadable: [],
+            });
           }
         });
 

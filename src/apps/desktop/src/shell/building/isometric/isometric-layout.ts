@@ -105,13 +105,16 @@ const ROOM_PADDING = 12;
 const FLOOR_GAP = 20;
 
 /**
- * The frame around the floors of a project (0114/FR-001), in CSS px: its label
- * stands on its top line, above the first floor and the sign that can rise over it, and
- * its sides lie in the padding of the view, so no floor gets narrower.
+ * The ground under the floors of a project (0114/FR-001), in CSS px: its
+ * header stands above the first floor and the sign that can rise over it, in
+ * line with the captions, and its sides lie in the padding of the view, so no
+ * floor gets narrower.
  */
-const FRAME_LABEL_HEIGHT_PX = 20;
-const FRAME_HEAD_PX = 26;
-const FRAME_FOOT_PX = 8;
+const FRAME_HEADER_HEIGHT_PX = 20;
+const FRAME_HEADER_TOP_PX = 8;
+const FRAME_HEADER_INSET_PX = 20;
+const FRAME_HEAD_PX = 34;
+const FRAME_FOOT_PX = 10;
 const FRAME_OUTSET_PX = 10;
 
 const WALL_HEIGHT = 70;
@@ -306,13 +309,13 @@ export interface DepthRange {
   far: number;
 }
 
-/** The frame around the floors of one project, on screen (0114/FR-001). */
+/** The ground under the floors of one project, on screen (0114/FR-001). */
 export interface ProjectFrame {
   id: string;
   label: string;
-  /** From the middle of its label, which stands on the top line, to its bottom line. */
   box: ScreenBox;
-  labelHeight: number;
+  /** The line at the top of the box that the label may fill. */
+  header: ScreenBox;
 }
 
 export interface IsometricLayout {
@@ -1727,20 +1730,21 @@ function depthRangeOf(placed: readonly PlacedFloor[]): DepthRange {
 function projectFrameOf(
   { id, label }: ProjectGroup,
   first: IsometricFloor,
-  labelTop: number,
+  top: number,
   bottom: number,
 ): ProjectFrame {
-  const top = labelTop + FRAME_LABEL_HEIGHT_PX / 2;
+  const left = first.left - FRAME_OUTSET_PX;
+  const width = first.width + 2 * FRAME_OUTSET_PX;
   return {
     id,
     label,
-    box: {
-      left: first.left - FRAME_OUTSET_PX,
-      top,
-      width: first.width + 2 * FRAME_OUTSET_PX,
-      height: bottom - top,
+    box: { left, top, width, height: bottom - top },
+    header: {
+      left: left + FRAME_HEADER_INSET_PX,
+      top: top + FRAME_HEADER_TOP_PX,
+      width: width - 2 * FRAME_HEADER_INSET_PX,
+      height: FRAME_HEADER_HEIGHT_PX,
     },
-    labelHeight: FRAME_LABEL_HEIGHT_PX,
   };
 }
 
@@ -1760,13 +1764,13 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
     ),
   );
   let top = 0;
-  let labelTop = 0;
+  let frameTop = 0;
   for (const floor of building.floors) {
     const group = groupByFloorId.get(floor.id);
     const plan = floorPlanOf(floor, width);
     const left = (width - plan.roomWidth) / 2;
     if (group?.floors[0].id === floor.id) {
-      labelTop = top;
+      frameTop = top;
       top += FRAME_HEAD_PX + signRiseOf(floor, plan, left);
     }
     const isPinned = isFloorPinned(flat, floor);
@@ -1776,7 +1780,7 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
     if (group?.floors.at(-1)?.id === floor.id) {
       const first = placed[placed.length - group.floors.length].floor;
       top += FRAME_FOOT_PX;
-      projectFrames.push(projectFrameOf(group, first, labelTop, top));
+      projectFrames.push(projectFrameOf(group, first, frameTop, top));
     }
     top += FLOOR_GAP;
   }

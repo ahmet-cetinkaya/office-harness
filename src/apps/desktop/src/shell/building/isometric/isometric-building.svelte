@@ -60,6 +60,7 @@
   import type { SceneFailure } from "./scene-state";
   import type { ActionEntry } from "../../../modules/audit";
   import ProjectFrames from "./project-frames.svelte";
+  import ProjectHeaders from "./project-headers.svelte";
   import SignalLayer from "./signal-layer.svelte";
 
   interface Props {
@@ -126,6 +127,7 @@
   let root = $state<HTMLElement | null>(null);
   let canvas = $state<HTMLCanvasElement | null>(null);
   let scrollingFloors = $state<HTMLElement | null>(null);
+  let scrollingFrames = $state<HTMLElement | null>(null);
   let scene = $state.raw<OfficeScene | null>(null);
   /** True once the scene has drawn a frame, so a signal has desks to run between. */
   let hasDrawnFrame = $state(false);
@@ -282,19 +284,16 @@
     drawScene(view, nowMs);
   }
 
-  // The floors that scroll under the pinned CEO floor hide there, as the
-  // scene hides them under its band.
+  // The floors that scroll under the pinned CEO floor hide there with the
+  // ground of their projects, as the scene hides them under its band.
   function clipUnderPinnedFloor(viewTop: number): void {
-    if (scrollingFloors === null) return;
-    if (layout.pinnedHeight === 0) {
-      scrollingFloors.style.removeProperty("clip-path");
-      return;
-    }
     const top = `${Math.max(0, viewTop)}px`;
-    scrollingFloors.style.setProperty(
-      "clip-path",
-      `inset(${top} ${CLIP_OUTSET} ${CLIP_OUTSET} ${CLIP_OUTSET})`,
-    );
+    const clipPath =
+      layout.pinnedHeight === 0
+        ? ""
+        : `inset(${top} ${CLIP_OUTSET} ${CLIP_OUTSET} ${CLIP_OUTSET})`;
+    for (const layer of [scrollingFrames, scrollingFloors])
+      layer?.style.setProperty("clip-path", clipPath);
   }
 
   // A drawing runs in a display frame, where no error boundary catches it,
@@ -603,6 +602,14 @@
   style:height="{layout.height}px"
   data-isometric-building
 >
+  <!-- Before the canvas, so that the scene draws over the ground of a project. -->
+  <div
+    bind:this={scrollingFrames}
+    class="pointer-events-none absolute inset-x-0 bottom-0"
+    style:top="{ceoHeight}px"
+  >
+    <ProjectFrames frames={layout.projectFrames} offset={ceoHeight} />
+  </div>
   <canvas
     bind:this={canvas}
     aria-hidden="true"
@@ -639,7 +646,7 @@
     style:height="{layout.height - ceoHeight}px"
     style:--pinned-height="{headerHeight + layout.pinnedHeight}px"
   >
-    <ProjectFrames frames={layout.projectFrames} offset={ceoHeight} />
+    <ProjectHeaders frames={layout.projectFrames} offset={ceoHeight} />
     <!-- The groups take no place of their own: each floor stands where the layout puts it. -->
     {#each projectGroups as group (group.id)}
       <div role="group" aria-label={group.accessibleName}>
