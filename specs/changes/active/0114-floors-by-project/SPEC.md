@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: office-scene
 supersedes: 0005/FR-003, 0032/A9, 0032/FR-004, 0032/SC-001, 0040/FR-001, 0051/FR-008, 0064/A10, 0064/FR-007, 0064/PB-2, 0064/SC-007
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-28
 ---
 
 # 0114: Teams of one project stand together
