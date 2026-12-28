@@ -67,8 +67,9 @@
   );
 
   /**
-   * A name starts at 8 letters and takes the free width up to its length, so
-   * in a narrow row the words beside it are cut before the name is.
+   * A name starts at 8 letters and takes the free width up to its length. In
+   * a narrow row a longer name goes down to 8 letters first, then the words
+   * beside it are cut.
    */
   const NAME_WIDTH = "max-w-max shrink-0 grow basis-[8ch] truncate";
   /** Longer texts beside the name share the free width with it. */

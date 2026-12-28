@@ -455,7 +455,13 @@
   );
   $effect.pre(() => {
     void shownPageKey;
-    untrack(() => scrollArea)?.scrollTo(0, 0);
+    const area = untrack(() => scrollArea);
+    if (area === null) return;
+    // While an agent shows alone the area is hidden, and a hidden area keeps
+    // its old place. It has a box for this step only and is never painted.
+    area.style.display = "flex";
+    area.scrollTo(0, 0);
+    area.style.removeProperty("display");
   });
   let topBar = $state<HTMLElement | null>(null);
 

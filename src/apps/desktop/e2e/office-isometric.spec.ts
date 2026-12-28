@@ -497,9 +497,15 @@ test("FR-002: the plate text is at least 11 CSS px tall in the Isometric style",
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(PLATE_TEXT_MIN_PX);
 });
 
-test("FR-002: the longest status stays whole on the plate, and inside it in a wide system font", async ({
+/** "waiting for input" in the bold DejaVu Sans, one of the widest fonts. */
+const WIDEST_STATUS_PX = 113.5;
+/** The outline of a desk that needs the person, with its offset. */
+const RING_PX = 4;
+
+test("FR-002: the longest status is whole on the plate also in a wide system font, and no ring touches the next one", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
   const { agents, hierarchy } = company(TWELVE_AGENTS);
   await openWindow(page, {
     agents: agents.map((one) => ({ ...one, status: "waiting_for_input" })),
@@ -523,10 +529,37 @@ test("FR-002: the longest status stays whole on the plate, and inside it in a wi
   expect(usual.isCut).toBe(false);
   expect(usual.pastPlate).toBeLessThan(0);
 
+  // The width of that font, on a machine with any fonts.
+  const spacing = await status.evaluate((text, wanted) => {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const usualWidth = range.getBoundingClientRect().width;
+    return (wanted - usualWidth) / text.textContent!.length;
+  }, WIDEST_STATUS_PX);
   await page.addStyleTag({
-    content: "[data-plate-status] { letter-spacing: 1.5px }",
+    content: `[data-plate-status] { letter-spacing: ${spacing}px }`,
   });
-  expect((await measure()).pastPlate).toBeLessThan(0);
+  const wide = await measure();
+  expect(wide.isCut).toBe(false);
+  expect(wide.pastPlate).toBeLessThan(0);
+
+  const plates = await page.locator("[data-sign='ring']").evaluateAll((all) =>
+    all.map((plate) => {
+      const { left, right, top } = plate.getBoundingClientRect();
+      return { left, right, top };
+    }),
+  );
+  let neighbours = 0;
+  for (const plate of plates) {
+    for (const next of plates) {
+      if (next.left <= plate.left || Math.abs(next.top - plate.top) > 34) {
+        continue;
+      }
+      neighbours += 1;
+      expect(next.left - plate.right).toBeGreaterThan(2 * RING_PX);
+    }
+  }
+  expect(neighbours).toBeGreaterThan(0);
 });
 
 test("FR-002: the plate of the desk in front shows on top, and the focused desk over all", async ({

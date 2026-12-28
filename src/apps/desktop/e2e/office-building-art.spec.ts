@@ -111,3 +111,28 @@ test("a view opens at its top, wherever the view before it was scrolled", async 
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   expect(await scrollTop()).toBe(0);
 });
+
+test("a view chosen while an agent shows alone opens at its top", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 300 });
+  await openWindow(page, OFFICE);
+  const area = page.locator("[data-scroll-area]");
+  await openView(page, "Organization");
+  await expect(page.getByRole("treeitem").first()).toBeVisible();
+  const scrolled = await area.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+    return node.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  await page
+    .getByRole("treeitem", { name: /^[^,]+, / })
+    .last()
+    .click();
+  await expect(area).toBeHidden();
+
+  await openView(page, "Settings");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+
+  expect(await area.evaluate((node) => node.scrollTop)).toBe(0);
+});

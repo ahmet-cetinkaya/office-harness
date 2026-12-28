@@ -493,7 +493,7 @@
 {#snippet captionName(name: string)}
   {#if name.length > SHORT_NAME_LETTERS}
     <span
-      class="max-w-max shrink-0 basis-[3.5em] truncate"
+      class="max-w-max shrink-0 basis-[4em] truncate"
       style:flex-grow={name.length}>{name}</span
     >
   {:else}
