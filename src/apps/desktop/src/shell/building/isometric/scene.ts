@@ -619,10 +619,6 @@ export function createOfficeScene(
       nameBoardTexture = atlasTexture(nameBoardCanvas);
       nameBoardMaterial.uniforms.atlas.value = nameBoardTexture;
       paintedBoardsKey = key;
-      // A test attribute: how often the names were painted (0114/SC-005).
-      canvas.dataset.nameBoardPaints = String(
-        Number(canvas.dataset.nameBoardPaints ?? 0) + 1,
-      );
     }
     nameBoardRects.forEach((rect, index) => setCellRect(mesh, index, rect));
   }
