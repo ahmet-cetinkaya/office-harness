@@ -4,7 +4,7 @@ Date: 2026-12-27. System: Linux only. The change is merged in two parts: the mem
 
 ## Verdict
 
-The behavior is in the main branch and tested. One criterion is open: SC-011 did not run with the five known programs beside each other. Claude Code used the memory in the built app; for the other four and for an unknown script only the shared way is tested, the call helper that every one of them uses.
+The behavior is in the main branch and tested. Claude Code used the memory in the built app. All five known programs and an unknown script sent the same six requests to one office and got the same answers (SC-011).
 
 ## In the built app
 
@@ -31,7 +31,7 @@ The packaged app ran against its own server in a closed box without a network. T
 | SC-008 | `memory_scopes.rs`, `office_backup.rs`, `check.tests.rs`, `memory.tests.rs` | Also two titles that are equal after a secret lost its name |
 | SC-009 | `agent_memory.rs` | 3 agents with 153 requests; the working folder of the agents is compared, not the configuration folders of the CLIs |
 | SC-010 | `text.tests.rs`, `fit.tests.rs`, `briefing_facts.tests.rs` | |
-| SC-011 | open | See the verdict |
+| SC-011 | Run in a closed box without a network, with a stand-in model: Claude Code 2.1.354, Codex 0.177.4, Gemini CLI, OpenCode 2.5.1, Pi, and a script | 6 of 6 answers of each program equal those of the script, apart from ids, names, and times. Antigravity CLI was not run, because it needs an account |
 | SC-012 | none of its own | Read in the contract and in `docs/agent-api.md` |
 
 The changed 0068/SC-009 and 0099/SC-006 have their tests in `fit.tests.rs`.
