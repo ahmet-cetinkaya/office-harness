@@ -27,7 +27,7 @@ Every form that sets the command of an agent or a template has the two fields: N
 
 The Office view shows your agents as a building: the CEO on top, one floor for each team, a desk for each agent. It has one look, the 3D office. There is no setting to change it.
 
-The teams of one project stand next to each other in one group, with the name of the project. The projects stand in the order of their names, as in the Organization view. The teams without a project stand below them, in no group. In a group, and among the teams without a project, the newest team is on top. The Floors list beside the office shows the same groups in the same order.
+The teams of one project stand next to each other on one soft ground, with the name of the project at its top. The projects stand in the order of their names, as in the Organization view. The teams without a project stand below them, on no such ground. In a project, and among the teams without a project, the newest team is on top. The Floors list beside the office shows the same projects in the same order.
 
 The floors are numbered from the bottom up, from 1, over all teams. A number names a place, not a team: when a team is added, deleted, or moved, the numbers of the floors above it change. With a project choice or a search, each floor keeps the number that it has in the whole building.
 
