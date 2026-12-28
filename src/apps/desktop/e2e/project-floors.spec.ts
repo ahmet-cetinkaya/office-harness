@@ -209,6 +209,37 @@ for (const { name, make, floors } of CHANGES) {
   });
 }
 
+for (const { target, projectId } of [
+  { target: "another project", projectId: SHOP.id },
+  { target: "no project", projectId: null },
+]) {
+  test(`FR-006: with the Floors list hidden, a focused floor without a desk keeps focus in view when its team moves to ${target}`, async ({
+    page,
+  }) => {
+    const ICON_LAYOUT = { width: 1100, height: 800 };
+    const withEmptyTeam = (project: string | null) => [
+      ...TEAMS,
+      { id: "empty", projectId: project },
+    ];
+    await page.setViewportSize(ICON_LAYOUT);
+    await openProjects(page);
+    await changeTeams(page, withEmptyTeam(GARDEN.id));
+    await expect(floorsList(page)).toHaveCount(0);
+    const floor = officeScene(page).getByRole("group", {
+      name: /^Floor \d+ · empty$/,
+    });
+    await expect(floor).toHaveAttribute("tabindex", "0");
+    await floor.focus();
+    const labelBefore = await floor.getAttribute("aria-label");
+
+    await changeTeams(page, withEmptyTeam(projectId));
+
+    await expect(floor).not.toHaveAttribute("aria-label", labelBefore!);
+    await expect(floor).toBeFocused();
+    await expect(floor).toBeInViewport();
+  });
+}
+
 for (const width of [360, 700, 1200]) {
   test(`SC-003: at ${width} px the caption cuts only two long names and keeps a part of both`, async ({
     page,
