@@ -10,6 +10,7 @@
   import { lookOf } from "../../assets/characters/character-eyes";
   import {
     floorCaption,
+    floorCaptionText,
     floorNoteText,
     type Desk as DeskModel,
     type Floor,
@@ -105,6 +106,8 @@
    * (`focus-within:z-1001`) still come over the selected one.
    */
   const SELECTED_LAYER = 900;
+  /** A name up to this length is never cut in a caption (0114/FR-004). */
+  const SHORT_NAME_LETTERS = 8;
   /** Far past the sides, so a desk card that opens past the floors stays whole. */
   const CLIP_OUTSET = "-100vmax";
   /** The attribute of the root that the theme choice sets. */
@@ -462,6 +465,15 @@
   });
 </script>
 
+<!-- A long name gives way to the counts of the caption; a short one stays whole. -->
+{#snippet captionName(name: string)}
+  <span
+    class={name.length > SHORT_NAME_LETTERS
+      ? "min-w-[5ch] truncate"
+      : "shrink-0"}>{name}</span
+  >
+{/snippet}
+
 {#snippet floorGroup(placed: IsometricFloor, offset: number)}
   {@const floor = placed.floor}
   {@const caption = floorCaption(floor)}
@@ -544,15 +556,26 @@
       </p>
     {/if}
     <p
-      class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-none font-semibold text-mut"
+      class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-[17px] font-semibold whitespace-nowrap text-mut"
       style:left="{placed.left}px"
       style:width="{placed.width}px"
+      title={floorCaptionText(caption)}
       data-floor-caption
     >
-      {caption.summary}
+      <span class="shrink-0">{caption.number}</span>
+      <span aria-hidden="true">·</span>
+      {@render captionName(caption.name)}
+      {#if caption.project !== null}
+        <span aria-hidden="true">·</span>
+        {@render captionName(caption.project)}
+      {/if}
+      <span aria-hidden="true">·</span>
+      <span class="shrink-0">{caption.agents}</span>
       {#if caption.needsYou !== null}
         <span aria-hidden="true">·</span>
-        <span class="text-fg" data-floor-needs-you>{caption.needsYou}</span>
+        <span class="shrink-0 text-fg" data-floor-needs-you
+          >{caption.needsYou}</span
+        >
       {/if}
     </p>
   </div>

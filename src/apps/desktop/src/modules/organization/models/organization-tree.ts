@@ -9,7 +9,10 @@ import {
   type Project,
 } from "../../agent";
 import {
+  byNameIgnoringCase,
+  NO_PROJECT_NAME,
   teamAgentIds,
+  teamsByProject,
   type HierarchyTree,
   type HierarchyTreeTeam,
 } from "../../hierarchy";
@@ -100,7 +103,6 @@ export interface Organization {
   isBrowsing: boolean;
 }
 
-export const NO_PROJECT_NAME = "No project";
 export const NO_TEAM_NAME = "No team";
 export const ARCHIVED_NAME = "Archived";
 export const ARCHIVED_GROUP_KEY = "archived-group";
@@ -234,26 +236,25 @@ function treeNodes(
     tempsByParent: tempsByParentId(input.agents, agentsById),
     projectIds: new Set(input.projects.map((project) => project.id)),
   };
-  const teamsByProject = groupBy(
-    [...input.tree.teams].sort((a, b) => b.created_at - a.created_at),
-    (team) => knownProjectId(team.project_id, places),
-  );
+  const projectTeams = teamsByProject(input.tree.teams, input.projects);
   const looseByProject = groupBy(looseAgents(input, places), (agent) =>
     knownProjectId(agent.project_id, places),
   );
-  const placeChildren = (projectId: string | null, isKept: boolean) => [
-    ...(teamsByProject.get(projectId) ?? []).map((team) =>
-      teamNode(team, isKept, places),
-    ),
+  const placeChildren = (
+    projectId: string | null,
+    teams: readonly HierarchyTreeTeam[],
+    isKept: boolean,
+  ) => [
+    ...teams.map((team) => teamNode(team, isKept, places)),
     ...noTeamGroup(projectId, looseByProject.get(projectId) ?? [], places),
   ];
   const ceo =
     input.tree.ceo === null ? null : placedAgent(input.tree.ceo.id, places);
-  const projectNodes = [...input.projects]
-    .sort(byNameIgnoringCase)
-    .map((project) => {
-      const isKept = choice === null || project.id === choice;
-      return {
+  const projectNodes = projectTeams.flatMap(({ project, teams }) => {
+    if (project === null) return [];
+    const isKept = choice === null || project.id === choice;
+    return [
+      {
         ...baseNode(
           `project:${project.id}`,
           "project",
@@ -261,11 +262,16 @@ function treeNodes(
           project.name,
         ),
         isKeptWhileBrowsing: isKept,
-        children: placeChildren(project.id, isKept),
-      };
-    });
+        children: placeChildren(project.id, teams, isKept),
+      },
+    ];
+  });
   // A team without agents shows here too, as it does under a project.
-  const noProjectChildren = placeChildren(null, choice === null);
+  const noProjectChildren = placeChildren(
+    null,
+    projectTeams.at(-1)?.teams ?? [],
+    choice === null,
+  );
   return [
     ...(ceo === null ? [] : [agentNode(ceo, "ceo", places, NO_PARENT)]),
     ...projectNodes,
@@ -548,10 +554,6 @@ function baseNode(
 
 function byCreation(a: Agent, b: Agent): number {
   return a.created_at - b.created_at;
-}
-
-function byNameIgnoringCase(a: { name: string }, b: { name: string }): number {
-  return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 }
 
 function groupBy<T, K>(

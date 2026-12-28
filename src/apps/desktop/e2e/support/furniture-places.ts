@@ -26,6 +26,7 @@ const layout = isometricLayout({
   building: buildBuilding({
     agents: office.agents,
     tree: office.hierarchy,
+    projects: office.projects ?? [],
     projectChoice: null,
     search,
     needsYou: [],

@@ -192,6 +192,7 @@
     buildBuilding({
       agents: office.agents,
       tree: treeSnapshot.tree,
+      projects: office.projects,
       projectChoice: choice,
       search: windowStore.state.search,
       needsYou: needsYouSnapshot.items,

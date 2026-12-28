@@ -103,6 +103,7 @@ function office(memberCount: number, temps = 0): Building {
       teams: [team("team", "lead", members)],
       unassigned: [],
     },
+    projects: [],
     projectChoice: null,
     search: "",
     needsYou: [],
@@ -416,6 +417,7 @@ describe("the desks of the scene (0051/D16)", () => {
     const building = buildBuilding({
       agents: [agent("ceo", { status })],
       tree: { ceo: { id: "ceo", role: "ceo" }, teams: [], unassigned: [] },
+      projects: [],
       projectChoice: null,
       search: "",
       needsYou: [],
@@ -927,6 +929,7 @@ describe("the reserved places of a floor (0064/D3, FR-005)", () => {
         teams: [team("team", "lead", ["m0"])],
         unassigned: [],
       },
+      projects: [],
       projectChoice: null,
       search: "",
       needsYou: [],

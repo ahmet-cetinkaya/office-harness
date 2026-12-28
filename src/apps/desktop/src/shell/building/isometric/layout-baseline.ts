@@ -91,6 +91,7 @@ function buildingOf(office: BaselineOffice): Building {
       teams,
       unassigned: [],
     },
+    projects: [],
     projectChoice: null,
     search: "",
     needsYou: [],
