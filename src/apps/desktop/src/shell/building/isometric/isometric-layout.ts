@@ -95,7 +95,7 @@ export const DEPTH_TO_SCREEN = Math.sin(PITCH_RADIANS);
  */
 export const BACK_WALL_SHRINK = 0.75;
 
-/** One desk column on screen: the widest plate, 140 CSS px, and a gap. */
+/** One desk column on screen: the widest plate with its ring, 142 CSS px, and a gap. */
 export const ISOMETRIC_COLUMN_WIDTH = 144;
 /**
  * The world width of a desk column: even at the back wall it shows a column
@@ -1085,8 +1085,9 @@ function memberAreaOf(
  * classes (`desk.svelte`) and as a local inset (`isometric-building.svelte`);
  * an e2e probe fails when a class and its constant drift apart (0064/OD-16).
  */
-/** `p-1` of the desk button. */
-const DESK_BUTTON_PADDING_PX = 4;
+/** `px-[3px]` and `py-1` of the desk button. */
+const DESK_BUTTON_PADDING_X_PX = 3;
+const DESK_BUTTON_PADDING_Y_PX = 4;
 /** `max-w-35` and `min-w-24` of the desk button. */
 const DESK_BUTTON_MAX_WIDTH_PX = 140;
 const DESK_BUTTON_MIN_WIDTH_PX = 96;
@@ -1097,7 +1098,7 @@ const PLATE_HEIGHT_PX = 34;
 const PLATE_MIN_WIDTH_PX = 91;
 /** The plate fills the button's content box at the most. */
 const PLATE_MAX_WIDTH_PX =
-  DESK_BUTTON_MAX_WIDTH_PX - 2 * DESK_BUTTON_PADDING_PX;
+  DESK_BUTTON_MAX_WIDTH_PX - 2 * DESK_BUTTON_PADDING_X_PX;
 /** `border` and `px-2` of the plate, and `leading-4` of its lines. */
 const PLATE_BORDER_PX = 1;
 const PLATE_PADDING_X_PX = 8;
@@ -1183,9 +1184,9 @@ function focusMarkBoxesOf(art: ScreenBox): ScreenBox[] {
   const center = centerXOf(art);
   const widest = DESK_BUTTON_MAX_WIDTH_PX / 2;
   const narrowest = DESK_BUTTON_MIN_WIDTH_PX / 2;
-  const buttonTop = art.top - DESK_BUTTON_PADDING_PX;
+  const buttonTop = art.top - DESK_BUTTON_PADDING_Y_PX;
   const buttonBottom =
-    plateTopOf(art) + PLATE_HEIGHT_PX + DESK_BUTTON_PADDING_PX;
+    plateTopOf(art) + PLATE_HEIGHT_PX + DESK_BUTTON_PADDING_Y_PX;
   const sideBand = (left: number): ScreenBox => ({
     left,
     top: buttonTop - reach,
