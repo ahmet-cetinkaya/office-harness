@@ -824,9 +824,10 @@
   // left earlier does not take the focus back. A floor that moves to another
   // place or project group replaces or moves its desks in the same way, and
   // its focused desk also stays in view (0114/FR-006). So does a building that
-  // gets another height, as at the width where the floors get their boards. A
-  // floor without a desk is a tab stop of its own while the Floors list is
-  // hidden (0075/FR-010).
+  // gets another height, as at the width where the floors get their boards, and
+  // a view whose header or pinned CEO floor covers more of its top, as when the
+  // header gets a second row. A floor without a desk is a tab stop of its own
+  // while the Floors list is hidden (0075/FR-010).
   let deskHadFocus = false;
   let focusedFloorId: string | undefined;
   let wasFocusShown = false;
@@ -839,6 +840,8 @@
       building.floors.map((floor) => floor.id),
       shownDeskIds,
       isometric?.height,
+      isometric?.pinnedHeight,
+      headerHeight,
     ]),
   );
 
