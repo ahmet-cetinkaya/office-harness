@@ -152,11 +152,8 @@ describe("isometricLayout (0051/D4)", () => {
     const [ceo, teamFloor] = layout.floors;
     expect(ceo.top).toBe(0);
     expect(teamFloor.top).toBeGreaterThan(ceo.top + ceo.height);
-    const [{ box }] = layout.projectFrames;
-    expect(box.top + box.height).toBeGreaterThan(
-      teamFloor.top + teamFloor.height,
-    );
-    expect(layout.height).toBeCloseTo(box.top + box.height);
+    expect(layout.projectFrames).toEqual([]);
+    expect(layout.height).toBeCloseTo(teamFloor.top + teamFloor.height);
   });
 
   test("the keys follow the rows from the back: the lead first, then the members beside its room", () => {
@@ -1404,20 +1401,19 @@ describe("the project frames and the name boards (0114)", () => {
     return { left, top, width, height };
   }
 
-  test("one frame holds the floors of each project and no other floor", () => {
+  test("one frame holds the floors of each project and no other floor, not that of a team without a project", () => {
     for (const width of [NARROW, WIDE]) {
       const layout = layoutOf(projectOffice(), width);
       expect(layout.projectFrames.map(({ label }) => label)).toEqual([
         "Garden",
         "Shop",
-        "No project",
       ]);
       const heldFloors = layout.projectFrames.map(({ box }) =>
         layout.floors
           .filter((floor) => screenBoxesOverlap(box, floorBoxOf(floor)))
           .map(({ floor }) => floor.id),
       );
-      expect(heldFloors).toEqual([["ops", "web"], ["pay"], ["tools"]]);
+      expect(heldFloors).toEqual([["ops", "web"], ["pay"]]);
       for (const { box, labelHeight } of layout.projectFrames) {
         for (const floor of layout.floors) {
           const { top, left, width: floorWidth, height, sign } = floor;
