@@ -9,11 +9,11 @@ import { hashText, seededPicker } from "./prop-identity";
 
 /*
  * The paper notes on the cork boards of the team floors (0115): one note for
- * each task, in four columns as in the Tasks view. A column that holds more
- * notes than its grid has places pins them at random, over and between each
- * other. The place and the turn of a note come from the id of its card alone,
- * so a crowded note stays where it is when another card changes, and every
- * window shows the same board.
+ * each task, in four columns as in the Tasks view. The first notes of a column
+ * stand in its grid. The notes beyond the grid are pinned at random, over and
+ * between the ones in it. The place and the turn of such a note come from the
+ * id of its card alone, so it stays where it is when another card changes, and
+ * every window shows the same board.
  */
 
 /** The tasks on one board, and the front of its cork. */
@@ -37,10 +37,14 @@ export interface PinnedNote {
 export const NOTE_WIDTH_PX = 11;
 export const NOTE_HEIGHT_PX = 10;
 const NOTE_GAP_PX = 2;
+const COLUMN_STEP_PX = NOTE_WIDTH_PX + NOTE_GAP_PX;
+const ROW_STEP_PX = NOTE_HEIGHT_PX + NOTE_GAP_PX;
 const CORK_PADDING_PX = 1;
 const COLUMN_GAP_PX = 5;
 const GRID_TURN_DEGREES = 4;
-const CROWD_TURN_DEGREES = 16;
+const LOOSE_TURN_DEGREES = 16;
+/** How far a loose note hangs from the middle of its gap, to each side. */
+const GAP_SPREAD_PX = 2;
 
 interface FaceSize {
   width: number;
@@ -68,38 +72,72 @@ function fitCount(space: number, size: number): number {
   return Math.max(1, Math.floor((space + NOTE_GAP_PX) / (size + NOTE_GAP_PX)));
 }
 
+/** The ordered places of a column, beside and under each other. */
+interface NoteGrid {
+  area: ColumnArea;
+  notesPerRow: number;
+  rowCount: number;
+  /** The left edge of the first note of a row. */
+  left: number;
+}
+
+function noteGridOf(area: ColumnArea): NoteGrid {
+  const notesPerRow = fitCount(area.width, NOTE_WIDTH_PX);
+  const rowWidth = notesPerRow * COLUMN_STEP_PX - NOTE_GAP_PX;
+  return {
+    area,
+    notesPerRow,
+    rowCount: fitCount(area.height, NOTE_HEIGHT_PX),
+    left: area.left + (area.width - rowWidth) / 2,
+  };
+}
+
 /** A number from -1 to 1. */
 function signed(pick: () => number): number {
   return 2 * pick() - 1;
 }
 
-function gridNote(
-  cardId: string,
-  index: number,
-  notesPerRow: number,
-  area: ColumnArea,
-): Omit<PinnedNote, "status"> {
+type NotePlace = Omit<PinnedNote, "status">;
+
+function gridNote(cardId: string, index: number, grid: NoteGrid): NotePlace {
   const pick = seededPicker(hashText(cardId));
-  const rowWidth = notesPerRow * (NOTE_WIDTH_PX + NOTE_GAP_PX) - NOTE_GAP_PX;
-  const left = area.left + (area.width - rowWidth) / 2;
-  const column = index % notesPerRow;
-  const row = Math.floor(index / notesPerRow);
+  const column = index % grid.notesPerRow;
+  const row = Math.floor(index / grid.notesPerRow);
   return {
-    x: left + column * (NOTE_WIDTH_PX + NOTE_GAP_PX) + NOTE_WIDTH_PX / 2,
-    y: area.top + row * (NOTE_HEIGHT_PX + NOTE_GAP_PX) + NOTE_HEIGHT_PX / 2,
+    x: grid.left + column * COLUMN_STEP_PX + NOTE_WIDTH_PX / 2,
+    y: grid.area.top + row * ROW_STEP_PX + NOTE_HEIGHT_PX / 2,
     turn: GRID_TURN_DEGREES * signed(pick),
   };
 }
 
-function crowdNote(
-  cardId: string,
-  area: ColumnArea,
-): Omit<PinnedNote, "status"> {
+/** A place near the middle of one of the gaps between `count` notes, `step` apart. */
+function placeAtGap(
+  pick: () => number,
+  start: number,
+  count: number,
+  step: number,
+): number {
+  const gap = 1 + Math.floor(pick() * (count - 1));
+  return start + gap * step - NOTE_GAP_PX / 2 + GAP_SPREAD_PX * signed(pick);
+}
+
+/**
+ * A note beyond the grid. It hangs over a gap between two rows or two notes of
+ * a row, anywhere along that gap, so that it never hides one of them alone.
+ */
+function looseNote(cardId: string, grid: NoteGrid): NotePlace {
+  const { area, notesPerRow, rowCount, left } = grid;
   const pick = seededPicker(hashText(cardId));
+  const isOverColumnGap = notesPerRow > 1 && (rowCount === 1 || pick() < 0.5);
+  const isOverRowGap = !isOverColumnGap && rowCount > 1;
   return {
-    x: area.left + NOTE_WIDTH_PX / 2 + pick() * (area.width - NOTE_WIDTH_PX),
-    y: area.top + NOTE_HEIGHT_PX / 2 + pick() * (area.height - NOTE_HEIGHT_PX),
-    turn: CROWD_TURN_DEGREES * signed(pick),
+    x: isOverColumnGap
+      ? placeAtGap(pick, left, notesPerRow, COLUMN_STEP_PX)
+      : area.left + NOTE_WIDTH_PX / 2 + pick() * (area.width - NOTE_WIDTH_PX),
+    y: isOverRowGap
+      ? placeAtGap(pick, area.top, rowCount, ROW_STEP_PX)
+      : area.top + NOTE_HEIGHT_PX / 2 + pick() * (area.height - NOTE_HEIGHT_PX),
+    turn: LOOSE_TURN_DEGREES * signed(pick),
   };
 }
 
@@ -110,18 +148,16 @@ export function pinnedNotesOf(
 ): PinnedNote[] {
   if (tasks === null) return [];
   return COLUMNS.flatMap(({ status }, column) => {
-    const area = columnAreaOf(column, face);
-    const notesPerRow = fitCount(area.width, NOTE_WIDTH_PX);
-    const places = notesPerRow * fitCount(area.height, NOTE_HEIGHT_PX);
+    const grid = noteGridOf(columnAreaOf(column, face));
+    const places = grid.notesPerRow * grid.rowCount;
     // Done cards stay on the Tasks view for good, so the board shows the
-    // newest that its grid holds and never crowds them (0115/FR-003).
+    // newest that its grid holds and none beyond it (0115/FR-003).
     const ids = status === "done" ? tasks.done.slice(-places) : tasks[status];
-    const isCrowded = ids.length > places;
     return ids.map((cardId, index) => ({
       status,
-      ...(isCrowded
-        ? crowdNote(cardId, area)
-        : gridNote(cardId, index, notesPerRow, area)),
+      ...(index < places
+        ? gridNote(cardId, index, grid)
+        : looseNote(cardId, grid)),
     }));
   });
 }

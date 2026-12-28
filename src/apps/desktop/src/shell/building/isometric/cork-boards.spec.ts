@@ -96,16 +96,36 @@ describe("pinnedNotesOf (0115)", () => {
     }
   });
 
-  test("one note more than the grid holds makes the column crowded, inside its place", () => {
-    const crowded = pinnedNotesOf(tasksOf({ todo: 200 }), FACE);
-    expect(crowded).toHaveLength(200);
-    expect(overlappingPairsOf(crowded)).toBeGreaterThan(0);
+  test("the notes beyond the grid hang loose over the others, and the first ones stay in order", () => {
+    const full = pinnedNotesOf(tasksOf({ todo: PLACES }), FACE);
+    const crowded = pinnedNotesOf(tasksOf({ todo: PLACES + 1 }), FACE);
+    expect(crowded.slice(0, PLACES)).toEqual(full);
+    const [loose] = crowded.slice(PLACES);
+    expect(overlappingPairsOf([...full, loose])).toBeGreaterThan(0);
+  });
+
+  test("every note hangs inside its column, at every width of the cork", () => {
     for (const face of [FACE, NARROWEST_FACE]) {
-      for (const { x, y } of pinnedNotesOf(tasksOf({ todo: 200 }), face)) {
+      const notes = pinnedNotesOf(tasksOf({ todo: 200 }), face);
+      expect(notes).toHaveLength(200);
+      for (const { x, y } of notes) {
         expect(x).toBeGreaterThanOrEqual(NOTE_WIDTH_PX / 2);
         expect(x).toBeLessThanOrEqual(face.width / 4);
         expect(y).toBeGreaterThanOrEqual(NOTE_HEIGHT_PX / 2);
         expect(y).toBeLessThanOrEqual(face.height - NOTE_HEIGHT_PX / 2);
+      }
+    }
+  });
+
+  test("one loose note hides no other note, whatever its card is", () => {
+    const grid = pinnedNotesOf(tasksOf({ todo: PLACES }), FACE);
+    const ids = idsOf("todo", PLACES);
+    for (const extraId of idsOf("extra", 500)) {
+      const tasks = { ...NO_TASKS, todo: [...ids, extraId] };
+      const loose = pinnedNotesOf(tasks, FACE)[PLACES];
+      for (const note of grid) {
+        const apart = Math.hypot(loose.x - note.x, loose.y - note.y);
+        expect(apart).toBeGreaterThan(2);
       }
     }
   });
@@ -119,11 +139,19 @@ describe("pinnedNotesOf (0115)", () => {
     expect(notes).toEqual(pinnedNotesOf(last, FACE));
   });
 
-  test("a change of one card moves no other note of a crowded column", () => {
+  test("when a card leaves the grid, the next ones move up, and no other loose note moves", () => {
     const before = tasksOf({ todo: 40 });
     const after = { ...before, todo: before.todo.slice(1) };
+    const looseBefore = pinnedNotesOf(before, FACE).slice(PLACES + 1);
+    const looseAfter = pinnedNotesOf(after, FACE).slice(PLACES);
+    expect(looseAfter).toEqual(looseBefore);
+  });
+
+  test("a change of a loose card moves no other note", () => {
+    const before = tasksOf({ todo: 40 });
+    const after = { ...before, todo: before.todo.slice(0, -1) };
     expect(pinnedNotesOf(after, FACE)).toEqual(
-      pinnedNotesOf(before, FACE).slice(1),
+      pinnedNotesOf(before, FACE).slice(0, -1),
     );
   });
 });
