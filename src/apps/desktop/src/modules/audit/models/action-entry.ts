@@ -198,6 +198,29 @@ export function resultText(result: string): string {
   return result === ACTION_OK ? "Succeeded" : `Failed: ${result}`;
 }
 
+/** The actions that start the program of an agent. */
+const START_ACTIONS: readonly string[] = [
+  "start",
+  "new_task",
+  "continue",
+  "wake",
+];
+
+/**
+ * Why the last start of an agent failed; null when it succeeded or when the
+ * agent was never started. The entries are oldest first.
+ */
+export function failedStartReason(
+  entries: readonly ActionEntry[],
+): string | null {
+  const lastStart = entries
+    .filter(({ action }) => START_ACTIONS.includes(action))
+    .at(-1);
+  return lastStart === undefined || lastStart.result === ACTION_OK
+    ? null
+    : visibleDetail(lastStart.result);
+}
+
 /** Adds an entry that is not in the list yet, newest last. */
 export function mergeEntry(
   entries: ActionEntry[],

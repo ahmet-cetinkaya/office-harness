@@ -55,6 +55,8 @@
     sleep?: SleepController;
     /** False keeps the keyboard focus where it is when the terminal attaches. */
     shouldFocus?: boolean;
+    /** Why the last start failed, for an agent that has no terminal yet. */
+    failedStartReason?: string | null;
     /** Starts the agent; without it an agent that never ran has no Start here. */
     onstart?: () => void;
     /** True while the office works on another request; Start waits then. */
@@ -69,6 +71,7 @@
     status,
     sleep,
     shouldFocus = true,
+    failedStartReason = null,
     onstart,
     isBusy = false,
   }: Props = $props();
@@ -467,7 +470,9 @@
     {#if isAsleep}
       The agent is asleep. The terminal shows the output of its last session.
     {:else if !isRunning && hasNeverRun}
-      The agent has not run yet. Start it to see its terminal.
+      {failedStartReason === null
+        ? "The agent has not run yet. Start it to see its terminal."
+        : `The last start failed: ${failedStartReason}`}
       {#if onstart !== undefined}
         <Button size="compact" disabled={isBusy} onclick={onstart}
           >Start agent</Button

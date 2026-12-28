@@ -8,6 +8,7 @@
     programOf,
     type Agent,
   } from "../../modules/agent";
+  import { failedStartReason } from "../../modules/audit";
   import { ArchiveDialog } from "../../modules/organization";
   import type { FailureText, Hold } from "../../modules/hold";
   import type { NeedsYouRow } from "../../modules/needs-you";
@@ -325,6 +326,7 @@
           status={agent.status}
           sleep={store.sleep}
           shouldFocus={shouldFocusTerminal}
+          failedStartReason={failedStartReason(office.details?.actions ?? [])}
           isBusy={office.isBusy}
           onstart={() => void store.office.controller.startAgent(agent.id)}
         />

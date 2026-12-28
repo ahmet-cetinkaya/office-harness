@@ -5,6 +5,7 @@ import {
   actorText,
   actionText,
   detailText,
+  failedStartReason,
   mergeEntry,
   resultText,
   visibleDetail,
@@ -341,5 +342,33 @@ describe("the words of an action", () => {
     expect(recorded.filter((kind) => !/^[A-Z]/.test(actionText(kind)))).toEqual(
       [],
     );
+  });
+});
+
+describe("failedStartReason", () => {
+  const started = (
+    id: number,
+    action: string,
+    result: string,
+  ): ActionEntry => ({
+    ...entry(id),
+    action,
+    result,
+  });
+
+  test("the reason is of the last start only", () => {
+    const failed = started(2, "start", "no program ghost");
+    expect(failedStartReason([])).toBeNull();
+    expect(failedStartReason([started(1, "create", "ok")])).toBeNull();
+    expect(
+      failedStartReason([
+        started(1, "start", "ok"),
+        failed,
+        started(3, "hold", "ok"),
+      ]),
+    ).toBe("no program ghost");
+    expect(
+      failedStartReason([failed, started(3, "continue", "ok")]),
+    ).toBeNull();
   });
 });
