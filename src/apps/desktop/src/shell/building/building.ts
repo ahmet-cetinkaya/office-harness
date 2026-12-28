@@ -255,9 +255,10 @@ export function floorCaptionText(caption: FloorCaption): string {
 
 /**
  * The building of 0032: the CEO floor, the team floors in project groups
- * (0114), numbered from the bottom up from 1, and the No team floor. The CEO floor always shows; any other floor shows only while at
- * least one of its desks matches the project choice and the search, and the
- * floor of a team without agents while the choice has it and no search runs.
+ * (0114), numbered from the bottom up from 1, and the No team floor. The CEO
+ * floor always shows; any other floor shows only while at least one of its
+ * desks matches the project choice and the search, and the floor of a team
+ * without agents while the choice has it and no search runs.
  */
 export function buildBuilding(input: BuildingInput): Building {
   const {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// 0114: the frame around the floors of a project, and the board on the wall of
+// 0114: the ground under the floors of a project, and the board on the wall of
 // a team floor with the names of its team and project. The board is a part of
 // the drawing, so the tests read what the page writes into its picture.
 
@@ -27,6 +27,11 @@ const NAMES_FROM_THE_TOP = [
 ];
 /** With the agent region open, the back wall has one window beside the lead room. */
 const USUAL_WINDOW = { width: 1440, height: 900 };
+/** Two widths of one window layout: only the first has room for the boards. */
+const BOARDED_WINDOW = { width: 1200, height: 900 };
+const UNBOARDED_WINDOW = { width: 1040, height: 900 };
+/** The page scrolls by whole pixels, so a part of a pixel may stay outside. */
+const WHOLE_DESK_RATIO = 0.99;
 const NARROW_WINDOW = { width: 400, height: 900 };
 const LONG_NAME = "Mobile and Offline Reading Team for Garden and Harbor Users";
 /** Longer than any frame that a change could still ask for. */
@@ -119,6 +124,41 @@ test("a narrow window has no board", async ({ page }) => {
   expect(await writtenNames(page)).toEqual([]);
 });
 
+const TALL_BUILDING = Array.from({ length: 10 }, (_, index) => ({
+  id: `t-${index}`,
+  name: `Team ${index}`,
+  projectId: GARDEN.id,
+}));
+
+// Each case puts the desk at the edge of the view that the change moves it over.
+for (const { change, from, to, edge } of [
+  { change: "get", from: UNBOARDED_WINDOW, to: BOARDED_WINDOW, edge: "end" },
+  { change: "lose", from: BOARDED_WINDOW, to: UNBOARDED_WINDOW, edge: "start" },
+] as const) {
+  test(`a focused desk stays in view at the width where the floors ${change} their boards`, async ({
+    page,
+  }) => {
+    const boardsAt = (window: typeof from) =>
+      window === BOARDED_WINDOW ? TALL_BUILDING.length : 0;
+    await page.setViewportSize(from);
+    await openTeams(page, TALL_BUILDING);
+    await expect(floorsWithBoard(page)).toHaveCount(boardsAt(from));
+    const desk = officeScene(page).getByRole("button", { name: /^Lead t-3/ });
+    await desk.focus();
+    await desk.evaluate(
+      (element, block) => element.scrollIntoView({ block }),
+      edge,
+    );
+    await expect(desk).toBeInViewport();
+
+    await page.setViewportSize(to);
+
+    await expect(floorsWithBoard(page)).toHaveCount(boardsAt(to));
+    await expect(desk).toBeFocused();
+    await expect(desk).toBeInViewport({ ratio: WHOLE_DESK_RATIO });
+  });
+}
+
 test("SC-005: a scroll and a status write no name again, and a rename writes the new one", async ({
   page,
 }) => {
@@ -151,14 +191,16 @@ test("SC-005: a scroll and a status write no name again, and a rename writes the
     .toContain("Workshop");
 });
 
-test("FR-001, FR-002: a frame with a label surrounds each project, takes no press, and is hidden from assistive technology", async ({
+test("FR-001, FR-002: a ground with a header holds the floors of each project, takes no press, and is hidden from assistive technology", async ({
   page,
 }) => {
   await page.setViewportSize(USUAL_WINDOW);
   await openTeams(page);
 
   const frames = officeScene(page).locator("[data-project-frame]");
-  await expect(frames).toHaveText([GARDEN.name, TIDES.name]);
+  const headers = officeScene(page).locator("[data-project-header]");
+  await expect(headers).toHaveText([GARDEN.name, TIDES.name]);
+  await expect(headers.first()).toHaveAttribute("aria-hidden", "true");
   for (const [frame, teamId] of [
     [frames.nth(0), "t-web"],
     [frames.nth(1), "t-pay"],
@@ -172,4 +214,19 @@ test("FR-001, FR-002: a frame with a label surrounds each project, takes no pres
     expect(outer.y).toBeLessThan(floor.y);
     expect(outer.y + outer.height).toBeGreaterThan(floor.y + floor.height);
   }
+});
+
+test("FR-001: a project has a tint without a line, and a border in place of the tint with forced colors", async ({
+  page,
+}) => {
+  await page.setViewportSize(USUAL_WINDOW);
+  await openTeams(page);
+  const frame = officeScene(page).locator("[data-project-frame]").first();
+
+  await expect(frame).toHaveCSS("border-top-width", "0px");
+  await expect(frame).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(frame).toHaveCSS("border-top-width", "1px");
+  await expect(frame).toHaveCSS("border-top-style", "solid");
 });
