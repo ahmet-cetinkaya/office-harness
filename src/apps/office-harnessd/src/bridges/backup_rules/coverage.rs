@@ -524,6 +524,10 @@ pub const DATA_FOLDER: &[(&str, Coverage)] = &[
         Coverage::NotCarried("the start instructions that the office writes again at each start"),
     ),
     ("bin", OFFICE_FILE),
+    (
+        "call",
+        Coverage::NotCarried("leads to the program of this server, which makes it at each start"),
+    ),
     ("worktrees", OFFICE_FILE),
 ];
 
