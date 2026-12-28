@@ -110,10 +110,9 @@ export function createTemplateService(client: CoreClient) {
         answerFields(await send("template.import.preview", { text })).templates,
       ),
 
-    importConfirm: async (text: string): Promise<Template[]> =>
-      readTemplates(
-        answerFields(await send("template.import.confirm", { text })).templates,
-      ),
+    importConfirm: async (text: string): Promise<void> => {
+      await send("template.import.confirm", { text });
+    },
 
     writeExportFile: (text: string): Promise<ExportOutcome> =>
       client.exportTemplatesFile(text),

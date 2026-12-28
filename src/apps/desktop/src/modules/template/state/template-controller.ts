@@ -135,14 +135,17 @@ export function createTemplateController(client: CoreClient) {
     }
   }
 
-  /** Saves the previewed templates. A refusal stays in the preview dialog. */
+  /**
+   * Saves the previewed templates. A refusal stays in the preview dialog. The
+   * answer holds only the new ones; the whole list comes as an event.
+   */
   async function confirmImport(): Promise<void> {
     const { importPreview } = snapshot;
     if (importPreview === null || snapshot.isBusy) return;
     publish({ isBusy: true, importFailure: null });
     try {
-      const templates = await service.importConfirm(importPreview.text);
-      publish({ isBusy: false, importPreview: null, templates });
+      await service.importConfirm(importPreview.text);
+      publish({ isBusy: false, importPreview: null });
     } catch (rejection) {
       publish({ isBusy: false, importFailure: describe(rejection) });
     }
