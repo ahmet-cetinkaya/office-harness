@@ -3,7 +3,7 @@
 import { COLUMNS, type CardStatus } from "../../../modules/board";
 import type { TeamTasks } from "../team-tasks";
 import { CORK_BOARD_COLORS, NOTE_COLORS } from "./art/decor-colors";
-import { paintFaces, type CellRect } from "./board-picture";
+import type { FacePainting, FaceSize } from "./board-picture";
 import type { WorldPoint } from "./isometric-layout";
 import { hashText, seededPicker } from "./prop-identity";
 
@@ -45,11 +45,6 @@ const GRID_TURN_DEGREES = 4;
 const LOOSE_TURN_DEGREES = 16;
 /** How far a loose note hangs from the middle of its gap, to each side. */
 const GAP_SPREAD_PX = 2;
-
-interface FaceSize {
-  width: number;
-  height: number;
-}
 
 interface ColumnArea extends FaceSize {
   left: number;
@@ -192,32 +187,10 @@ function paintNote(context: CanvasRenderingContext2D, note: PinnedNote): void {
   context.restore();
 }
 
-/** What decides the picture: two equal keys give the same one. */
-export function corkBoardsKey(
-  boards: readonly CorkBoard[],
-  pixelRatio: number,
-): string {
-  return JSON.stringify([
-    boards.map(({ tasks, size }) => [tasks, size.x, size.y]),
-    pixelRatio,
-  ]);
-}
-
-/** Paints the boards, at least one, into `canvas`, and tells where each one is. */
-export function paintCorkBoards(
-  canvas: HTMLCanvasElement,
-  boards: readonly CorkBoard[],
-  pixelRatio: number,
-): CellRect[] {
-  return paintFaces(
-    canvas,
-    boards.map(({ size }) => size),
-    pixelRatio,
-    (context, index, face) => {
-      paintCork(context, face);
-      for (const note of pinnedNotesOf(boards[index].tasks, face)) {
-        paintNote(context, note);
-      }
-    },
-  );
-}
+export const CORK_BOARD_FACE: FacePainting<CorkBoard> = {
+  keyOf: ({ tasks }) => JSON.stringify(tasks),
+  paint(context, { tasks }, face) {
+    paintCork(context, face);
+    for (const note of pinnedNotesOf(tasks, face)) paintNote(context, note);
+  },
+};

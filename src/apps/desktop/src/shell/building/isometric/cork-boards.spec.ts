@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import type { CardStatus } from "../../../modules/board";
 import type { TeamTasks } from "../team-tasks";
 import {
-  corkBoardsKey,
+  CORK_BOARD_FACE,
   NOTE_HEIGHT_PX,
   NOTE_WIDTH_PX,
   pinnedNotesOf,
@@ -117,6 +117,16 @@ describe("pinnedNotesOf (0115)", () => {
     }
   });
 
+  test("the loose notes reach into each quarter of their column", () => {
+    const loose = pinnedNotesOf(tasksOf({ todo: 200 }), FACE).slice(PLACES);
+    const middleX = FACE.width / 8;
+    const middleY = FACE.height / 2;
+    const quarters = new Set(
+      loose.map(({ x, y }) => `${x < middleX} ${y < middleY}`),
+    );
+    expect(quarters.size).toBe(4);
+  });
+
   test("one loose note hides no other note, whatever its card is", () => {
     const grid = pinnedNotesOf(tasksOf({ todo: PLACES }), FACE);
     const ids = idsOf("todo", PLACES);
@@ -156,18 +166,19 @@ describe("pinnedNotesOf (0115)", () => {
   });
 });
 
-describe("corkBoardsKey", () => {
+describe("CORK_BOARD_FACE", () => {
   const board = (tasks: TeamTasks | null, x: number) => ({
     tasks,
     center: { x, y: 0, z: 0 },
     size: { x: 244, y: 56, z: 0 },
   });
 
-  test("changes with the tasks and the pixel density, not with the place of the board", () => {
+  test("changes its key with the tasks, not with the place of the board", () => {
+    const { keyOf } = CORK_BOARD_FACE;
     const tasks = tasksOf({ todo: 2 });
-    const key = corkBoardsKey([board(tasks, 0)], 1);
-    expect(corkBoardsKey([board(tasks, 90)], 1)).toBe(key);
-    expect(corkBoardsKey([board(tasksOf({ todo: 3 }), 0)], 1)).not.toBe(key);
-    expect(corkBoardsKey([board(tasks, 0)], 2)).not.toBe(key);
+    const key = keyOf(board(tasks, 0));
+    expect(keyOf(board(tasks, 90))).toBe(key);
+    expect(keyOf(board(tasksOf({ todo: 3 }), 0))).not.toBe(key);
+    expect(keyOf(board(null, 0))).not.toBe(key);
   });
 });

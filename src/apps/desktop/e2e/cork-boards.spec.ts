@@ -42,6 +42,8 @@ const HIERARCHY = {
   unassigned: [],
 };
 const SHOP = { id: "project-shop", name: "Shop", folder: "/work/shop" };
+/** More than the grid of the Done column holds (FR-003); the numbers count all. */
+const DONE_COUNT = 20;
 const NO_TASKS_TEXT = "Tasks: 0 to do, 0 doing, 0 blocked, 0 done";
 
 const floorOf = (page: Page, teamId: string): Locator =>
@@ -60,6 +62,11 @@ async function openWithTasks(page: Page): Promise<void> {
       { title: "Plan", status: "todo", assigneeId: "lead-web" },
       { title: "Build", status: "todo", assigneeId: "member-web" },
       { title: "Test", status: "blocked", assigneeId: "member-web" },
+      ...Array.from({ length: DONE_COUNT }, (_, index) => ({
+        title: `Old ${index}`,
+        status: "done" as const,
+        assigneeId: "lead-web",
+      })),
       { title: "Nobody", status: "todo" },
       { title: "Lead of all", status: "doing", assigneeId: "ceo" },
     ],
@@ -71,7 +78,7 @@ test("each team floor says the number of its tasks in each column, and no other 
 }) => {
   await openWithTasks(page);
 
-  const text = "Tasks: 2 to do, 0 doing, 1 blocked, 0 done";
+  const text = `Tasks: 2 to do, 0 doing, 1 blocked, ${DONE_COUNT} done`;
   await expect(tasksTextOf(page, "web")).toHaveText(text);
   await expect(corkBoardOf(page, "web")).toHaveAttribute("title", text);
   await expect(tasksTextOf(page, "pay")).toHaveText(NO_TASKS_TEXT);
@@ -111,6 +118,17 @@ test("a press on a cork board shows the Tasks view with focus at its heading, an
   await corkBoardOf(page, "web").click();
 
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeFocused();
+});
+
+test("a secondary click on a cork board opens the menu of the floor, as on the wall", async ({
+  page,
+}) => {
+  await openWithTasks(page);
+
+  await corkBoardOf(page, "web").click({ button: "right" });
+
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tasks" })).toHaveCount(0);
 });
 
 test("a press shows the tasks of the team also when the chosen project has none of them", async ({

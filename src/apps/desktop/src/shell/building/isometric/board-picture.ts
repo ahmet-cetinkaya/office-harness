@@ -67,37 +67,93 @@ function rectOf(cell: FaceCell, { width, height }: FaceGrid): CellRect {
   ];
 }
 
-/** Paints one face at the origin of `context`, in CSS px. */
-export type FacePainter = (
-  context: CanvasRenderingContext2D,
-  index: number,
-  face: { width: number; height: number },
-) => void;
+/** What decides and what paints the face of one board. */
+export interface FacePainting<Board> {
+  /** Two boards with equal keys have the same face. */
+  keyOf: (board: Board) => string;
+  /** Paints the whole face at the origin of `context`, in CSS px. */
+  paint: (
+    context: CanvasRenderingContext2D,
+    board: Board,
+    face: FaceSize,
+  ) => void;
+}
 
-/** Paints the faces of `sizes`, at least one, into `canvas`, and tells where each one is. */
-export function paintFaces(
-  canvas: HTMLCanvasElement,
-  sizes: readonly WorldPoint[],
+/** A face as the screen shows it, in CSS px. */
+export interface FaceSize {
+  width: number;
+  height: number;
+}
+
+/** What an update did to the picture. */
+export type PictureChange = "none" | "faces" | "size";
+
+export interface BoardPicture<Board> {
+  canvas: HTMLCanvasElement;
+  /** Where each board of the last update is. */
+  rects(): CellRect[];
+  /** Shows `boards`, at least one, and paints only the faces that changed. */
+  update(boards: readonly Board[], pixelRatio: number): PictureChange;
+}
+
+function paintFace<Board>(
+  context: CanvasRenderingContext2D,
+  board: Board,
+  cell: FaceCell,
   pixelRatio: number,
-  paintFace: FacePainter,
-): CellRect[] {
-  const grid = faceGridOf(sizes, pixelRatio);
-  canvas.width = grid.width;
-  canvas.height = grid.height;
-  const context = canvas.getContext("2d");
-  if (context === null) throw new Error("The boards need a 2D canvas");
-  grid.cells.forEach((cell, index) => {
-    context.save();
-    context.beginPath();
-    context.rect(cell.left, cell.top, cell.width, cell.height);
-    context.clip();
-    context.translate(cell.left, cell.top);
-    context.scale(pixelRatio, pixelRatio);
-    paintFace(context, index, {
-      width: cell.width / pixelRatio,
-      height: cell.height / pixelRatio,
-    });
-    context.restore();
+  paint: FacePainting<Board>["paint"],
+): void {
+  context.save();
+  context.beginPath();
+  context.rect(cell.left, cell.top, cell.width, cell.height);
+  context.clip();
+  context.translate(cell.left, cell.top);
+  context.scale(pixelRatio, pixelRatio);
+  paint(context, board, {
+    width: cell.width / pixelRatio,
+    height: cell.height / pixelRatio,
   });
-  return grid.cells.map((cell) => rectOf(cell, grid));
+  context.restore();
+}
+
+export function createBoardPicture<Board extends { size: WorldPoint }>(
+  canvas: HTMLCanvasElement,
+  { keyOf, paint }: FacePainting<Board>,
+): BoardPicture<Board> {
+  let grid: FaceGrid = { width: 0, height: 0, cells: [] };
+  let paintedGridKey: string | null = null;
+  let paintedKeys: string[] = [];
+
+  return {
+    canvas,
+
+    rects: () => grid.cells.map((cell) => rectOf(cell, grid)),
+
+    update(boards, pixelRatio) {
+      const sizes = boards.map(({ size }) => size);
+      grid = faceGridOf(sizes, pixelRatio);
+      const gridKey = JSON.stringify([grid, pixelRatio]);
+      const isNewGrid = gridKey !== paintedGridKey;
+      const keys = boards.map(keyOf);
+      const changed = boards.flatMap((board, index) =>
+        isNewGrid || keys[index] !== paintedKeys[index]
+          ? [{ board, cell: grid.cells[index] }]
+          : [],
+      );
+      if (changed.length === 0) return "none";
+      if (isNewGrid) {
+        // This also clears the canvas.
+        canvas.width = grid.width;
+        canvas.height = grid.height;
+      }
+      const context = canvas.getContext("2d");
+      if (context === null) throw new Error("The boards need a 2D canvas");
+      for (const { board, cell } of changed) {
+        paintFace(context, board, cell, pixelRatio, paint);
+      }
+      paintedGridKey = gridKey;
+      paintedKeys = keys;
+      return isNewGrid ? "size" : "faces";
+    },
+  };
 }

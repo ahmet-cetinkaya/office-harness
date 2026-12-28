@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { DECOR_COLORS, NAME_BOARD_INKS } from "./art/decor-colors";
-import { paintFaces, type CellRect } from "./board-picture";
+import type { FacePainting } from "./board-picture";
 import type { WorldPoint } from "./isometric-layout";
 
 /*
  * The names on the wall boards of the team floors (0114/FR-005): the team on
  * the first line, underlined, and the project on the second, each in its ink,
  * with a small slant. One picture holds the papers of all boards, so they are
- * one draw call, and it is painted again only when a name, a size, the font,
+ * one draw call, and a paper is painted again only when a name on it, its size,
  * or the pixel density changes (0114/SC-005).
  */
 
@@ -119,36 +119,16 @@ function paintLine(
   context.restore();
 }
 
-/** What decides the picture: two equal keys give the same one. */
-export function nameBoardsKey(
-  boards: readonly NameBoard[],
-  pixelRatio: number,
-  fontFamily: string,
-): string {
-  return JSON.stringify([
-    boards.map(({ team, project, size }) => [team, project, size.x, size.y]),
-    pixelRatio,
-    fontFamily,
-  ]);
-}
-
-/** Paints the papers of the boards, at least one, into `canvas`, and tells where each one is. */
-export function paintNameBoards(
-  canvas: HTMLCanvasElement,
-  boards: readonly NameBoard[],
-  pixelRatio: number,
-  fontFamily: string,
-): CellRect[] {
-  return paintFaces(
-    canvas,
-    boards.map(({ size }) => size),
-    pixelRatio,
-    (context, index, paper) => {
+/** The papers with the names in `fontFamily`. */
+export function nameBoardFace(fontFamily: string): FacePainting<NameBoard> {
+  return {
+    keyOf: ({ team, project }) => JSON.stringify([team, project]),
+    paint(context, board, paper) {
       context.fillStyle = DECOR_COLORS.paper;
       context.fillRect(0, 0, paper.width, paper.height);
-      for (const line of linesOf(boards[index])) {
+      for (const line of linesOf(board)) {
         paintLine(context, line, paper, fontFamily);
       }
     },
-  );
+  };
 }

@@ -81,9 +81,13 @@ import { poolTextureOf } from "./pool-texture";
 import { setSkyCells, skyMaterialOf } from "./sky-material";
 import { paintSky, SKY_HEIGHT, SKY_WIDTH, type SkyColors } from "./sky-picture";
 import { FADED_OPACITY, mascotGeometry } from "./mascots";
-import type { CellRect } from "./board-picture";
-import { corkBoardsKey, paintCorkBoards, type CorkBoard } from "./cork-boards";
-import { nameBoardsKey, paintNameBoards, type NameBoard } from "./name-boards";
+import {
+  createBoardPicture,
+  type CellRect,
+  type FacePainting,
+} from "./board-picture";
+import { CORK_BOARD_FACE } from "./cork-boards";
+import { nameBoardFace } from "./name-boards";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
 import type { SceneColors } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
@@ -214,17 +218,6 @@ interface MascotGroup {
 /** The mesh of a mascot: one for each kind, and its faded ones apart. */
 function mascotKeyOf(kind: ArtKind, isFaded: boolean): string {
   return `${kind}:${isFaded ? "faded" : "solid"}`;
-}
-
-/** What decides and what draws the picture of one kind of wall board. */
-interface BoardPainting<Board> {
-  keyOf: (boards: readonly Board[], pixelRatio: number) => string;
-  /** Paints the boards into the canvas, and tells where each one is. */
-  paint: (
-    canvas: HTMLCanvasElement,
-    boards: readonly Board[],
-    pixelRatio: number,
-  ) => CellRect[];
 }
 
 interface BoardLayer<Board> {
@@ -369,17 +362,10 @@ export function createOfficeScene(
   const eyesMaterial = spriteMaterial(texture, SOLID_OPACITY);
   const fadedEyesMaterial = spriteMaterial(texture, FADED_OPACITY);
   const signMaterial = spriteMaterial(texture, SOLID_OPACITY);
-  const nameBoardFont = getComputedStyle(canvas).fontFamily;
-  const nameBoards = createBoardLayer<NameBoard>({
-    keyOf: (boards, pixelRatio) =>
-      nameBoardsKey(boards, pixelRatio, nameBoardFont),
-    paint: (picture, boards, pixelRatio) =>
-      paintNameBoards(picture, boards, pixelRatio, nameBoardFont),
-  });
-  const corkBoards = createBoardLayer<CorkBoard>({
-    keyOf: corkBoardsKey,
-    paint: paintCorkBoards,
-  });
+  const nameBoards = createBoardLayer(
+    nameBoardFace(getComputedStyle(canvas).fontFamily),
+  );
+  const corkBoards = createBoardLayer(CORK_BOARD_FACE);
   const boardLayers = [nameBoards, corkBoards];
   const boxGeometry = new BoxGeometry(1, 1, 1);
   const slopeGeometry = slopeGeometryOf();
@@ -607,21 +593,18 @@ export function createOfficeScene(
     });
   }
 
-  /**
-   * The faces of all wall boards of one kind: one mesh and one picture, which
-   * is painted only when `keyOf` or the pixel density changes.
-   */
-  function createBoardLayer<Board extends Omit<SceneBox, "tone">>({
-    keyOf,
-    paint,
-  }: BoardPainting<Board>): BoardLayer<Board> {
-    const picture = document.createElement("canvas");
-    let pictureTexture = atlasTexture(picture);
+  /** The faces of all wall boards of one kind: one mesh and one picture. */
+  function createBoardLayer<Board extends Omit<SceneBox, "tone">>(
+    painting: FacePainting<Board>,
+  ): BoardLayer<Board> {
+    const picture = createBoardPicture(
+      document.createElement("canvas"),
+      painting,
+    );
+    let pictureTexture = atlasTexture(picture.canvas);
     const boardMaterial = spriteMaterial(pictureTexture, SOLID_OPACITY);
     let placed: readonly Board[] = [];
     let mesh: InstancedMesh | null = null;
-    let paintedKey: string | null = null;
-    let rects: CellRect[] = [];
     /** The pixel density that the placed boards show; null before they do. */
     let shownPixelRatio: number | null = null;
 
@@ -645,16 +628,17 @@ export function createOfficeScene(
         const shownMesh = mesh;
         if (shownMesh === null || shownPixelRatio === pixelRatio) return;
         shownPixelRatio = pixelRatio;
-        const key = keyOf(placed, pixelRatio);
-        if (key !== paintedKey) {
-          rects = paint(picture, placed, pixelRatio);
-          // A texture keeps the size of its first upload, so a new picture is a new one.
+        const change = picture.update(placed, pixelRatio);
+        if (change === "faces") pictureTexture.needsUpdate = true;
+        if (change === "size") {
+          // A texture keeps the size of its first upload, so this one is new.
           pictureTexture.dispose();
-          pictureTexture = atlasTexture(picture);
+          pictureTexture = atlasTexture(picture.canvas);
           boardMaterial.uniforms.atlas.value = pictureTexture;
-          paintedKey = key;
         }
-        rects.forEach((rect, index) => setCellRect(shownMesh, index, rect));
+        picture
+          .rects()
+          .forEach((rect, index) => setCellRect(shownMesh, index, rect));
       },
 
       light(share) {
