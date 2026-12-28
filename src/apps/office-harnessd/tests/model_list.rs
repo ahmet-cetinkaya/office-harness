@@ -25,7 +25,6 @@ const ONE_CODEX_MODEL: &str = r#"echo '{"models":[{"slug":"m-1","display_name":"
 const ANSWERED_WITHIN: Duration = Duration::from_secs(20);
 /// How soon another request has its answer while a list command hangs.
 const NOT_HELD_UP: Duration = Duration::from_secs(8);
-const PROCESS_GONE_AFTER: Duration = Duration::from_secs(1);
 
 /// A program that writes its arguments, its folder, and its environment down
 /// before `rest` runs, and one line for each run.
@@ -146,14 +145,8 @@ async fn each_failure_has_its_own_reason_and_keeps_the_last_known_list() {
 async fn a_program_that_gives_no_answer_ends_in_time_and_holds_up_no_other_request() {
     let office = Office::open().await;
     let child = office.records_path().join("child");
-    add_recording(
-        &office,
-        "codex",
-        &format!(
-            "sleep 300 &\nprintf '%s %s' \"$!\" \"$(readlink /proc/$!/ns/pid)\" > {}\nwait",
-            child.display()
-        ),
-    );
+    let body = format!("{}wait", leave_behind("", &child));
+    add_recording(&office, "codex", &body);
     office.clis.add("quick-cli", "sleep 30");
     let mut client = office.client().await;
     let began = Instant::now();
@@ -173,15 +166,44 @@ async fn a_program_that_gives_no_answer_ends_in_time_and_holds_up_no_other_reque
 }
 
 async fn assert_gone(named_process: &Path) {
-    tokio::time::sleep(PROCESS_GONE_AFTER).await;
     let named = fs::read_to_string(named_process).expect("process");
-    let is_running = host_pid(&named).is_some_and(|pid| {
-        std::process::Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .status()
-            .is_ok_and(|status| status.success())
-    });
-    assert!(!is_running, "{named} still runs");
+    // A cut name would match no process and so read as gone.
+    #[cfg(target_os = "linux")]
+    assert_eq!(named.split_whitespace().count(), 3, "{named}");
+    wait_for(&format!("the end of {named}"), || {
+        let is_running = host_pid(&named).is_some_and(|pid| {
+            std::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .status()
+                .is_ok_and(|status| status.success())
+        });
+        (!is_running).then_some(())
+    })
+    .await;
+}
+
+/// Two namespaces can have the same number, one after the other, so a check
+/// that a process is gone must not find a later one with its pid.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_later_process_with_the_same_pid_and_namespace_is_another_one() {
+    let mut process = std::process::Command::new("sh")
+        .args(["-c", &format!("echo {OWN_PROCESS}; exec sleep 300")])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("process");
+    let mut named = String::new();
+    let output = process.stdout.take().expect("output");
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(output), &mut named).expect("name");
+    let (pid_and_namespace, _) = named.trim_end().rsplit_once(' ').expect("start time");
+
+    let same = host_pid(&named);
+    let earlier = host_pid(&format!("{pid_and_namespace} 1"));
+
+    let _ = process.kill();
+    let _ = process.wait();
+    assert_eq!(same, Some(process.id()));
+    assert_eq!(earlier, None);
 }
 
 /// Starts a process that names itself in `name` and outlives the program.

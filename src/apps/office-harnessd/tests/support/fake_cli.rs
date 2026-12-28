@@ -53,10 +53,13 @@ const SCRIPT_PATH: &str = "PATH=/usr/bin:/bin";
 const FAKES_FOLDER: &str = "fakes";
 const CLAIMS_FOLDER: &str = "claims";
 /// The shell text by which a fake CLI names its own process: its pid in its
-/// PID namespace and that namespace. A session has its own PID namespace
-/// (0080), so a pid alone names no process outside it; `host_pid` turns the
-/// pair into the pid that the office and the test see.
-pub const OWN_PROCESS: &str = "\"$$ $(readlink /proc/$$/ns/pid)\"";
+/// PID namespace, that namespace, and its start time. A session has its own
+/// PID namespace (0080), so a pid alone names no process outside it; `host_pid`
+/// turns the three into the pid that the office and the test see. The start
+/// time tells it from a process of a later namespace: the kernel gives the
+/// number of an ended namespace to a new one.
+pub const OWN_PROCESS: &str =
+    "\"$$ $(readlink /proc/$$/ns/pid) $(cut -d\\  -f22 /proc/$$/stat 2>/dev/null)\"";
 
 /// The pid outside a session of a process that a fake CLI named with
 /// `OWN_PROCESS`; a bare pid is already one. `None` once the process ended.
@@ -67,6 +70,7 @@ pub fn host_pid(named: &str) -> Option<u32> {
     let Some(namespace) = words.next() else {
         return Some(inner);
     };
+    let started = words.next();
     fs::read_dir("/proc")
         .ok()?
         .flatten()
@@ -75,6 +79,7 @@ pub fn host_pid(named: &str) -> Option<u32> {
             fs::read_link(format!("/proc/{pid}/ns/pid"))
                 .is_ok_and(|link| link.as_os_str() == namespace)
                 && innermost_pid(*pid) == Some(inner)
+                && started.is_none_or(|started| start_time(*pid).as_deref() == Some(started))
         })
 }
 
@@ -90,6 +95,18 @@ fn innermost_pid(pid: u32) -> Option<u32> {
     let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
     let line = status.lines().find(|line| line.starts_with("NSpid:"))?;
     line.split_whitespace().last()?.parse().ok()
+}
+
+/// When a process started, in clock ticks since the boot.
+#[cfg(target_os = "linux")]
+fn start_time(pid: u32) -> Option<String> {
+    const START_TIME_FIELD_AFTER_NAME: usize = 19;
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, after_name) = stat.rsplit_once(')')?;
+    let field = after_name
+        .split_whitespace()
+        .nth(START_TIME_FIELD_AFTER_NAME)?;
+    Some(field.to_owned())
 }
 
 /// The version that every fake CLI answers to `--version`, as the office
