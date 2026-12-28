@@ -54,6 +54,7 @@
   }
 </script>
 
+<!-- The hover surface does not stand apart from the ground of a project, so a row there also gets a line. -->
 {#snippet rows(floors: readonly Floor[])}
   <ul class="flex flex-col gap-px">
     {#each floors as floor (floor.id)}
@@ -63,7 +64,7 @@
           data-floor-row={floor.id}
           onclick={() => onshow(floor.id)}
           onkeydown={(event) => openMenuByKey(event, floor.id)}
-          class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-[5px] text-left text-ui text-fg hover:bg-s2"
+          class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-[5px] text-left text-ui text-fg hover:bg-s2 in-data-project-group:hover:inset-ring-1 in-data-project-group:hover:inset-ring-line"
         >
           <span
             class="flex min-w-0 flex-1 items-center gap-2 break-words before:h-[7px] before:w-[7px] before:shrink-0 before:rounded-full before:border-[1.5px] before:border-mut before:content-['']"
@@ -92,12 +93,13 @@
       <div
         role="group"
         aria-label={group.accessibleName}
-        class="shrink-0 rounded-lg border border-line p-0.5"
+        data-project-group={group.id}
+        class="shrink-0 rounded-lg bg-group pt-1 pb-0.5 forced-colors:border"
       >
         <p
           aria-hidden="true"
           title={group.label}
-          class="truncate px-[7px] pt-0.5 text-xs font-[650] text-fg"
+          class="truncate px-2 text-xs font-[650] text-fg"
         >
           {group.label}
         </p>

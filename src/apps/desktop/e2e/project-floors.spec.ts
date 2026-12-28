@@ -240,6 +240,19 @@ for (const { target, projectId } of [
   });
 }
 
+test("the Floors list sets a project apart by a ground without a line, and by a line in forced colors", async ({
+  page,
+}) => {
+  await openProjects(page);
+  const group = floorsList(page).getByRole("group", { name: /^Project shop/ });
+  await expect(group).toHaveCSS("border-top-width", "0px");
+  await expect(group).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+  await page.emulateMedia({ forcedColors: "active" });
+
+  await expect(group).toHaveCSS("border-top-width", "1px");
+});
+
 for (const width of [360, 700, 1200]) {
   test(`SC-003: at ${width} px the caption cuts only two long names and keeps a part of both`, async ({
     page,
