@@ -324,3 +324,22 @@ describe("keep-awake change entries (0088)", () => {
     ).toBe("Detail: on");
   });
 });
+
+describe("the words of an action", () => {
+  // Each kind of the server has its own words, or the panel shows its raw name.
+  test("every action that the server records has words that start with a capital letter", async () => {
+    const kinds = await Bun.file(
+      new URL(
+        "../../../../../../modules/audit/domain/src/action_kind.rs",
+        import.meta.url,
+      ),
+    ).text();
+    const recorded = [...kinds.matchAll(/=> "([a-z_]+)"/g)].map(
+      ([, kind]) => kind,
+    );
+    expect(recorded.length).toBeGreaterThan(50);
+    expect(recorded.filter((kind) => !/^[A-Z]/.test(actionText(kind)))).toEqual(
+      [],
+    );
+  });
+});
