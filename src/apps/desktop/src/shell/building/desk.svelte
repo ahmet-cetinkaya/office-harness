@@ -65,6 +65,9 @@
       : "border-plate-line bg-plate text-fg",
   );
   // The ring lies outside the plate, so that the plate keeps its 34 px.
+  // The bold status of a desk that needs the person is the widest one, so it
+  // gets the room of the sides in a wide system font.
+  const plateInset = $derived(desk.hasNeedsYou ? "px-1" : "px-2");
   const ringTone = $derived(
     desk.hasNeedsYou
       ? "outline-2 outline-offset-2 outline-acc-ring outline-dashed"
@@ -193,7 +196,7 @@
       </span>
     {/if}
     <span
-      class="flex h-[34px] w-max max-w-full min-w-[91px] flex-col rounded-[5px] border px-2 text-left leading-4 {plateTone} {ringTone}"
+      class="flex h-[34px] w-max max-w-full min-w-[91px] flex-col rounded-[5px] border {plateInset} text-left leading-4 {plateTone} {ringTone}"
       data-sign={desk.hasNeedsYou ? "ring" : undefined}
     >
       <span class="flex min-w-0 items-center gap-1 font-mono font-semibold">
@@ -226,7 +229,7 @@
         >
           <path d={statusGlyphPath(desk.agent.status)} />
         </svg>
-        <span data-plate-status>{desk.status}</span>
+        <span class="min-w-0 truncate" data-plate-status>{desk.status}</span>
       </span>
     </span>
   </button>

@@ -51,6 +51,7 @@ import {
   agentRegion,
   agentTreeRowWithStatus,
   expectNoViolations,
+  item,
   LAST_VIEW_WRITE_MS,
   lastWrittenView,
   officeScene,
@@ -494,6 +495,38 @@ test("FR-002: the plate text is at least 11 CSS px tall in the Isometric style",
   );
   expect(sizes).toHaveLength(24);
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(PLATE_TEXT_MIN_PX);
+});
+
+test("FR-002: the longest status stays whole on the plate, and inside it in a wide system font", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company(TWELVE_AGENTS);
+  await openWindow(page, {
+    agents: agents.map((one) => ({ ...one, status: "waiting_for_input" })),
+    projects: [],
+    hierarchy,
+    needsYou: agents.map(({ id }) => item(id, "waiting_for_input", 5_000)),
+  });
+  await expect(allDesks(page)).toHaveCount(12);
+  const status = deskOf(page, agentId(0)).locator("[data-plate-status]");
+  const measure = () =>
+    status.evaluate((text) => {
+      const plate = text.closest("[data-sign='ring']")!;
+      return {
+        isCut: text.scrollWidth > text.clientWidth,
+        pastPlate:
+          text.getBoundingClientRect().right -
+          plate.getBoundingClientRect().right,
+      };
+    });
+  const usual = await measure();
+  expect(usual.isCut).toBe(false);
+  expect(usual.pastPlate).toBeLessThan(0);
+
+  await page.addStyleTag({
+    content: "[data-plate-status] { letter-spacing: 1.5px }",
+  });
+  expect((await measure()).pastPlate).toBeLessThan(0);
 });
 
 test("FR-002: the plate of the desk in front shows on top, and the focused desk over all", async ({
