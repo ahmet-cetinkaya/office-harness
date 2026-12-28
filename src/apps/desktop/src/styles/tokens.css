@@ -20,6 +20,11 @@
   --bg: #141414;
   --s1: #1a1a1a;
   --s2: #262626;
+  /* The ground of a project group (0114): a tint, so that it stands apart on
+     each surface and in each palette. A hovered row lays its own over it,
+     under main text only. */
+  --group: color-mix(in srgb, var(--fg) 6%, transparent);
+  --group-row: color-mix(in srgb, var(--fg) 9%, transparent);
   --card: #181818;
   --line: #6b6b6b;
   --hair: #2b2b2b;

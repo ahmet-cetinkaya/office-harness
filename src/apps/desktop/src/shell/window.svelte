@@ -192,6 +192,7 @@
     buildBuilding({
       agents: office.agents,
       tree: treeSnapshot.tree,
+      projects: office.projects,
       projectChoice: choice,
       search: windowStore.state.search,
       needsYou: needsYouSnapshot.items,
@@ -509,7 +510,7 @@
     {shownView}
     {counts}
     onshow={showView}
-    floors={building.floors}
+    {building}
     onshowfloor={showOfficeFloor}
     {onfloormenu}
     {isCompact}

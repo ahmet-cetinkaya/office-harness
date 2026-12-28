@@ -8,6 +8,7 @@ import type { NeedsYouItem } from "../../modules/needs-you";
 import {
   buildBuilding,
   floorCaption,
+  floorCaptionText,
   NO_TEAM_FLOOR_LABEL,
   type Building,
   type BuildingInput,
@@ -71,6 +72,7 @@ function item(agentId: string): NeedsYouItem {
 function build(input: Partial<BuildingInput> & { agents: Agent[] }): Building {
   return buildBuilding({
     tree: treeOf(null, []),
+    projects: [],
     projectChoice: null,
     search: "",
     needsYou: [],
@@ -444,6 +446,96 @@ describe("Needs you", () => {
   });
 });
 
+describe("project groups (0114)", () => {
+  const projects = [
+    { id: "p-shop", name: "shop" },
+    { id: "p-garden", name: "Garden" },
+    { id: "p-empty", name: "Empty" },
+  ];
+  const inProject = (
+    id: string,
+    createdAt: number,
+    projectId: string | null,
+  ): HierarchyTreeTeam => ({
+    ...team(id, createdAt, `${id}-lead`, []),
+    project_id: projectId,
+  });
+  const teams = [
+    inProject("g1", 1, "p-garden"),
+    inProject("s1", 2, "p-shop"),
+    inProject("g2", 3, "p-garden"),
+    inProject("none", 4, null),
+    inProject("g3", 5, "p-garden"),
+    inProject("gone", 6, "p-deleted"),
+  ];
+  const agents = teams.map((one) =>
+    agent(`${one.id}-lead`, { project_id: one.project_id }),
+  );
+  const buildGroups = (
+    input: Partial<BuildingInput> & { agents?: Agent[] } = {},
+  ) => build({ agents, projects, tree: treeOf(null, teams), ...input });
+  const groupsOf = (building: Building) =>
+    building.projectGroups.map(({ accessibleName, floors }) => [
+      accessibleName,
+      ...floors.map((floor) => floor.label),
+    ]);
+
+  test("the teams of a project stand together, projects by name, then the teams without one in no group, numbered from the bottom", () => {
+    const building = buildGroups();
+    expect(groupsOf(building)).toEqual([
+      ["Project Garden, 3 teams", "6 · g3", "5 · g2", "4 · g1"],
+      ["Project shop, 1 team", "3 · s1"],
+    ]);
+    expect(labels(building).slice(1)).toEqual([
+      "6 · g3",
+      "5 · g2",
+      "4 · g1",
+      "3 · s1",
+      "2 · gone",
+      "1 · none",
+    ]);
+  });
+
+  test("a hidden floor keeps its number, and a group goes with its last floor", () => {
+    expect(groupsOf(buildGroups({ projectChoice: "p-garden" }))).toEqual([
+      ["Project Garden, 3 teams", "6 · g3", "5 · g2", "4 · g1"],
+    ]);
+    expect(groupsOf(buildGroups({ search: "s1" }))).toEqual([
+      ["Project shop, 1 team", "3 · s1"],
+    ]);
+  });
+
+  test("a new team moves only the numbers above it", () => {
+    const newest = inProject("s2", 7, "p-shop");
+    const building = buildGroups({
+      agents: [...agents, agent("s2-lead")],
+      tree: treeOf(null, [...teams, newest]),
+    });
+    expect(labels(building).slice(1)).toEqual([
+      "7 · g3",
+      "6 · g2",
+      "5 · g1",
+      "4 · s2",
+      "3 · s1",
+      "2 · gone",
+      "1 · none",
+    ]);
+  });
+
+  test("an office without a project has no group and the floors of today", () => {
+    const building = buildGroups({ projects: [] });
+    expect(building.projectGroups).toEqual([]);
+    expect(labels(building).slice(1)).toEqual([
+      "6 · gone",
+      "5 · g3",
+      "4 · none",
+      "3 · g2",
+      "2 · s1",
+      "1 · g1",
+    ]);
+  });
+});
+
 describe("floorCaption", () => {
   test("names the floor number, the agents, and who needs you", () => {
     const [ceoFloor] = build({
@@ -451,10 +543,34 @@ describe("floorCaption", () => {
       tree: treeOf("ceo", []),
       needsYou: [item("ceo")],
     }).floors;
-    expect(floorCaption(ceoFloor)).toEqual({
-      summary: "Floor 1 · 1 agent",
+    const caption = floorCaption(ceoFloor);
+    expect(caption).toEqual({
+      number: "Floor 1",
+      name: "CEO office",
+      project: null,
+      agents: "1 agent",
       needsYou: "1 need you",
     });
+    expect(floorCaptionText(caption)).toBe(
+      "Floor 1 · CEO office · 1 agent · 1 need you",
+    );
+  });
+
+  test("names the project of a team only when it has one, also with a separator in a name", () => {
+    const captions = build({
+      agents: [agent("a"), agent("b"), agent("loose")],
+      projects: [{ id: "p", name: "Garden" }],
+      tree: treeOf(null, [
+        { ...team("t1", 1, "a", []), name: "Web · Shop", project_id: "p" },
+        team("t2", 2, "b", []),
+      ]),
+    }).floors.map((floor) => floorCaptionText(floorCaption(floor)));
+    expect(captions).toEqual([
+      "Floor 3 · CEO office · 0 agents",
+      "Floor 2 · Web · Shop · Garden · 1 agent",
+      "Floor 1 · t2 · 1 agent",
+      "Floor 0 · No team · 1 agent",
+    ]);
   });
 });
 

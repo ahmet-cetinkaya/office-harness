@@ -41,6 +41,7 @@ function floorOf(tree: HierarchyTree, id: string): Floor {
   const building = buildBuilding({
     agents: ["ceo", "lead", "m1", "loose"].map(agent),
     tree,
+    projects: [],
     projectChoice: null,
     search: "",
     needsYou: [],
@@ -153,6 +154,7 @@ test("every one of the four floors offers an action (SC-008)", () => {
   const floors = buildBuilding({
     agents: ["ceo", "lead", "m1", "loose"].map(agent),
     tree: WITH_CEO,
+    projects: [],
     projectChoice: null,
     search: "",
     needsYou: [],

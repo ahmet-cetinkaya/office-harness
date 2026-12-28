@@ -91,6 +91,7 @@ export function officeOf(seed: OfficeSeed): Building {
       teams: teams.map(treeTeamOf),
       unassigned: [],
     },
+    projects: [],
     projectChoice: null,
     search: seed.search ?? "",
     needsYou: seed.needsYou ?? [],

@@ -3,6 +3,7 @@
 import { shownStatusText, type Agent } from "../../modules/agent";
 import {
   teamAgentIds,
+  teamsByProject,
   type HierarchyTree,
   type HierarchyTreeTeam,
 } from "../../modules/hierarchy";
@@ -70,6 +71,8 @@ export interface Floor {
   label: string;
   /** The team's name on a team floor; null on the CEO and No team floors. */
   teamName: string | null;
+  /** The project of the team; null without one, and on the CEO and No team floors. */
+  projectName: string | null;
   lead: Desk | null;
   others: Desk[];
   note: FloorNote | null;
@@ -78,9 +81,26 @@ export interface Floor {
   needsYouCount: number;
 }
 
+/** The floors of the teams of one project (0114). */
+export interface ProjectGroup {
+  /** The id of the project. */
+  id: string;
+  /** The name of the project. */
+  label: string;
+  /** What assistive technology calls the group: "Project Web, 2 teams". */
+  accessibleName: string;
+  /** The floors that show, from the top; at least one. */
+  floors: Floor[];
+}
+
 export interface Building {
   /** From the top: the CEO floor, the team floors by descending number, the No team floor. */
   floors: Floor[];
+  /**
+   * The floors of the teams with a project, in the order of `floors`. The
+   * teams without one stand below them, in no group.
+   */
+  projectGroups: ProjectGroup[];
   /** True while a search is active and no desk matches it (0005/FR-007). */
   hasNoSearchMatch: boolean;
 }
@@ -88,6 +108,7 @@ export interface Building {
 export interface BuildingInput {
   agents: readonly Agent[];
   tree: HierarchyTree;
+  projects: readonly { id: string; name: string }[];
   /** The project choice as it applies; null is every project. */
   projectChoice: string | null;
   search: string;
@@ -98,15 +119,6 @@ export interface BuildingInput {
 }
 
 type Placement = { floorId: string; tag: DeskTag | null };
-
-function byCreationThenId(
-  first: HierarchyTreeTeam,
-  second: HierarchyTreeTeam,
-): number {
-  return (
-    first.created_at - second.created_at || first.id.localeCompare(second.id)
-  );
-}
 
 /** Where the tree puts each agent that has a role. */
 function treePlacements(tree: HierarchyTree): Map<string, Placement> {
@@ -188,13 +200,14 @@ function needsYouCountOf(
 
 function floorOf(
   base: Pick<Floor, "id" | "kind" | "number" | "label" | "teamName" | "note"> &
-    Partial<Pick<Floor, "hasNoLead">>,
+    Partial<Pick<Floor, "projectName" | "hasNoLead">>,
   lead: Desk | null,
   others: Desk[],
   items: readonly NeedsYouItem[],
 ): Floor {
   const shown = lead === null ? others : [lead, ...others];
   return {
+    projectName: null,
     hasNoLead: false,
     ...base,
     lead,
@@ -203,38 +216,55 @@ function floorOf(
   };
 }
 
-const FLOOR_NUMBER_PATTERN = /^\d+/;
+/** Stands between the number and the name in the label of a floor. */
+const LABEL_SEPARATOR = " · ";
 
 /** The text on the slab of a floor: its number, its agents, and who needs you. */
 export interface FloorCaption {
-  /** "Floor 3 · 10 agents". */
-  summary: string;
+  /** "Floor 3". */
+  number: string;
+  /** The team, "CEO office", or "No team". */
+  name: string;
+  /** The project of the team, or null without one. */
+  project: string | null;
+  /** "10 agents". */
+  agents: string;
   /** "2 need you", or null while nobody on the floor needs you. */
   needsYou: string | null;
 }
 
 export function floorCaption(floor: Floor): FloorCaption {
+  const [number, ...nameParts] = floor.label.split(LABEL_SEPARATOR);
   const agentCount = (floor.lead === null ? 0 : 1) + floor.others.length;
-  const number = FLOOR_NUMBER_PATTERN.exec(floor.label)?.[0] ?? "";
-  const agents = `${agentCount} ${agentCount === 1 ? "agent" : "agents"}`;
   return {
-    summary: `Floor ${number} · ${agents}`,
+    number: `Floor ${number}`,
+    name: nameParts.join(LABEL_SEPARATOR),
+    project: floor.projectName,
+    agents: `${agentCount} ${agentCount === 1 ? "agent" : "agents"}`,
     needsYou:
       floor.needsYouCount > 0 ? `${floor.needsYouCount} need you` : null,
   };
 }
 
+/** The whole caption, for the tooltip of a caption with cut names. */
+export function floorCaptionText(caption: FloorCaption): string {
+  return Object.values(caption)
+    .filter((part) => part !== null)
+    .join(LABEL_SEPARATOR);
+}
+
 /**
- * The building of 0032: the CEO floor, the team floors numbered by the
- * creation time of their team (oldest is 1, newest on top, D14), and the No
- * team floor. The CEO floor always shows; any other floor shows only while at
- * least one of its desks matches the project choice and the search, and the
- * floor of a team without agents while the choice has it and no search runs.
+ * The building of 0032: the CEO floor, the team floors in project groups
+ * (0114), numbered from the bottom up from 1, and the No team floor. The CEO
+ * floor always shows; any other floor shows only while at least one of its
+ * desks matches the project choice and the search, and the floor of a team
+ * without agents while the choice has it and no search runs.
  */
 export function buildBuilding(input: BuildingInput): Building {
   const {
     agents,
     tree,
+    projects,
     projectChoice,
     search,
     needsYou,
@@ -290,36 +320,52 @@ export function buildBuilding(input: BuildingInput): Building {
     needsYou,
   );
 
-  const teamFloors = [...tree.teams]
-    .sort(byCreationThenId)
-    .map((team, index) => ({ team, number: index + 1 }))
-    .reverse()
-    .flatMap(({ team, number }) => {
-      const leadId = team.lead?.id ?? null;
-      const lead = takeLead(team.id, leadId);
-      const others = takeOthers(team.id, leadId);
-      const isShownEmpty =
-        teamAgentIds(team).length === 0 &&
-        !isSearchActive(search) &&
-        (projectChoice === null || team.project_id === projectChoice);
-      if (lead === null && others.length === 0 && !isShownEmpty) return [];
-      return [
-        floorOf(
-          {
-            id: team.id,
-            kind: "team",
-            number,
-            label: `${number} · ${team.name}`,
-            teamName: team.name,
-            note: hasMember.has(team.id) ? null : "no-members",
-            hasNoLead: team.lead === null,
-          },
-          lead,
-          others,
-          needsYou,
-        ),
-      ];
-    });
+  /** The floor of a team, or null while the choice or the search hides it. */
+  const teamFloorOf = (
+    team: HierarchyTreeTeam,
+    number: number,
+    projectName: string | null,
+  ): Floor | null => {
+    const leadId = team.lead?.id ?? null;
+    const lead = takeLead(team.id, leadId);
+    const others = takeOthers(team.id, leadId);
+    const isShownEmpty =
+      teamAgentIds(team).length === 0 &&
+      !isSearchActive(search) &&
+      (projectChoice === null || team.project_id === projectChoice);
+    if (lead === null && others.length === 0 && !isShownEmpty) return null;
+    return floorOf(
+      {
+        id: team.id,
+        kind: "team",
+        number,
+        label: `${number} · ${team.name}`,
+        teamName: team.name,
+        projectName,
+        note: hasMember.has(team.id) ? null : "no-members",
+        hasNoLead: team.lead === null,
+      },
+      lead,
+      others,
+      needsYou,
+    );
+  };
+  const groups = teamsByProject(tree.teams, projects);
+  // The number counts every team, also one that the choice or the search hides.
+  const topDown = groups.flatMap(({ teams }) => teams);
+  const numberOf = new Map(
+    topDown.map((team, index) => [team.id, topDown.length - index]),
+  );
+  const shownGroups = groups
+    .map(({ project, teams }) => ({
+      project,
+      floors: teams
+        .map((team) =>
+          teamFloorOf(team, numberOf.get(team.id) ?? 0, project?.name ?? null),
+        )
+        .filter((floor) => floor !== null),
+    }))
+    .filter(({ floors }) => floors.length > 0);
 
   const noTeamDesks = desksByFloor.get(NO_TEAM_FLOOR_ID) ?? [];
   const noTeamFloors =
@@ -342,9 +388,36 @@ export function buildBuilding(input: BuildingInput): Building {
         ];
 
   return {
-    floors: [ceoFloor, ...teamFloors, ...noTeamFloors],
+    floors: [
+      ceoFloor,
+      ...shownGroups.flatMap(({ floors }) => floors),
+      ...noTeamFloors,
+    ],
+    projectGroups: shownGroups.flatMap(({ project, floors }) =>
+      project === null ? [] : [projectGroupOf(project, floors)],
+    ),
     hasNoSearchMatch: isSearchActive(search) && matching.size === 0,
   };
+}
+
+function projectGroupOf(
+  project: { id: string; name: string },
+  floors: Floor[],
+): ProjectGroup {
+  const teamCount = `${floors.length} ${floors.length === 1 ? "team" : "teams"}`;
+  return {
+    id: project.id,
+    label: project.name,
+    accessibleName: `Project ${project.name}, ${teamCount}`,
+    floors,
+  };
+}
+
+/** The floors below the project groups: the teams without a project, and No team. */
+export function floorsWithoutProject(floors: readonly Floor[]): Floor[] {
+  return floors.filter(
+    ({ kind, projectName }) => kind !== "ceo" && projectName === null,
+  );
 }
 
 function ceoNote(
