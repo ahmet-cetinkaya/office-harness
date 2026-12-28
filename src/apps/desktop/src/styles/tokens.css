@@ -88,9 +88,11 @@
   --acc-ring: #fff0cc;
   /*
    * The ground under the floors of one project (0114): see-through, so that it
-   * shows on the menu and on the card, and in the hue of each palette.
+   * shows on the menu and on the card, and in the hue of each palette. A
+   * hovered row lays its own ground over it, under main text only.
    */
   --group: color-mix(in srgb, var(--fg) 6%, transparent);
+  --group-row: color-mix(in srgb, var(--fg) 9%, transparent);
 }
 
 /* Both colour-scheme rules keep the native controls with the theme. */

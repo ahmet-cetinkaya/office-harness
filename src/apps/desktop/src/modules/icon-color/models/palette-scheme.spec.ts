@@ -63,12 +63,10 @@ const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
 const HOVER_OPACITY = 0.85;
 // The ground under the floors of a project is main text at this share, over
 // the menu and over the card (0114).
-const GROUP_SHARE =
-  Number(
-    /--group: color-mix\(in srgb, var\(--fg\) (\d+)%, transparent\);/.exec(
-      tokensCss,
-    )?.[1],
-  ) / 100;
+const GROUP_SHARE = mainTextShareOf("group");
+// A hovered row there lays this share of main text over the ground.
+const GROUP_ROW_SHARE = mainTextShareOf("group-row");
+const GROUP_ROW_MINIMUM = 1.1;
 const GROUP_BACKS = ["s1", "card"] as const;
 // A selected row (s2) stands apart from the ground, sidebar, and cards under it.
 const SELECTION_MINIMUM = 1.12;
@@ -86,6 +84,14 @@ const PRIMER_DARK = {
   scroll: "#3d444d",
   fg: "#f0f6fc",
 };
+
+/** The share of main text in a see-through token of styles/tokens.css. */
+function mainTextShareOf(token: string): number {
+  const percent = new RegExp(
+    `--${token}: color-mix\\(in srgb, var\\(--fg\\) (\\d+)%, transparent\\);`,
+  ).exec(tokensCss)?.[1];
+  return Number(percent) / 100;
+}
 
 /** The color of a token in a palette's scheme, or the fixed token value. */
 function colorOf(scheme: PaletteScheme, theme: Theme, token: string): string {
@@ -328,6 +334,17 @@ describe("palette schemes", () => {
               );
             }
           }
+        });
+
+        test("a hovered row on the ground of a project stands apart from it, under main text (0114)", () => {
+          const ground = blend(scheme.fg, scheme.s1, GROUP_SHARE);
+          const row = blend(scheme.fg, ground, GROUP_ROW_SHARE);
+          expect(contrastRatio(row, ground)).toBeGreaterThanOrEqual(
+            GROUP_ROW_MINIMUM,
+          );
+          expect(contrastRatio(scheme.fg, row)).toBeGreaterThanOrEqual(
+            TEXT_MINIMUM,
+          );
         });
 
         test("the attention amber keeps its contrast (0071/PB-1)", () => {

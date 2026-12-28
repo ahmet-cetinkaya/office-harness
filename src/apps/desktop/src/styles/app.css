@@ -22,6 +22,7 @@
   --color-line: var(--line);
   --color-hair: var(--hair);
   --color-group: var(--group);
+  --color-group-row: var(--group-row);
   --color-fg: var(--fg);
   --color-mut: var(--mut);
   --color-acc: var(--acc);
