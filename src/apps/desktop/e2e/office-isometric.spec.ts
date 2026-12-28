@@ -502,6 +502,21 @@ const WIDEST_STATUS_PX = 113.5;
 /** The outline of a desk that needs the person, with its offset. */
 const RING_PX = 4;
 
+/** The free width between each two plates that stand side by side. */
+async function gapsBetweenNeighbours(page: Page): Promise<number[]> {
+  return page.locator("[data-sign='ring']").evaluateAll((plates) => {
+    const boxes = plates.map((plate) => plate.getBoundingClientRect());
+    return boxes.flatMap((box) =>
+      boxes
+        .filter(
+          (next) =>
+            next.left > box.left && Math.abs(next.top - box.top) <= box.height,
+        )
+        .map((next) => next.left - box.right),
+    );
+  });
+}
+
 test("FR-002: the longest status is whole on the plate also in a wide system font, and no ring touches the next one", async ({
   page,
 }) => {
@@ -543,23 +558,14 @@ test("FR-002: the longest status is whole on the plate also in a wide system fon
   expect(wide.isCut).toBe(false);
   expect(wide.pastPlate).toBeLessThan(0);
 
-  const plates = await page.locator("[data-sign='ring']").evaluateAll((all) =>
-    all.map((plate) => {
-      const { left, right, top } = plate.getBoundingClientRect();
-      return { left, right, top };
-    }),
+  // At 360 px each row has one desk, so neighbours need a wide window.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(async () => (await gapsBetweenNeighbours(page)).length)
+    .toBeGreaterThan(0);
+  expect(Math.min(...(await gapsBetweenNeighbours(page)))).toBeGreaterThan(
+    2 * RING_PX,
   );
-  let neighbours = 0;
-  for (const plate of plates) {
-    for (const next of plates) {
-      if (next.left <= plate.left || Math.abs(next.top - plate.top) > 34) {
-        continue;
-      }
-      neighbours += 1;
-      expect(next.left - plate.right).toBeGreaterThan(2 * RING_PX);
-    }
-  }
-  expect(neighbours).toBeGreaterThan(0);
 });
 
 test("FR-002: the plate of the desk in front shows on top, and the focused desk over all", async ({
