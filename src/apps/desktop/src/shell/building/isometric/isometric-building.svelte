@@ -572,15 +572,19 @@
       </p>
     {/if}
     {#if floor.kind !== "no-team" && floor.note !== null}
-      <p
-        data-floor-note
-        class="absolute rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
-        style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
-        style:left="{placed.backLeft + NOTE_INSET_PX}px"
-        style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
-      >
-        {floorNoteText(floor.note)}
-      </p>
+      <!-- Made again for each text: WebKitGTK on KDE can leave the end of a
+        longer text on the screen when the element only shrinks. -->
+      {#key floor.note}
+        <p
+          data-floor-note
+          class="absolute rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
+          style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
+          style:left="{placed.backLeft + NOTE_INSET_PX}px"
+          style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
+        >
+          {floorNoteText(floor.note)}
+        </p>
+      {/key}
     {/if}
     <p
       class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-[17px] font-semibold whitespace-nowrap text-mut"
