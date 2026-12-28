@@ -120,8 +120,12 @@ function layoutOf(
   return isometricLayout({ building, width, floorAreaHeight, hasProps });
 }
 
+/** The corners of a part; a slope has none at the top of its front. */
 function cornersOfBox(box: Omit<SceneBox, "tone">): WorldPoint[] {
-  return boxCorners(box.center, box.size);
+  const { center, size, isSlope } = box;
+  return boxCorners(center, size).filter(
+    ({ y, z }) => !isSlope || y < center.y || z < center.z,
+  );
 }
 
 function holds(outer: ScreenBox, inner: ScreenBox): boolean {
@@ -567,7 +571,9 @@ describe("the solid scene (0051/FR-008, D18)", () => {
       return tone === "pane" ? "sky" : "solid";
     };
     for (const box of boxes) {
-      expect(boxShapeOf(box)).toBe(shapeOfTone(box.tone));
+      expect(boxShapeOf(box)).toBe(
+        box.isSlope ? "slope" : shapeOfTone(box.tone),
+      );
     }
   });
 
@@ -1449,6 +1455,24 @@ describe("the project frames and the name boards (0114)", () => {
         ["tools", null],
       ],
     );
+  });
+
+  test("the side walls of a raised room rise to the top of its back wall at the corner", () => {
+    const layout = layoutOf(projectOffice());
+    const slopes = layout.boxes.filter(({ isSlope }) => isSlope);
+    expect(slopes).toHaveLength(2 * 4);
+    const topOf = ({ center, size }: SceneBox) => center.y + size.y / 2;
+    const footOf = ({ center, size }: SceneBox) => center.y - size.y / 2;
+    const walls = layout.boxes.filter(
+      ({ tone, isSlope }) => tone === "wall" && !isSlope,
+    );
+    for (const slope of slopes) {
+      expect(slope.center.z - slope.size.z / 2).toBeCloseTo(0);
+      const isLevelWith = (y: number) => (wall: SceneBox) =>
+        Math.abs(topOf(wall) - y) < 1e-6;
+      expect(walls.some(isLevelWith(topOf(slope)))).toBe(true);
+      expect(walls.some(isLevelWith(footOf(slope)))).toBe(true);
+    }
   });
 
   test("a narrow building has no name board", () => {

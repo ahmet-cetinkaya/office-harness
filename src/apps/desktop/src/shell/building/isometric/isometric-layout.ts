@@ -201,6 +201,8 @@ export interface SceneBox {
   tone: SceneTone;
   center: WorldPoint;
   size: WorldPoint;
+  /** The top falls from the back of the box to the foot of its front. */
+  isSlope?: true;
 }
 
 /**
@@ -745,6 +747,19 @@ function roomFrameOf(
   return roomAt((topAtZero - top) / HEIGHT_TO_SCREEN);
 }
 
+/** On each side wall, the part that rises to a raised back wall, so that wall meets wall. */
+function sideWallSlopes(room: RoomFrame): SceneBox[] {
+  if (room.wallTop === room.sideWallTop) return [];
+  return [room.left, room.right - WALL_THICKNESS].map((x) => ({
+    ...box(
+      "wall",
+      { x, y: room.sideWallTop, z: 0 },
+      { x: x + WALL_THICKNESS, y: room.wallTop, z: room.depth },
+    ),
+    isSlope: true,
+  }));
+}
+
 /** The slab under the floor, the back wall, and the two side walls. */
 function shellBoxes(room: RoomFrame): SceneBox[] {
   return [
@@ -768,6 +783,7 @@ function shellBoxes(room: RoomFrame): SceneBox[] {
       { x: room.right - WALL_THICKNESS, y: room.floorY, z: 0 },
       { x: room.right, y: room.sideWallTop, z: room.depth },
     ),
+    ...sideWallSlopes(room),
   ];
 }
 

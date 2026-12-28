@@ -5,13 +5,13 @@ import type { PropKind, ScenePropPlacement } from "./room-furniture";
 
 /*
  * Which mesh draws each part of the scene (0051/D18). Every box is an
- * instance of one unit box, solid or see-through, and every prop an instance
+ * instance of one unit box, solid or see-through, or of one unit slope, and every prop an instance
  * of the shape of its kind, so the number of meshes, and of draw calls, does
  * not grow with the number of desks.
  */
 
 /** A pane shows the sky picture (0092/FR-009), so it has a mesh of its own. */
-export type BoxShape = "solid" | "see-through" | "sky";
+export type BoxShape = "solid" | "slope" | "see-through" | "sky";
 
 export interface MeshGroups {
   boxes: Map<BoxShape, SceneBox[]>;
@@ -19,6 +19,7 @@ export interface MeshGroups {
 }
 
 export function boxShapeOf(box: SceneBox): BoxShape {
+  if (box.isSlope) return "slope";
   if (box.tone === "glass") return "see-through";
   return box.tone === "pane" ? "sky" : "solid";
 }

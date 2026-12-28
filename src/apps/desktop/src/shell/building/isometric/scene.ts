@@ -149,6 +149,18 @@ export interface OfficeScene {
   dispose(): void;
 }
 
+/** The unit box with the top edge of its front pulled down to its foot. */
+function slopeGeometryOf(): BufferGeometry {
+  const geometry = new BoxGeometry(1, 1, 1);
+  const corners = geometry.getAttribute("position");
+  for (let index = 0; index < corners.count; index += 1) {
+    const isTopFront = corners.getY(index) > 0 && corners.getZ(index) > 0;
+    if (isTopFront) corners.setY(index, -corners.getY(index));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** A unit square that faces the viewer, with a cell rectangle per instance. */
 function spriteGeometry(count: number): BufferGeometry {
   const geometry = new PlaneGeometry(1, 1);
@@ -322,6 +334,7 @@ export function createOfficeScene(
   });
   const boxMaterials: Record<BoxShape, Material> = {
     solid: material,
+    slope: material,
     "see-through": glassMaterial,
     sky: skyMaterial,
   };
@@ -343,6 +356,7 @@ export function createOfficeScene(
   let nameBoardTexture = atlasTexture(nameBoardCanvas);
   const nameBoardMaterial = spriteMaterial(nameBoardTexture, SOLID_OPACITY);
   const boxGeometry = new BoxGeometry(1, 1, 1);
+  const slopeGeometry = slopeGeometryOf();
   /** The geometry of each kind's mascot, faded or not, made when first drawn. */
   const mascotGeometries = new Map<string, BufferGeometry>();
   const propGeometries: Record<PropKind, BufferGeometry> = {
@@ -447,7 +461,7 @@ export function createOfficeScene(
 
   function placeBoxes(boxes: readonly SceneBox[], shape: BoxShape): void {
     const mesh = newMesh(
-      boxGeometry.clone(),
+      (shape === "slope" ? slopeGeometry : boxGeometry).clone(),
       boxes.map(({ center }) => viewOfPartAt(center.y)),
       boxMaterials[shape],
     );
@@ -795,6 +809,7 @@ export function createOfficeScene(
     dispose() {
       clearContent();
       boxGeometry.dispose();
+      slopeGeometry.dispose();
       for (const geometry of mascotGeometries.values()) geometry.dispose();
       for (const geometry of Object.values(propGeometries)) geometry.dispose();
       for (const each of [
