@@ -23,7 +23,7 @@
 
 ## Features
 
-- **An office for your agents.** Every agent sits at a desk in an isometric office, one floor for each team, with its status on a plate.
+- **An office for your agents.** Every agent sits at a desk in an isometric office, one floor for each team, with its status on a plate. The teams of one project stand together under its name.
 - **Live terminals.** A background server runs each CLI in its own terminal and keeps it running while the app is closed. Attach to any agent and type as in a normal terminal.
 - **Needs you.** One list of the agents that wait for input, ask for permission, ring the bell, fail, or send you a report, with a shortcut to the next one.
 - **An organization.** A CEO, projects, teams, leads, and members. Agents send directives and reports to each other through the office.
