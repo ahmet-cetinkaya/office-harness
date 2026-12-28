@@ -126,7 +126,7 @@ function floorLampOf(origin: Origin): PropParts {
 }
 
 /** The dark rim around the paper of a wall board. */
-export const WALL_BOARD_RIM = 4;
+export const WALL_BOARD_RIM = 3;
 const WALL_BOARD_PAPER_FRONT = 1.5;
 /** The front of a wall board with its marks, from the middle of its depth. */
 export const WALL_BOARD_FRONT = WALL_BOARD_PAPER_FRONT + MARK_DEPTH;

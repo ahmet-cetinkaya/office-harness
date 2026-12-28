@@ -73,7 +73,6 @@ import {
   LIGHT_DIRECTION,
   lightShareOf,
   poolShareOf,
-  shadeOf,
 } from "./light";
 import { DAY_LOOK, type OfficeLook } from "./office-look";
 import { lightPoolsOf, type LightPool } from "./light-pools";
@@ -149,9 +148,6 @@ export interface OfficeScene {
   /** Frees every geometry, material, texture, and the drawing context. */
   dispose(): void;
 }
-
-/** How much of its color the front of a board on the back wall shows by day. */
-const BOARD_FRONT_SHADE = shadeOf(new Vector3(0, 0, 1));
 
 /** A unit square that faces the viewer, with a cell rectangle per instance. */
 function spriteGeometry(count: number): BufferGeometry {
@@ -618,8 +614,8 @@ export function createOfficeScene(
   }
 
   function lightNames(): void {
-    const share = BOARD_FRONT_SHADE * lightShareOf(look.step);
-    nameBoardMaterial.uniforms.tint.value.setScalar(share);
+    // The papers keep their full color by day, so they stand out from the wall.
+    nameBoardMaterial.uniforms.tint.value.setScalar(lightShareOf(look.step));
   }
 
   function placeQuad(slot: InstanceSlot, quad: Omit<SceneBox, "tone">): void {

@@ -53,20 +53,23 @@ export interface Furnishing {
   props: ScenePropPlacement[];
 }
 
-/** The second window strip of the back wall, which the wall board of 0064/D12 may take the place of. */
-export interface SecondStrip {
+/**
+ * The window strip of the back wall that the wall board may take the place of:
+ * the second one (0064/D12), or the only one for a name board (0114/FR-005).
+ */
+export interface BoardStrip {
   /** The frame, pane, and sill boxes of the strip, as `boxes` of the wall holds them. */
   boxes: SceneBox[];
   /**
    * The place of the wall board: centred on the strip, its top at the strip
-   * top. A name board has the size of the strip (0114/FR-005).
+   * top. A name board has the size of the strip with its sill (0114/FR-005).
    */
   board: Omit<SceneBox, "tone">;
 }
 
 export interface WallFurnishing extends Furnishing {
-  /** Null where the back wall holds fewer than 2 window strips. */
-  secondStrip: SecondStrip | null;
+  /** Null where the back wall holds no strip that a board may replace. */
+  boardStrip: BoardStrip | null;
 }
 
 /** The room a floor draws, in world units. */
@@ -338,13 +341,27 @@ function wallPlanOf(
   return { hasShelf, spans: windowSpans(piecesStart, stripsEnd) };
 }
 
-/** Whether the back wall holds the second window strip that a wall board replaces. */
-export function hasSecondStrip(
+/**
+ * Which strip the wall board may replace: the second, or, for a name board, the
+ * only one, WHILE it has the full width; the lead room keeps its own window.
+ */
+function boardSpanIndexOf(
+  spans: readonly WallSpan[],
+  { hasNameBoard }: FurnishingChoice,
+): number | null {
+  if (spans.length >= 2) return 1;
+  const hasOneFullStrip = spans.length === 1 && spans[0].width === STRIP_WIDTH;
+  return hasNameBoard && hasOneFullStrip ? 0 : null;
+}
+
+/** Whether the back wall holds a window strip that a wall board may replace. */
+export function hasBoardStrip(
   room: WallEnds,
   choice: FurnishingChoice,
   leadRoom: LeadRoomCorner | null,
 ): boolean {
-  return wallPlanOf(room, choice, leadRoom).spans.length >= 2;
+  const { spans } = wallPlanOf(room, choice, leadRoom);
+  return boardSpanIndexOf(spans, choice) !== null;
 }
 
 /**
@@ -375,27 +392,29 @@ export function wallFurnishing(
   return {
     boxes,
     props,
-    secondStrip: secondStripOf(spans, strips, room, choice),
+    boardStrip: boardStripOf(spans, strips, room, choice),
   };
 }
 
-function secondStripOf(
+function boardStripOf(
   spans: readonly WallSpan[],
   strips: readonly SceneBox[][],
   room: RoomFrame,
-  { hasNameBoard }: FurnishingChoice,
-): SecondStrip | null {
-  if (spans.length < 2) return null;
-  const { left, width } = spans[1];
+  choice: FurnishingChoice,
+): BoardStrip | null {
+  const index = boardSpanIndexOf(spans, choice);
+  if (index === null) return null;
+  const { hasNameBoard } = choice;
+  const { left, width } = spans[index];
   const plain = ROOM_FOOTPRINTS["wall-board"];
   const size = {
     x: hasNameBoard ? width : plain.width,
-    y: hasNameBoard ? STRIP_HEIGHT : plain.height,
+    y: hasNameBoard ? STRIP_HEIGHT + SILL_HEIGHT : plain.height,
     z: plain.depth,
   };
   const top = room.wallTop - STRIP_TOP_GAP;
   return {
-    boxes: strips[1],
+    boxes: strips[index],
     board: {
       center: {
         x: left + width / 2,

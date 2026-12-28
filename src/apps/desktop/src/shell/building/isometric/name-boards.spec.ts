@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { Vector3 } from "three";
 
 import { contrastRatio } from "../../../shared/contrast";
 import { DECOR_COLORS, NAME_BOARD_INKS } from "./art/decor-colors";
-import { lightShareOf, shadeOf } from "./light";
+import { lightShareOf } from "./light";
 import {
   directionOf,
   fittedName,
@@ -79,14 +78,14 @@ describe("nameBoardsKey (0114/SC-005)", () => {
 });
 
 describe("the inks (0114/FR-005)", () => {
-  const FRONT_SHADE = shadeOf(new Vector3(0, 0, 1));
+  const FULL_SHADE = 1;
 
   test.each(Object.entries(NAME_BOARD_INKS))(
     "the ink of the %s keeps 4.5:1 on the paper by day and at night",
     (_, ink) => {
       for (const step of [DAY_STEP, NIGHT_STEP]) {
         const shownAs = (color: string) =>
-          litColorOf(color, FRONT_SHADE, lightShareOf(step));
+          litColorOf(color, FULL_SHADE, lightShareOf(step));
         const contrast = contrastRatio(
           shownAs(ink),
           shownAs(DECOR_COLORS.paper),

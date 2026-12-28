@@ -55,7 +55,7 @@ import {
 import {
   box,
   floorFurnishing,
-  hasSecondStrip,
+  hasBoardStrip,
   PROP_SIZES,
   STRIP_TOP_GAP,
   wallFurnishing,
@@ -65,7 +65,7 @@ import {
   type FurnishingChoice,
   type RoomFrame,
   type ScenePropPlacement,
-  type SecondStrip,
+  type BoardStrip,
   type WallEnds,
 } from "./room-furniture";
 import { propPartsOf, WALL_BOARD_FRONT, WALL_BOARD_RIM } from "./room-props";
@@ -116,7 +116,7 @@ const FRAME_OUTSET_PX = 10;
 
 const WALL_HEIGHT = 70;
 /** A back wall with a name board is higher, so that no head reaches up to the names. */
-const NAME_BOARD_WALL_HEIGHT = 130;
+const NAME_BOARD_WALL_HEIGHT = 136;
 const WALL_THICKNESS = 6;
 const SLAB_HEIGHT = 20;
 /** The caption of a floor stands below its slab, on the view background. */
@@ -1399,13 +1399,11 @@ function wallBoardOf(
   frame: PlacementFrame,
   boxes: readonly SceneBox[],
   instanced: readonly ScenePropPlacement[],
-  secondStrip: SecondStrip,
+  boardStrip: BoardStrip,
 ): PlacedRoomProp {
-  const withoutStrip = boxes.filter(
-    (part) => !secondStrip.boxes.includes(part),
-  );
+  const withoutStrip = boxes.filter((part) => !boardStrip.boxes.includes(part));
   return placeWallBoard(
-    secondStrip.board,
+    boardStrip.board,
     floor.roomProps,
     frame,
     propObstaclesOf(floor, withoutStrip, instanced, frame),
@@ -1440,20 +1438,20 @@ function furnitureKeyOf(
   ]);
 }
 
-/** The wall board of an earlier placement, in `secondStrip` of this floor. */
+/** The wall board of an earlier placement, in `boardStrip` of this floor. */
 function relocatedWallBoard(
   board: PlacementVerdict | null,
-  secondStrip: SecondStrip | null,
+  boardStrip: BoardStrip | null,
 ): PlacedRoomProp | null {
-  if (board === null || secondStrip === null) return null;
+  if (board === null || boardStrip === null) return null;
   const { kind, slot, isPlaced, isVisible } = board;
-  return { kind, slot, box: isPlaced ? secondStrip.board : null, isVisible };
+  return { kind, slot, box: isPlaced ? boardStrip.board : null, isVisible };
 }
 
 /**
  * The boxes and the shapes of a floor with its room props and wall board,
  * which it places and records on `floor` (0064/D2, D12). A board that shows
- * takes the place of the boxes of the second window strip; no other box
+ * takes the place of the boxes of its window strip; no other box
  * changes. `placementBoxes` are the boxes that placement judges against, with
  * the largest laptop on each occupied desk, and `boxes` are the boxes that
  * are drawn. The placement is kept under `key` (0064/D8).
@@ -1465,7 +1463,7 @@ function furnishFloor(
   boxes: readonly SceneBox[],
   placementBoxes: readonly SceneBox[],
   instanced: readonly ScenePropPlacement[],
-  secondStrip: SecondStrip | null,
+  boardStrip: BoardStrip | null,
   key: string,
 ): Furnishing {
   const frame = placementFrameOf(room, floor.view);
@@ -1479,18 +1477,18 @@ function furnishFloor(
     );
     floor.roomProps = roomProps;
     const wallBoard =
-      secondStrip === null
+      boardStrip === null
         ? null
-        : wallBoardOf(floor, frame, placementBoxes, instanced, secondStrip);
+        : wallBoardOf(floor, frame, placementBoxes, instanced, boardStrip);
     return {
       roomProps: roomProps.map(verdictOf),
       wallBoard: wallBoard === null ? null : verdictOf(wallBoard),
     };
   });
   floor.roomProps = relocatedRoomProps(placed.roomProps, frame);
-  floor.wallBoard = relocatedWallBoard(placed.wallBoard, secondStrip);
+  floor.wallBoard = relocatedWallBoard(placed.wallBoard, boardStrip);
   const isBoardShowing = (floor.wallBoard?.box ?? null) !== null;
-  const replaced = isBoardShowing ? (secondStrip?.boxes ?? []) : [];
+  const replaced = isBoardShowing ? (boardStrip?.boxes ?? []) : [];
   const parts = propPartsOf(furnitureOf(floor));
   return {
     boxes: [
@@ -1540,7 +1538,7 @@ function roomPlanOf(
   const leadRoom = leadRoomOf(plan, wallEnds, gridLeft);
   // Every team floor of one width has the same wall, so the building is even.
   const wallHeight =
-    choice.hasNameBoard && hasSecondStrip(wallEnds, choice, leadRoom)
+    choice.hasNameBoard && hasBoardStrip(wallEnds, choice, leadRoom)
       ? NAME_BOARD_WALL_HEIGHT
       : WALL_HEIGHT;
   const room = roomFrameOf(wallEnds, top, wallHeight, roomDepthOf(plan));
@@ -1669,7 +1667,7 @@ function placeFloor(
         boxes,
         [...roomBoxes, ...placementDeskBoxes],
         instanced,
-        wall.secondStrip,
+        wall.boardStrip,
         furnitureKeyOf(floor, plan, left, occupancy),
       )
     : { boxes, props: instanced };

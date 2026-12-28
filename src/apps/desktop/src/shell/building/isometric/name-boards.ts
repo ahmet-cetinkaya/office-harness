@@ -31,12 +31,12 @@ const TEXT_WEIGHT = 600;
 const SLANT = 0.14;
 const SIDE_PADDING_PX = 4;
 /** Where the middle of a line stands, as a share of the height of the paper. */
-const TEAM_MIDDLE = 0.29;
-const PROJECT_MIDDLE = 0.77;
+const TEAM_MIDDLE = 0.27;
+const PROJECT_MIDDLE = 0.78;
 const ONLY_LINE_MIDDLE = 0.46;
 /** From the middle of the team to the line under it. */
 const UNDERLINE_DROP_PX = 6.5;
-const UNDERLINE_WIDTH_PX = 1.2;
+const UNDERLINE_WIDTH_PX = 1;
 const ELLIPSIS = "…";
 /** The letters of the scripts that read from the right: Hebrew, Arabic, and their kin. */
 const RIGHT_TO_LEFT_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
