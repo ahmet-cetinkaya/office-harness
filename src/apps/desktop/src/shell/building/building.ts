@@ -218,6 +218,23 @@ function floorOf(
 
 /** Stands between the number and the name in the label of a floor. */
 const LABEL_SEPARATOR = " · ";
+/** The Unicode blocks of the scripts that are written from right to left. */
+const RIGHT_TO_LEFT =
+  /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+const DIRECTION_SIGNS = /\p{Bidi_Control}/gu;
+const FIRST_STRONG_ISOLATE = "\u2068";
+const POP_DIRECTIONAL_ISOLATE = "\u2069";
+
+/**
+ * A name for the middle of a longer plain text: its own writing direction
+ * does not move the numbers and words around it.
+ */
+function nameInText(name: string): string {
+  const plainName = name.replace(DIRECTION_SIGNS, "");
+  return RIGHT_TO_LEFT.test(plainName)
+    ? `${FIRST_STRONG_ISOLATE}${plainName}${POP_DIRECTIONAL_ISOLATE}`
+    : plainName;
+}
 
 /** The text on the slab of a floor: its number, its agents, and who needs you. */
 export interface FloorCaption {
@@ -248,7 +265,14 @@ export function floorCaption(floor: Floor): FloorCaption {
 
 /** The whole caption, for the tooltip of a caption with cut names. */
 export function floorCaptionText(caption: FloorCaption): string {
-  return Object.values(caption)
+  const { number, name, project, agents, needsYou } = caption;
+  return [
+    number,
+    nameInText(name),
+    project === null ? null : nameInText(project),
+    agents,
+    needsYou,
+  ]
     .filter((part) => part !== null)
     .join(LABEL_SEPARATOR);
 }
@@ -408,7 +432,7 @@ function projectGroupOf(
   return {
     id: project.id,
     label: project.name,
-    accessibleName: `Project ${project.name}, ${teamCount}`,
+    accessibleName: `Project ${nameInText(project.name)}, ${teamCount}`,
     floors,
   };
 }
