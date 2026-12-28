@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/active/0101-memory-tab-checks/SPEC.md
+status: completed
+spec: specs/changes/archive/0101-memory-tab-checks/SPEC.md
 commits: per-task
 approved_by: Ahmet Çetinkaya (by delegated review)
 approved_at: 2026-12-27

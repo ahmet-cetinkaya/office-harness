@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/active/0100-project-team-memory/SPEC.md
+status: completed
+spec: specs/changes/archive/0100-project-team-memory/SPEC.md
 commits: per-task
 approved_by: Ahmet Çetinkaya (by delegated review)
 approved_at: 2026-12-27
