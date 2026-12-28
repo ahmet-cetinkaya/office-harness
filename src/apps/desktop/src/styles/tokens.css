@@ -86,6 +86,11 @@
    */
   --iso-lamp-glow: #ffc66b;
   --acc-ring: #fff0cc;
+  /*
+   * The ground under the floors of one project (0114): see-through, so that it
+   * shows on the menu and on the card, and in the hue of each palette.
+   */
+  --group: color-mix(in srgb, var(--fg) 6%, transparent);
 }
 
 /* Both colour-scheme rules keep the native controls with the theme. */

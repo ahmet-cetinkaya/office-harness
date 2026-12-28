@@ -61,6 +61,15 @@ const GREEN_HUE = { from: 90, to: 150 };
 const TINT_OPACITY = 0.15;
 const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
 const HOVER_OPACITY = 0.85;
+// The ground under the floors of a project is main text at this share, over
+// the menu and over the card (0114).
+const GROUP_SHARE =
+  Number(
+    /--group: color-mix\(in srgb, var\(--fg\) (\d+)%, transparent\);/.exec(
+      tokensCss,
+    )?.[1],
+  ) / 100;
+const GROUP_BACKS = ["s1", "card"] as const;
 // A selected row (s2) stands apart from the ground, sidebar, and cards under it.
 const SELECTION_MINIMUM = 1.12;
 const SELECTION_BACKS = ["bg", "s1", "card"] as const;
@@ -306,6 +315,18 @@ describe("palette schemes", () => {
         test("a selected row stands apart from the surface under it (0083/FR-004)", () => {
           for (const surface of SELECTION_BACKS) {
             expectRatio("s2", surface, SELECTION_MINIMUM);
+          }
+        });
+
+        test("the texts and the focus mark keep their contrast on the ground of a project (0114)", () => {
+          for (const back of GROUP_BACKS) {
+            const ground = blend(scheme.fg, scheme[back], GROUP_SHARE);
+            for (const text of ["fg", "mut", "acc", "foc"]) {
+              const ratio = contrastRatio(color(text), ground);
+              expect(`${text} on ${back}: ${ratio >= TEXT_MINIMUM}`).toBe(
+                `${text} on ${back}: true`,
+              );
+            }
           }
         });
 
