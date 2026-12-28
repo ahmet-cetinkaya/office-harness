@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use super::question_lines::question_lines;
+use super::question_lines::{may_be_text_of_the_person, question_lines};
 use crate::value_objects::ScreenView;
 
 /// How many of the bottom rows that show anything are read: a question
@@ -113,6 +113,7 @@ pub fn shows_open_question_with(screen: &ScreenView, markers: QuestionMarkers) -
         .bottom_rows(QUESTION_ROWS)
         .into_iter()
         .any(|row| row_asks_a_question(row, markers))
+        || shows_a_selected_choice(screen)
         || ends_with_a_choice_list(screen, markers)
         || !question_lines(screen).is_empty()
 }
@@ -124,7 +125,27 @@ fn row_asks_a_question(row: &str, markers: QuestionMarkers) -> bool {
         || PERMISSION_PHRASES
             .iter()
             .any(|phrase| lowered.contains(phrase))
-        || starts_a_selected_choice(row)
+}
+
+/// A numbered entry behind a selection mark on one of the bottom rows. A CLI
+/// also draws its mark before a text that the person sent, and that text can
+/// be a numbered list. Above the prompt where the cursor stands such a row is
+/// no question: a dialog has the cursor on its mark or away from any prompt.
+fn shows_a_selected_choice(screen: &ScreenView) -> bool {
+    let bottom_rows = || {
+        let shown = screen.rows.iter().enumerate().rev();
+        shown
+            .filter(|(_, row)| !row.trim().is_empty())
+            .take(QUESTION_ROWS)
+    };
+    let prompt_row = bottom_rows()
+        .find(|(index, _)| *index == screen.cursor_row)
+        .filter(|(_, row)| cursor_is_on_a_prompt(screen) && !starts_a_selected_choice(row))
+        .map(|(index, _)| index);
+    let is_sent_text = |index: usize, row: &str| {
+        prompt_row.is_some_and(|prompt| index < prompt) && may_be_text_of_the_person(row)
+    };
+    bottom_rows().any(|(index, row)| starts_a_selected_choice(row) && !is_sent_text(index, row))
 }
 
 /// A selection mark, then a number with `.` or `)`, as in `❯ 1. Yes`.

@@ -142,6 +142,22 @@ fn a_plain_waiting_item_on_a_clear_screen_does_not_keep_the_agent_awake() {
     assert_eq!(verdict(&items, &screen_of(&["ready", "> "])), Ok(()));
 }
 
+/// `claude` draws its mark before a sent text, which can be a numbered list.
+#[test]
+fn a_numbered_list_that_the_person_sent_does_not_keep_the_agent_awake() {
+    let items = [item_of(AttentionKind::WaitingForInput)];
+    let screen_with_cursor_at = |cursor_column| {
+        let rows = ["\u{276f} 1. blue", "  2. green", "", "\u{276f} "];
+        FixedScreen(Some(ScreenView {
+            rows: rows.map(str::to_owned).to_vec(),
+            cursor_row: 3,
+            cursor_column,
+        }))
+    };
+    assert_eq!(verdict(&items, &screen_with_cursor_at(2)), Ok(()));
+    assert!(verdict(&items, &screen_with_cursor_at(0)).is_err());
+}
+
 /// 0018/FR-002 (b), changed by 0112: only the latest event says whether a question is
 /// open.
 #[test]
