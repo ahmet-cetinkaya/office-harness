@@ -65,7 +65,8 @@ fn a_numbered_list_without_a_selection_mark_is_not_a_question() {
 fn a_quoted_markdown_list_row_matches_and_only_delays() {
     // A `>` quote before a numbered item reads like a selected choice. The
     // match only holds the directive back (spec A3), so it stays a match
-    // rather than a guess about which `>` rows quote.
+    // rather than a guess about which `>` rows quote, while the cursor does
+    // not stand behind the mark of the prompt.
     assert!(shows_open_question(&screen(&["> 1. item", "> "])));
 }
 
@@ -492,4 +493,106 @@ fn the_held_screens_of_pi_without_a_dialog_have_no_question_line() {
     for (name, screen) in pi_quiet_screens() {
         assert_eq!(question_lines(&screen), Vec::<String>::new(), "{name}");
     }
+}
+
+// The screens below are whole screens of real CLIs (claude 2.1.358, codex
+// 0.177.4, gemini 0.74.1, opencode 2.5.1, pi 1.10.0) with the place of the
+// cursor. `claude`, `gemini`, and `pi` hide the cursor also at the prompt, so
+// only its place tells a prompt from a dialog.
+macro_rules! screen_at_cursor {
+    ($name:literal, $row:literal, $column:literal) => {{
+        let text = include_str!(concat!("../../tests/fixtures/cursors/", $name, ".txt"));
+        let rows: Vec<&str> = text.lines().collect();
+        ($name, screen_with_cursor(&rows, $row, $column))
+    }};
+}
+
+fn markers_of(name: &str) -> QuestionMarkers {
+    match name.split('-').next() {
+        Some("pi") => QuestionMarkers::Pi,
+        Some("opencode") => QuestionMarkers::Standard,
+        _ => QuestionMarkers::MarkedSentText,
+    }
+}
+
+#[test]
+fn a_numbered_list_that_the_person_sent_is_no_question_at_the_prompt() {
+    let screens = [
+        screen_at_cursor!("claude-list-sent", 33, 2),
+        screen_at_cursor!("claude-list-and-draft", 33, 9),
+        screen_at_cursor!("codex-list-sent", 32, 2),
+        screen_at_cursor!("codex-list-and-draft", 32, 9),
+        screen_at_cursor!("gemini-list-sent", 23, 3),
+        screen_at_cursor!("gemini-list-and-draft", 23, 10),
+        screen_at_cursor!("opencode-list-sent", 30, 5),
+        screen_at_cursor!("pi-list-sent", 32, 0),
+        screen_at_cursor!("pi-list-and-draft", 32, 7),
+    ];
+    for (name, screen) in screens {
+        assert!(
+            !shows_open_question_with(&screen, markers_of(name)),
+            "{name} is no question"
+        );
+    }
+}
+
+#[test]
+fn a_dialog_below_a_sent_numbered_list_is_a_question() {
+    let screens = [
+        screen_at_cursor!("claude-approve-command", 30, 1),
+        screen_at_cursor!("claude-approve-command-moved", 31, 1),
+        screen_at_cursor!("claude-choose-model", 26, 2),
+        screen_at_cursor!("codex-approve-command", 35, 100),
+        screen_at_cursor!("codex-choose-model", 35, 100),
+        screen_at_cursor!("gemini-approve-command", 33, 0),
+        screen_at_cursor!("opencode-approve-command", 16, 6),
+    ];
+    for (name, screen) in screens {
+        assert!(
+            shows_open_question_with(&screen, markers_of(name)),
+            "{name} is a question"
+        );
+    }
+}
+
+/// Doubt holds a text back: a list that is not sent yet, and a sent list with
+/// a cursor anywhere but behind the mark of an empty or written prompt.
+#[test]
+fn a_numbered_row_stays_a_question_while_the_cursor_is_not_at_the_prompt() {
+    for (name, screen) in [
+        screen_at_cursor!("claude-list-unsent", 33, 10),
+        screen_at_cursor!("codex-list-unsent", 32, 10),
+        screen_at_cursor!("gemini-list-unsent", 19, 11),
+    ] {
+        assert!(
+            shows_open_question_with(&screen, markers_of(name)),
+            "{name}"
+        );
+    }
+    let sent = ["\u{276f} 1. blue", "  2. green", "", "\u{276f} "];
+    let asks = |screen| shows_open_question_with(&screen, QuestionMarkers::MarkedSentText);
+    assert!(!asks(screen_with_cursor(&sent, 3, 2)));
+    for (row, column) in [(3, 0), (2, 2), (0, 2), (9, 2)] {
+        let elsewhere = screen_with_cursor(&sent, row, column);
+        assert!(asks(elsewhere), "cursor at {row}, {column}");
+    }
+    let numbered_prompt = ["\u{276f} 1. Yes", "  2. No", "\u{276f} 3. Other"];
+    assert!(asks(screen_with_cursor(&numbered_prompt, 2, 10)));
+}
+
+#[test]
+fn an_indented_mark_of_claude_above_the_prompt_stays_a_question() {
+    let dialog = [" \u{276f} 1. Yes", "   2. No", "", "\u{276f} "];
+    assert!(shows_open_question_with(
+        &screen_with_cursor(&dialog, 3, 2),
+        QuestionMarkers::MarkedSentText
+    ));
+}
+
+/// The prompt of `agy` could not be recorded without an account, and any
+/// other program can draw what it likes, so their rows hold a text back.
+#[test]
+fn a_numbered_row_of_a_cli_without_a_recording_stays_a_question() {
+    let sent = ["> 1. blue", "  2. green", "", "> "];
+    assert!(shows_open_question(&screen_with_cursor(&sent, 3, 2)));
 }

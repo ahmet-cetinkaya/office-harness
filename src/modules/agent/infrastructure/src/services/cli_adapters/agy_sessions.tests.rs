@@ -101,11 +101,14 @@ fn begin(fixture: &Fixture) -> SessionFileTracking {
 
 #[test]
 fn the_conversations_folder_is_in_the_data_folder_of_the_home_folder() {
-    let home = |name: &str| vec![(name.to_owned(), "/h".to_owned())];
-    let expected = PathBuf::from("/h/.gemini/antigravity-cli/conversations");
+    let environment = [
+        ("HOME".to_owned(), "/unix".to_owned()),
+        ("USERPROFILE".to_owned(), "/windows".to_owned()),
+    ];
+    let home = if cfg!(windows) { "/windows" } else { "/unix" };
+    let expected = Path::new(home).join(".gemini/antigravity-cli/conversations");
 
-    assert_eq!(conversations_folder(&home("HOME")), Some(expected.clone()));
-    assert_eq!(conversations_folder(&home("USERPROFILE")), Some(expected));
+    assert_eq!(conversations_folder(&environment), Some(expected));
     assert_eq!(conversations_folder(&[]), None);
 }
 
@@ -126,6 +129,8 @@ fn a_file_address_becomes_its_path() {
     assert_eq!(path("file:///tmp/work"), Some(PathBuf::from("/tmp/work")));
     assert_eq!(path("file:///tmp/a%20b"), Some(PathBuf::from("/tmp/a b")));
     assert_eq!(path("file:///C:/work"), Some(PathBuf::from("C:/work")));
+    assert_eq!(path("file:///c%3A/work"), Some(PathBuf::from("c:/work")));
+    assert_eq!(path(r"file:///C:\work"), Some(PathBuf::from(r"C:\work")));
     assert_eq!(path("file:///tmp/%zz"), None);
     assert_eq!(path("file:///tmp/%2"), None);
     assert_eq!(path("https://example.com/x"), None);
@@ -139,6 +144,33 @@ fn a_new_conversation_of_the_folder_is_found() {
     write_conversation(&fixture, &id(1), &[file_address(&fixture.folder)]);
 
     assert_eq!(tracking.resolve(), TrackedSession::Found(id(1)));
+}
+
+/// The forms in which a program can write a Windows folder as an address.
+#[cfg(windows)]
+#[test]
+fn a_windows_folder_is_found_in_each_form_of_its_address() {
+    let forms: [fn(&str) -> String; 4] = [
+        |folder| format!("file://{folder}"),
+        |folder| format!("file:///{folder}"),
+        |folder| format!("file:///{}", folder.replace('\\', "/")),
+        |folder| {
+            let address = folder.replace('\\', "/").replacen(':', "%3A", 1);
+            format!("file:///{}", address.to_lowercase())
+        },
+    ];
+    for address_of in forms {
+        let fixture = fixture();
+        let mut tracking = begin(&fixture);
+        let address = address_of(&fixture.folder.display().to_string());
+        write_conversation(&fixture, &id(1), std::slice::from_ref(&address));
+
+        assert_eq!(
+            tracking.resolve(),
+            TrackedSession::Found(id(1)),
+            "{address}"
+        );
+    }
 }
 
 #[test]

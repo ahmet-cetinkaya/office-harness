@@ -76,6 +76,9 @@ impl PatternSet {
     }
 }
 
+/// What the redactor replaced before a change of a secret.
+pub struct KnownBefore(Patterns);
+
 /// Replaces the exact value of every secret by `[secret NAME]` in the text and
 /// the output that the office stores or sends (0026/FR-012). It holds the
 /// values open in memory, in buffers that clear when they drop; `replace_all`
@@ -121,31 +124,39 @@ impl SecretRedactor {
         );
     }
 
-    /// A redactor of its own that knows these values besides the ones that
-    /// this one knows now, for the texts that a change of a secret rewrites
-    /// (0096/FR-002).
+    /// Replaces these values from now on besides the ones that it knows, and
+    /// gives what it knew. A change of a secret takes this first, so a text
+    /// that arrives while the stored texts change is replaced too (0096/FR-002).
     #[must_use]
-    pub fn also_knowing<'values>(
+    pub fn also_know<'values>(
         &self,
         values: impl Iterator<Item = (&'values SecretName, &'values SecretValue)>,
-    ) -> Self {
+    ) -> KnownBefore {
         let known = current(&self.patterns);
-        let patterns = known
-            .iter()
-            .cloned()
-            .chain(values.map(|(name, value)| Pattern::of(name, value)))
-            .collect();
-        let wider = Self::new();
-        wider.keep(patterns);
-        wider
+        self.keep(
+            known
+                .iter()
+                .cloned()
+                .chain(values.map(|(name, value)| Pattern::of(name, value)))
+                .collect(),
+        );
+        KnownBefore(known)
+    }
+
+    /// Takes back what `also_know` added, after a change that failed.
+    pub fn go_back_to(&self, before: KnownBefore) {
+        self.set(before.0);
     }
 
     fn keep(&self, patterns: Vec<Pattern>) {
+        self.set(Arc::new(PatternSet::new(patterns)));
+    }
+
+    fn set(&self, patterns: Patterns) {
         *self
             .patterns
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Arc::new(PatternSet::new(patterns));
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = patterns;
     }
 
     #[must_use]

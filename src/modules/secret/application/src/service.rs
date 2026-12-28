@@ -13,7 +13,7 @@ use crate::models::{
 };
 use crate::ports::{RecordSealer, StoreKeyVault, VaultError};
 use crate::provision::{load_store_key, provision_store_key};
-use crate::redactor::SecretRedactor;
+use crate::redactor::{KnownBefore, SecretRedactor};
 use crate::store_ports::{
     AgentDirectory, HeldSecretTexts, SecretClock, SecretStore, SecretTexts, StoreError,
     StoreKeyGenerator, StoredGrant, StoredSecret,
@@ -27,6 +27,12 @@ type OpenedSecret = (SecretName, SecretValue);
 struct StoredSecrets {
     opened: Vec<OpenedSecret>,
     unreadable: Vec<SecretName>,
+}
+
+/// The first step of a change of a secret, done.
+struct ChangedTexts {
+    count: usize,
+    known_before: KnownBefore,
 }
 
 type Result<T> = std::result::Result<T, SecretServiceError>;
@@ -122,8 +128,8 @@ impl SecretService {
         };
         let texts = self.ports.texts.hold();
         let secrets = self.secrets_with(&key)?;
-        let changed_texts =
-            self.replace_in_texts(&*texts, &secrets, Some((&stored.name, value)))?;
+        let changed = self.replace_in_texts(&*texts, &secrets, Some((&stored.name, value)))?;
+        let changed_texts = changed.count;
         let write = if is_new {
             self.ports.store.insert(&stored)
         } else {
@@ -134,7 +140,7 @@ impl SecretService {
                 stored.updated_at,
             )
         };
-        write.map_err(|error| after_texts(changed_texts, error))?;
+        write.map_err(|error| self.after_texts(changed, error))?;
         self.know_after(secrets, &stored.name, Some(value));
         Ok(Changed {
             outcome: summarize(&stored, false),
@@ -160,11 +166,12 @@ impl SecretService {
             Some(key) => self.secrets_with(&key)?,
             None => StoredSecrets::default(),
         };
-        let changed_texts = self.replace_in_texts(&*texts, &secrets, None)?;
+        let changed = self.replace_in_texts(&*texts, &secrets, None)?;
+        let changed_texts = changed.count;
         self.ports
             .store
             .delete(&stored.id)
-            .map_err(|error| after_texts(changed_texts, error))?;
+            .map_err(|error| self.after_texts(changed, error))?;
         self.know_after(secrets, name, None);
         Ok(Changed {
             outcome: (),
@@ -278,12 +285,13 @@ impl SecretService {
         // such a store (0026/FR-015).
         let secrets = self.stored_secrets().ok().flatten().unwrap_or_default();
         let texts = self.ports.texts.hold();
-        let changed_texts = self.replace_in_texts(&*texts, &secrets, None)?;
+        let changed = self.replace_in_texts(&*texts, &secrets, None)?;
+        let changed_texts = changed.count;
         let removed = self
             .ports
             .store
             .reset()
-            .map_err(|error| after_texts(changed_texts, error))?;
+            .map_err(|error| self.after_texts(changed, error))?;
         self.ports.redactor.replace_all(&[]);
         // The removal of the key can wait for the person too.
         drop(texts);
@@ -364,22 +372,47 @@ impl SecretService {
     }
 
     /// The first step of a change of a secret: every value that the office
-    /// knows, the opened ones, and `new_value` leave the stored texts.
+    /// knows, the opened ones, and `new_value` leave the stored texts. The
+    /// redactor knows them all before the first text changes, so no text that
+    /// arrives meanwhile brings one back.
     fn replace_in_texts(
         &self,
         texts: &dyn HeldSecretTexts,
         secrets: &StoredSecrets,
         new_value: Option<(&SecretName, &SecretValue)>,
-    ) -> Result<usize> {
+    ) -> Result<ChangedTexts> {
         let values = secrets
             .opened
             .iter()
             .map(|(name, value)| (name, value))
             .chain(new_value);
-        let redactor = self.ports.redactor.also_knowing(values);
-        texts
-            .replace_values(&redactor)
-            .map_err(|message| SecretServiceError::TextsNotChanged { message })
+        let redactor = &self.ports.redactor;
+        let known_before = redactor.also_know(values);
+        match texts.replace_values(&**redactor) {
+            Ok(count) => Ok(ChangedTexts {
+                count,
+                known_before,
+            }),
+            Err(message) => {
+                redactor.go_back_to(known_before);
+                Err(SecretServiceError::TextsNotChanged { message })
+            }
+        }
+    }
+
+    /// The failure of a change whose first step is done: it says so when a
+    /// text changed. The secret did not change, so the redactor knows what it
+    /// knew before.
+    fn after_texts(&self, changed: ChangedTexts, error: StoreError) -> SecretServiceError {
+        self.ports.redactor.go_back_to(changed.known_before);
+        let cause = SecretServiceError::from(error);
+        if changed.count == 0 {
+            return cause;
+        }
+        SecretServiceError::OnlyTextsChanged {
+            changed_texts: changed.count,
+            cause: Box::new(cause),
+        }
     }
 
     /// Gives the redactor the values of `secrets` after the change of one of
@@ -567,19 +600,6 @@ impl SecretService {
 
     fn summary_of(&self, name: &SecretName) -> Result<SecretSummary> {
         Ok(summarize(&self.find_for_person(name)?, false))
-    }
-}
-
-/// The failure of a change whose first step is done: it says so when a text
-/// changed.
-fn after_texts(changed_texts: usize, error: StoreError) -> SecretServiceError {
-    let cause = SecretServiceError::from(error);
-    if changed_texts == 0 {
-        return cause;
-    }
-    SecretServiceError::OnlyTextsChanged {
-        changed_texts,
-        cause: Box::new(cause),
     }
 }
 
