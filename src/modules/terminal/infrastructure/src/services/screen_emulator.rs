@@ -8,6 +8,9 @@ const ENTER_ALTERNATE_SCREEN: &str = "\x1b[?1049h";
 const LEAVE_ALTERNATE_SCREEN: &str = "\x1b[?1049l";
 const ESCAPE: char = '\x1b';
 const DEFAULT_LOOK: &str = "\x1b[m";
+/// A row that scrolled away keeps the width that the terminal had then, so it
+/// is read to its own end and not to the width of now.
+const WHOLE_ROW: u16 = u16::MAX;
 /// The longest last line the agent list receives; the full text stays in the
 /// terminal.
 const LAST_LINE_CHARS: usize = 200;
@@ -202,7 +205,7 @@ impl ScreenEmulator {
     fn scrollback_text(&mut self) -> String {
         self.scrolled_rows(|screen, count| {
             screen
-                .rows_formatted(0, screen.size().1.get())
+                .rows_formatted(0, WHOLE_ROW)
                 .take(count)
                 .flat_map(|row| [row, LINE_BREAK.to_owned()])
                 .collect()
@@ -233,7 +236,7 @@ impl ScreenEmulator {
 /// width had broken into rows is one line again.
 fn finished_rows(screen: &vt100::Screen, count: usize) -> String {
     let mut text = String::new();
-    for (index, row) in (0..).zip(screen.rows_formatted(0, screen.size().1.get()).take(count)) {
+    for (index, row) in (0..).zip(screen.rows_formatted(0, WHOLE_ROW).take(count)) {
         text.push_str(&row);
         // The next row starts from the default look.
         if row.contains(ESCAPE) {

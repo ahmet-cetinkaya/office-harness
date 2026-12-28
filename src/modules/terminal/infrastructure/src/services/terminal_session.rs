@@ -170,12 +170,16 @@ impl SessionCore {
     }
 
     /// The output of a run that is over shows later in a terminal of another
-    /// width, so the file gets its lines in the place of its drawing. After a
+    /// width, so the file gets its lines in the place of its drawing. They
+    /// pass the redaction once more: a value can be saved during the run, or
+    /// be drawn in parts that are one text only here (0026/A3). After a
     /// failed write the file still holds the drawing, which shows as well as
     /// it can.
     fn keep_finished_lines(&mut self) {
         if let Some(store) = self.store.as_mut() {
-            let _ = store.replace(&self.emulator.finished_lines());
+            let mut lines = self.redaction.push(&self.emulator.finished_lines());
+            lines.extend(self.redaction.finish());
+            let _ = store.replace(&lines);
         }
     }
 }

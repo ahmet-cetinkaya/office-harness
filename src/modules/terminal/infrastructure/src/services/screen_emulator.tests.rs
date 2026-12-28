@@ -316,3 +316,49 @@ fn the_screen_of_a_full_screen_program_comes_after_the_lines_before_it() {
 fn an_empty_screen_has_no_finished_line() {
     assert_eq!(emulator(20, 3).finished_lines(), b"");
 }
+
+/// Ten lines of ninety letters at 100 columns; at the end most have scrolled
+/// away and the terminal is 40 columns wide.
+fn narrowed_after_wide_lines() -> (ScreenEmulator, Vec<String>) {
+    let lines: Vec<String> = (0..10)
+        .map(|number| format!("start-{number} {} end-{number}", "x".repeat(75)))
+        .collect();
+    let mut screen = emulator(100, 3);
+    screen.process(lines.join("\r\n").as_bytes());
+    screen.resize(TerminalSize::new(40, 3).expect("size"));
+    let scrolled_away = lines[..7].to_vec();
+    (screen, scrolled_away)
+}
+
+#[test]
+fn a_line_that_scrolled_away_stays_whole_when_the_terminal_gets_narrower() {
+    let (mut screen, scrolled_away) = narrowed_after_wide_lines();
+
+    let finished = String::from_utf8(screen.finished_lines()).expect("text");
+
+    let kept: Vec<&str> = finished.lines().take(scrolled_away.len()).collect();
+    assert_eq!(kept, scrolled_away);
+}
+
+#[test]
+fn a_client_that_attaches_after_the_terminal_got_narrower_gets_the_whole_lines() {
+    let (mut screen, scrolled_away) = narrowed_after_wide_lines();
+
+    let snapshot = String::from_utf8(screen.snapshot()).expect("text");
+
+    for line in scrolled_away {
+        assert!(snapshot.contains(&line), "{line} is not in {snapshot:?}");
+    }
+}
+
+#[test]
+fn a_long_line_broken_at_the_old_width_is_whole_after_the_terminal_got_narrower() {
+    let line = "0123456789".repeat(15);
+    let mut screen = emulator(100, 3);
+    screen.process(format!("{line}\r\na\r\nb\r\nc\r\nd").as_bytes());
+    screen.resize(TerminalSize::new(40, 3).expect("size"));
+
+    let finished = String::from_utf8(screen.finished_lines()).expect("text");
+
+    assert_eq!(finished.lines().next(), Some(line.as_str()));
+}
