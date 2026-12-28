@@ -1,0 +1,36 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Model · API Usage Billing
+ ▝▝   ▝▝   /work
+
+
+❯ Go. Ask me.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────
+  Ask  Color ✔   Size   Submit
+
+  Which color?
+    1. [ ] Blue
+           The Blue one.
+    2. [ ] Green
+           The Green one.
+    3. [ ] Red
+           The Red one.
+    4. [✔] nmy note
+  ❯    Next
+
+  enter to confirm · esc to cancel
+
