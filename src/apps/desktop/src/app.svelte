@@ -509,10 +509,31 @@
     }
   }
 
-  /** Opens the tapped notification's agent, when it still exists (D7). */
+  const GONE_AGENT_TEXT = "The agent of the notification is gone.";
+  /** Set by a tap whose agent is gone, until another view shows. */
+  let isTappedAgentGone = $state(false);
+  $effect(() => {
+    if (shownView !== "needs-you") isTappedAgentGone = false;
+  });
+  const notificationNotices = $derived([
+    ...(isTappedAgentGone ? [GONE_AGENT_TEXT] : []),
+    ...(notificationSnapshot.notShownReason === null
+      ? []
+      : [
+          `Your desktop does not show the notifications of the office: ${notificationSnapshot.notShownReason}`,
+        ]),
+  ]);
+
+  /** Opens the tapped notification's agent, or says that it is gone (D7). */
   async function osNotificationTap(): Promise<void> {
     await panel.notifications.onTap((agentId) => {
-      if (isKnownAgent(agentId)) actions.openFromNotification(agentId);
+      if (isKnownAgent(agentId)) {
+        actions.openFromNotification(agentId);
+        return;
+      }
+      windowStore.openView("needs-you");
+      isTappedAgentGone = true;
+      announce(GONE_AGENT_TEXT);
     });
   }
 </script>
@@ -609,6 +630,7 @@
     <NeedsYouView
       entries={needsYouEntries}
       screen={needsYouScreen}
+      {notificationNotices}
       agents={panel.office.snapshot.agents}
       {character}
       {shortWait}
