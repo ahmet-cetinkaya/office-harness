@@ -29,7 +29,7 @@ Readiness:
 - [x] Terms are the same in stories, requirements, and criteria.
 - [x] Size: 7 added requirements and 3 stories.
 - [x] No name of another product, and no name of an office or an agent.
-- [ ] An independent read agrees with the marks above. Not done.
+- [x] An independent read (2026-12-28) found two gaps and six unclear places; all are closed in the text.
 
 ## Notes
 
