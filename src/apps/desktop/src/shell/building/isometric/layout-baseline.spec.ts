@@ -8,7 +8,7 @@ import { baselineGrid } from "./layout-baseline";
 
 /*
  * PB-2 of 0064: the props change nothing of the layout. The json file holds
- * the geometry of 0051 with the raised back walls of 0114, over
+ * the geometry of 0051 with the raised back walls of 0114 and 0115, over
  * a grid of offices and sizes.
  */
 const BASELINE_FILE = join(import.meta.dir, "layout-baseline.json");

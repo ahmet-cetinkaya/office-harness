@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, test } from "bun:test";
+
+import type { CardStatus } from "../../../modules/board";
+import type { TeamTasks } from "../team-tasks";
+import {
+  corkBoardsKey,
+  NOTE_HEIGHT_PX,
+  NOTE_WIDTH_PX,
+  pinnedNotesOf,
+  type PinnedNote,
+} from "./cork-boards";
+
+/** The cork of a board in a window 1440 CSS px wide. */
+const FACE = { width: 183, height: 37 };
+const NARROWEST_FACE = { width: 85, height: 37 };
+const NO_TASKS: TeamTasks = { todo: [], doing: [], blocked: [], done: [] };
+
+function idsOf(prefix: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+}
+
+function tasksOf(counts: Partial<Record<CardStatus, number>>): TeamTasks {
+  return {
+    todo: idsOf("todo", counts.todo ?? 0),
+    doing: idsOf("doing", counts.doing ?? 0),
+    blocked: idsOf("blocked", counts.blocked ?? 0),
+    done: idsOf("done", counts.done ?? 0),
+  };
+}
+
+function countsOf(notes: readonly PinnedNote[]): Record<CardStatus, number> {
+  const countOf = (status: CardStatus) =>
+    notes.filter((note) => note.status === status).length;
+  return {
+    todo: countOf("todo"),
+    doing: countOf("doing"),
+    blocked: countOf("blocked"),
+    done: countOf("done"),
+  };
+}
+
+function overlappingPairsOf(notes: readonly PinnedNote[]): number {
+  return notes.flatMap((first, index) =>
+    notes
+      .slice(index + 1)
+      .filter(
+        (second) =>
+          Math.abs(first.x - second.x) < NOTE_WIDTH_PX &&
+          Math.abs(first.y - second.y) < NOTE_HEIGHT_PX,
+      ),
+  ).length;
+}
+
+/** The most notes that one column of `FACE` holds in its grid. */
+const PLACES = (() => {
+  let count = 1;
+  while (
+    overlappingPairsOf(pinnedNotesOf(tasksOf({ todo: count }), FACE)) === 0
+  )
+    count += 1;
+  return count - 1;
+})();
+
+describe("pinnedNotesOf (0115)", () => {
+  test("a board without tasks, or before the cards are read, has no note", () => {
+    expect(pinnedNotesOf(NO_TASKS, FACE)).toEqual([]);
+    expect(pinnedNotesOf(null, FACE)).toEqual([]);
+  });
+
+  test("a grid holds at least 9 notes of a column, and no note covers another", () => {
+    expect(PLACES).toBeGreaterThanOrEqual(9);
+    const counts = { todo: 5, doing: 3, blocked: 1, done: 3 };
+    const notes = pinnedNotesOf(tasksOf(counts), FACE);
+    expect(countsOf(notes)).toEqual(counts);
+    expect(overlappingPairsOf(notes)).toBe(0);
+  });
+
+  test("the four columns stand from left to right and share no place", () => {
+    const full = tasksOf({ todo: 40, doing: 40, blocked: 40, done: 40 });
+    const notes = pinnedNotesOf(full, FACE);
+    const edges = (["todo", "doing", "blocked", "done"] as const).map(
+      (status) => {
+        const xs = notes
+          .filter((note) => note.status === status)
+          .map(({ x }) => x);
+        return [
+          Math.min(...xs) - NOTE_WIDTH_PX / 2,
+          Math.max(...xs) + NOTE_WIDTH_PX / 2,
+        ];
+      },
+    );
+    for (let column = 1; column < edges.length; column += 1) {
+      expect(edges[column][0]).toBeGreaterThan(edges[column - 1][1]);
+    }
+  });
+
+  test("one note more than the grid holds makes the column crowded, inside its place", () => {
+    const crowded = pinnedNotesOf(tasksOf({ todo: 200 }), FACE);
+    expect(crowded).toHaveLength(200);
+    expect(overlappingPairsOf(crowded)).toBeGreaterThan(0);
+    for (const face of [FACE, NARROWEST_FACE]) {
+      for (const { x, y } of pinnedNotesOf(tasksOf({ todo: 200 }), face)) {
+        expect(x).toBeGreaterThanOrEqual(NOTE_WIDTH_PX / 2);
+        expect(x).toBeLessThanOrEqual(face.width / 4);
+        expect(y).toBeGreaterThanOrEqual(NOTE_HEIGHT_PX / 2);
+        expect(y).toBeLessThanOrEqual(face.height - NOTE_HEIGHT_PX / 2);
+      }
+    }
+  });
+
+  test("done notes show the last ones of the column and never crowd", () => {
+    const many = tasksOf({ done: 60 });
+    const notes = pinnedNotesOf(many, FACE);
+    expect(notes).toHaveLength(PLACES);
+    expect(overlappingPairsOf(notes)).toBe(0);
+    const last = { ...NO_TASKS, done: many.done.slice(-PLACES) };
+    expect(notes).toEqual(pinnedNotesOf(last, FACE));
+  });
+
+  test("a change of one card moves no other note of a crowded column", () => {
+    const before = tasksOf({ todo: 40 });
+    const after = { ...before, todo: before.todo.slice(1) };
+    expect(pinnedNotesOf(after, FACE)).toEqual(
+      pinnedNotesOf(before, FACE).slice(1),
+    );
+  });
+});
+
+describe("corkBoardsKey", () => {
+  const board = (tasks: TeamTasks | null, x: number) => ({
+    tasks,
+    center: { x, y: 0, z: 0 },
+    size: { x: 244, y: 56, z: 0 },
+  });
+
+  test("changes with the tasks and the pixel density, not with the place of the board", () => {
+    const tasks = tasksOf({ todo: 2 });
+    const key = corkBoardsKey([board(tasks, 0)], 1);
+    expect(corkBoardsKey([board(tasks, 90)], 1)).toBe(key);
+    expect(corkBoardsKey([board(tasksOf({ todo: 3 }), 0)], 1)).not.toBe(key);
+    expect(corkBoardsKey([board(tasks, 0)], 2)).not.toBe(key);
+  });
+});

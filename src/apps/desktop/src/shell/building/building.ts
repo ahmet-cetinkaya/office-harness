@@ -7,8 +7,10 @@ import {
   type HierarchyTree,
   type HierarchyTreeTeam,
 } from "../../modules/hierarchy";
+import type { Card } from "../../modules/board";
 import type { NeedsYouItem } from "../../modules/needs-you";
 import { matchesAgentName, visibleAgents } from "../../modules/panel";
+import { teamTasksOf, type TeamTasks } from "./team-tasks";
 
 export const NO_TEAM_FLOOR_LABEL = "0 · No team";
 /** The CEO floor tops the building, one number above the highest team floor. */
@@ -79,6 +81,8 @@ export interface Floor {
   /** True on the floor of a team that has no lead yet (0098/FR-003). */
   hasNoLead: boolean;
   needsYouCount: number;
+  /** The tasks of the team of a team floor (0115/FR-001); null on another floor, and before the cards are read. */
+  tasks: TeamTasks | null;
 }
 
 /** The floors of the teams of one project (0114). */
@@ -113,6 +117,8 @@ export interface BuildingInput {
   projectChoice: string | null;
   search: string;
   needsYou: readonly NeedsYouItem[];
+  /** The cards of the Tasks view, or null before they are read. */
+  cards?: readonly Card[] | null;
   /** The agents whose stop request is open: their plate says Stopping, as
    * their Agents row does. */
   stoppingAgentIds?: ReadonlySet<string>;
@@ -200,7 +206,7 @@ function needsYouCountOf(
 
 function floorOf(
   base: Pick<Floor, "id" | "kind" | "number" | "label" | "teamName" | "note"> &
-    Partial<Pick<Floor, "projectName" | "hasNoLead">>,
+    Partial<Pick<Floor, "projectName" | "hasNoLead" | "tasks">>,
   lead: Desk | null,
   others: Desk[],
   items: readonly NeedsYouItem[],
@@ -209,6 +215,7 @@ function floorOf(
   return {
     projectName: null,
     hasNoLead: false,
+    tasks: null,
     ...base,
     lead,
     others,
@@ -292,6 +299,7 @@ export function buildBuilding(input: BuildingInput): Building {
     projectChoice,
     search,
     needsYou,
+    cards = null,
     stoppingAgentIds = new Set<string>(),
   } = input;
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
@@ -368,6 +376,7 @@ export function buildBuilding(input: BuildingInput): Building {
         projectName,
         note: hasMember.has(team.id) ? null : "no-members",
         hasNoLead: team.lead === null,
+        tasks: cards === null ? null : teamTasksOf(team, cards),
       },
       lead,
       others,

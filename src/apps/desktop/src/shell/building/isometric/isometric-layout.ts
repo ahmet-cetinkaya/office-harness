@@ -40,6 +40,7 @@ import {
   endFurnishingBuild,
   furnitureFor,
 } from "./furnishing-cache";
+import type { CorkBoard } from "./cork-boards";
 import type { NameBoard } from "./name-boards";
 import {
   placeRoomProps,
@@ -55,7 +56,7 @@ import {
 import {
   box,
   floorFurnishing,
-  hasBoardStrip,
+  hasHighBoard,
   PROP_SIZES,
   STRIP_TOP_GAP,
   wallFurnishing,
@@ -118,8 +119,8 @@ const FRAME_FOOT_PX = 10;
 const FRAME_OUTSET_PX = 10;
 
 const WALL_HEIGHT = 70;
-/** A back wall with a name board is higher, so that no head reaches up to the names. */
-const NAME_BOARD_WALL_HEIGHT = 136;
+/** A back wall with a name board or a cork board is higher, so that no head reaches up to them. */
+const HIGH_WALL_HEIGHT = 146;
 const WALL_THICKNESS = 6;
 const SLAB_HEIGHT = 20;
 /** The caption of a floor stands below its slab, on the view background. */
@@ -268,6 +269,10 @@ export interface IsometricFloor {
    * null where the back wall holds fewer than 2 strips, or while props are hidden.
    */
   wallBoard: PlacedRoomProp | null;
+  /** The cork of the cork board, or null where the wall has none (0115/FR-002). */
+  cork: Omit<SceneBox, "tone"> | null;
+  /** Where the view shows the cork, or null without one. */
+  corkBox: ScreenBox | null;
 }
 
 export type ReservedPlaceKind =
@@ -347,6 +352,7 @@ export interface SceneContent {
   props: readonly ScenePropPlacement[];
   characters: readonly SceneCharacter[];
   nameBoards: readonly NameBoard[];
+  corkBoards: readonly CorkBoard[];
   depth: DepthRange;
   floorViews: readonly FloorView[];
 }
@@ -1557,8 +1563,8 @@ function roomPlanOf(
   const leadRoom = leadRoomOf(plan, wallEnds, gridLeft);
   // Every team floor of one width has the same wall, so the building is even.
   const wallHeight =
-    choice.hasNameBoard && hasBoardStrip(wallEnds, choice, leadRoom)
-      ? NAME_BOARD_WALL_HEIGHT
+    choice.hasNameBoard && hasHighBoard(wallEnds, choice, leadRoom)
+      ? HIGH_WALL_HEIGHT
       : WALL_HEIGHT;
   const room = roomFrameOf(wallEnds, top, wallHeight, roomDepthOf(plan));
   return { room, choice, leadRoom, gridLeft };
@@ -1675,6 +1681,11 @@ function placeFloor(
     reservedPlaces: [],
     roomProps: [],
     wallBoard: null,
+    cork: wall.cork,
+    corkBox:
+      wall.cork === null
+        ? null
+        : screenBoundsOf(view, boxCorners(wall.cork.center, wall.cork.size)),
   };
   placedFloor.reservedPlaces = reservedPlacesOf(placedFloor);
   const instanced = [...wall.props, ...ground.props];
@@ -1832,6 +1843,9 @@ export function sceneContentOf(layout: IsometricLayout): SceneContent {
       home,
     })),
     nameBoards: layout.floors.flatMap(nameBoardsOf),
+    corkBoards: layout.floors.flatMap(({ floor, cork }) =>
+      cork === null ? [] : [{ tasks: floor.tasks, ...cork }],
+    ),
     depth: layout.depth,
     floorViews: layout.floors.map(({ view }) => view),
   };

@@ -19,6 +19,10 @@ const WIDE_ROOM_WIDTH = 672;
 const NARROW_ROOM_WIDTH = 336;
 const ROOM_DEPTH = 300;
 const TEAM_ROOM = { hasPicture: true, hasShelf: true, hasNameBoard: true };
+/** A room without the boards of a team floor, as the furniture of 0051 has it. */
+const PLAIN_ROOM = { ...TEAM_ROOM, hasNameBoard: false };
+/** Wide enough for two window strips beside the cork board. */
+const VERY_WIDE_ROOM_WIDTH = 1000;
 
 function roomOf(width: number): RoomFrame {
   return {
@@ -62,13 +66,13 @@ function expectInside(room: RoomFrame, { boxes, props }: Furnishing): void {
 
 describe("wallFurnishing (0051/D16)", () => {
   test("a wide wall gets two window strips with a picture between them", () => {
-    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), PLAIN_ROOM, null);
     expect(panesOf(wall)).toHaveLength(6);
     expect(wall.props.map(({ kind }) => kind)).toEqual(["hill"]);
   });
 
   test("a wall at 360 CSS px still gets one window strip, without a picture", () => {
-    const wall = wallFurnishing(roomOf(NARROW_ROOM_WIDTH), TEAM_ROOM, null);
+    const wall = wallFurnishing(roomOf(NARROW_ROOM_WIDTH), PLAIN_ROOM, null);
     expect(panesOf(wall)).toHaveLength(3);
     expect(wall.props).toEqual([]);
   });
@@ -77,7 +81,7 @@ describe("wallFurnishing (0051/D16)", () => {
     for (const width of [NARROW_ROOM_WIDTH, WIDE_ROOM_WIDTH]) {
       const room = roomOf(width);
       for (const { center, size } of panesOf(
-        wallFurnishing(room, TEAM_ROOM, null),
+        wallFurnishing(room, PLAIN_ROOM, null),
       )) {
         expect(center.x - size.x / 2).toBeGreaterThan(
           room.left + FLOOR_SIGN_SPACE,
@@ -111,7 +115,7 @@ describe("the second window strip (0064/D12)", () => {
   });
 
   test("holds the frame, panes, and sill of the second strip, as the wall holds them", () => {
-    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), PLAIN_ROOM, null);
     const strip = wall.boardStrip!;
     expect(strip.boxes.map(({ tone }) => tone)).toEqual(STRIP_TONES);
     for (const part of strip.boxes) expect(wall.boxes).toContain(part);
@@ -120,8 +124,7 @@ describe("the second window strip (0064/D12)", () => {
   });
 
   test("gives the wall board a place centred on the strip, its top at the strip top, hung on the wall", () => {
-    const plainRoom = { ...TEAM_ROOM, hasNameBoard: false };
-    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), plainRoom, null);
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), PLAIN_ROOM, null);
     const { boxes, board } = wall.boardStrip!;
     const frame = boxes.find(({ tone }) => tone === "frame")!;
     expect(board.center.x).toBe(frame.center.x);
@@ -148,7 +151,6 @@ describe("the second window strip (0064/D12)", () => {
 
 describe("the only window strip (0114/FR-005)", () => {
   const ONE_STRIP_WIDTH = 460;
-  const PARTIAL_STRIP_WIDTH = 330;
 
   test("a name board may take its place while it has the full width", () => {
     const wall = wallFurnishing(roomOf(ONE_STRIP_WIDTH), TEAM_ROOM, null);
@@ -156,17 +158,56 @@ describe("the only window strip (0114/FR-005)", () => {
     expect(wall.boardStrip!.board.size.x).toBe(STRIP_WIDTH);
   });
 
-  test("no board takes the place of a narrower one, and no plain board of the only one", () => {
-    const partial = wallFurnishing(
-      roomOf(PARTIAL_STRIP_WIDTH),
-      TEAM_ROOM,
-      null,
-    );
-    expect(panesOf(partial).length).toBeGreaterThan(0);
-    expect(partial.boardStrip).toBeNull();
-    const plainRoom = { ...TEAM_ROOM, hasNameBoard: false };
-    const plain = wallFurnishing(roomOf(ONE_STRIP_WIDTH), plainRoom, null);
+  test("no plain board takes the place of the only one", () => {
+    const plain = wallFurnishing(roomOf(ONE_STRIP_WIDTH), PLAIN_ROOM, null);
     expect(plain.boardStrip).toBeNull();
+  });
+});
+
+describe("the cork board (0115/FR-002)", () => {
+  const LEAST_WIDTH = 240;
+
+  test("only a team room has one", () => {
+    const room = roomOf(WIDE_ROOM_WIDTH);
+    expect(wallFurnishing(room, TEAM_ROOM, null).cork).not.toBeNull();
+    expect(wallFurnishing(room, PLAIN_ROOM, null).cork).toBeNull();
+  });
+
+  test("it hangs at the right end, clear of every other piece at its height, at every width", () => {
+    for (let width = LEAST_WIDTH; width <= VERY_WIDE_ROOM_WIDTH; width += 1) {
+      const room = { ...roomOf(width), wallTop: 156 };
+      const { boxes, cork, boardStrip } = wallFurnishing(room, TEAM_ROOM, null);
+      if (cork === null) continue;
+      const left = cork.center.x - cork.size.x / 2;
+      const bottom = cork.center.y - cork.size.y / 2;
+      expect(room.right - (cork.center.x + cork.size.x / 2)).toBeLessThan(25);
+      const others = [...boxes, ...(boardStrip ? [boardStrip.board] : [])];
+      for (const { center, size } of others) {
+        const isFrame = Math.abs(center.x - cork.center.x) < 1e-6;
+        if (isFrame || center.y + size.y / 2 <= bottom) continue;
+        expect(center.x + size.x / 2).toBeLessThan(left);
+      }
+    }
+  });
+
+  test("a name board keeps its full width beside it, and a wall too short for both has the cork board alone", () => {
+    const both = wallFurnishing(roomOf(470), TEAM_ROOM, null);
+    expect(both.boardStrip!.board.size.x).toBe(STRIP_WIDTH);
+    expect(both.cork).not.toBeNull();
+    const alone = wallFurnishing(roomOf(440), TEAM_ROOM, null);
+    expect(alone.boardStrip).toBeNull();
+    expect(alone.cork!.size.x).toBeGreaterThan(both.cork!.size.x);
+  });
+
+  test("a very wide wall keeps two window strips with the picture between them", () => {
+    const wall = wallFurnishing(roomOf(VERY_WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    expect(panesOf(wall)).toHaveLength(6);
+    expect(wall.props.map(({ kind }) => kind)).toEqual(["hill"]);
+  });
+
+  test("a wall too short for it has none, and keeps its window", () => {
+    const wall = wallFurnishing(roomOf(LEAST_WIDTH), TEAM_ROOM, null);
+    expect(wall.cork).toBeNull();
   });
 });
 

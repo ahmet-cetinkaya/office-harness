@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { DECOR_COLORS, NAME_BOARD_INKS } from "./art/decor-colors";
-import {
-  BACK_WALL_SHRINK,
-  HEIGHT_TO_SCREEN,
-  type WorldPoint,
-} from "./isometric-layout";
+import { paintFaces, type CellRect } from "./board-picture";
+import type { WorldPoint } from "./isometric-layout";
 
 /*
  * The names on the wall boards of the team floors (0114/FR-005): the team on
@@ -41,12 +38,6 @@ const ELLIPSIS = "…";
 /** The letters of the scripts that read from the right: Hebrew, Arabic, and their kin. */
 const RIGHT_TO_LEFT_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 const ANY_LETTER = /\p{L}/u;
-/**
- * Boards beside each other in the picture, so that many floors stay under the
- * size limit of a texture.
- */
-const BOARDS_PER_ROW = 8;
-
 /** The part of a 2D context that measures a text in its current font. */
 export type TextMeasure = (text: string) => number;
 
@@ -72,57 +63,6 @@ export function directionOf(name: string): "ltr" | "rtl" {
   return firstLetter !== undefined && RIGHT_TO_LEFT_LETTER.test(firstLetter)
     ? "rtl"
     : "ltr";
-}
-
-/** A cell of the picture, in its pixels from the top left. */
-interface PaperCell {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-interface PaperGrid {
-  width: number;
-  height: number;
-  cells: PaperCell[];
-}
-
-/** The paper as it shows on the back wall, so that a pixel of the picture is one of the screen. */
-function paperGridOf(
-  boards: readonly NameBoard[],
-  pixelRatio: number,
-): PaperGrid {
-  const toPixels = BACK_WALL_SHRINK * pixelRatio;
-  const cellWidth = Math.ceil(
-    Math.max(...boards.map(({ size }) => size.x)) * toPixels,
-  );
-  const cellHeight = Math.ceil(
-    Math.max(...boards.map(({ size }) => size.y)) * HEIGHT_TO_SCREEN * toPixels,
-  );
-  const columns = Math.min(boards.length, BOARDS_PER_ROW);
-  return {
-    width: columns * cellWidth,
-    height: Math.ceil(boards.length / columns) * cellHeight,
-    cells: boards.map((_, index) => ({
-      left: (index % columns) * cellWidth,
-      top: Math.floor(index / columns) * cellHeight,
-      width: cellWidth,
-      height: cellHeight,
-    })),
-  };
-}
-
-/** The texture rectangle of a cell: u0, v0, u1, v1, with v from the bottom. */
-export type CellRect = [number, number, number, number];
-
-function rectOf(cell: PaperCell, { width, height }: PaperGrid): CellRect {
-  return [
-    cell.left / width,
-    1 - (cell.top + cell.height) / height,
-    (cell.left + cell.width) / width,
-    1 - cell.top / height,
-  ];
 }
 
 interface PaperLine {
@@ -179,31 +119,6 @@ function paintLine(
   context.restore();
 }
 
-function paintPaper(
-  context: CanvasRenderingContext2D,
-  board: NameBoard,
-  cell: PaperCell,
-  pixelRatio: number,
-  fontFamily: string,
-): void {
-  context.save();
-  context.beginPath();
-  context.rect(cell.left, cell.top, cell.width, cell.height);
-  context.clip();
-  context.fillStyle = DECOR_COLORS.paper;
-  context.fillRect(cell.left, cell.top, cell.width, cell.height);
-  context.translate(cell.left, cell.top);
-  context.scale(pixelRatio, pixelRatio);
-  const paper = {
-    width: cell.width / pixelRatio,
-    height: cell.height / pixelRatio,
-  };
-  for (const line of linesOf(board)) {
-    paintLine(context, line, paper, fontFamily);
-  }
-  context.restore();
-}
-
 /** What decides the picture: two equal keys give the same one. */
 export function nameBoardsKey(
   boards: readonly NameBoard[],
@@ -224,13 +139,16 @@ export function paintNameBoards(
   pixelRatio: number,
   fontFamily: string,
 ): CellRect[] {
-  const grid = paperGridOf(boards, pixelRatio);
-  canvas.width = grid.width;
-  canvas.height = grid.height;
-  const context = canvas.getContext("2d");
-  if (context === null) throw new Error("The name boards need a 2D canvas");
-  boards.forEach((board, index) =>
-    paintPaper(context, board, grid.cells[index], pixelRatio, fontFamily),
+  return paintFaces(
+    canvas,
+    boards.map(({ size }) => size),
+    pixelRatio,
+    (context, index, paper) => {
+      context.fillStyle = DECOR_COLORS.paper;
+      context.fillRect(0, 0, paper.width, paper.height);
+      for (const line of linesOf(boards[index])) {
+        paintLine(context, line, paper, fontFamily);
+      }
+    },
   );
-  return grid.cells.map((cell) => rectOf(cell, grid));
 }

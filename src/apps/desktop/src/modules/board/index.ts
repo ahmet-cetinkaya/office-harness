@@ -6,6 +6,7 @@ export {
   type BoardController,
   type BoardSnapshot,
 } from "./state/board-controller";
+export { cardsIn, COLUMNS, type Card, type CardStatus } from "./models/board";
 export { default as BoardAnnouncer } from "./components/board-announcer.svelte";
 export { default as BoardView } from "./views/board-view.svelte";
 export {

@@ -15,6 +15,7 @@
   } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
   import { startsInProjectFolder, type Agent } from "../modules/agent";
+  import { INITIAL_BOARD } from "../modules/board";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import type { TrayStore } from "../modules/references";
@@ -184,6 +185,8 @@
   // The characters move only while the system allows it and the window shows.
   $effect(() => followMotionSettings(window, document));
 
+  let board = $state(INITIAL_BOARD);
+  $effect(() => store.board.subscribe((next) => (board = next)));
   // The building is built here, once, for the Floors list in the navigation
   // and for the Office view.
   let treeSnapshot = $state(INITIAL_HIERARCHY);
@@ -196,6 +199,7 @@
       projectChoice: choice,
       search: windowStore.state.search,
       needsYou: needsYouSnapshot.items,
+      cards: board.phase === "ready" ? board.cards : null,
       stoppingAgentIds: office.stoppingAgentIds,
     }),
   );

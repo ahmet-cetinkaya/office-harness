@@ -240,6 +240,12 @@
     }
   }
 
+  /** Shows the Tasks view from a cork board, with focus at its heading. */
+  function showTasks(): void {
+    windowStore.openView("tasks");
+    void tick().then(() => middleHeading()?.focus());
+  }
+
   // Opening an agent closes the card page, which holds the same place
   // (0104/FR-003).
   function leaveCardPage(then: () => void): void {
@@ -563,6 +569,7 @@
       onProjectChoice={panel.setProjectChoice}
       selectedAgentId={windowStore.state.selectedAgentId}
       onopen={openFrom("desk")}
+      onopentasks={showTasks}
       onselect={actions.select}
       onannounce={announce}
       {isLastViewRestored}
