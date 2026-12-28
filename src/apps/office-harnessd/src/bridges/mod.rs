@@ -84,6 +84,7 @@ mod screen_asks;
 mod secret_bridges;
 mod session_confinement;
 mod session_name_giver;
+mod shared_service;
 mod sign_in_watch;
 mod status_command_bridge;
 mod status_hook_files;
@@ -205,6 +206,7 @@ pub use session_confinement::{
 pub use session_name_giver::{
     NameArrival, NameGiverParts, NameInCli, SWITCH_OFF_REFUSAL, SessionNameGiver,
 };
+pub use shared_service::shared_service_runs;
 pub use sign_in_watch::{SignInEnds, SignInWatch, SignInWatchTiming};
 pub use status_command_bridge::StatusCommandBridge;
 pub use status_hook_files::{SETTINGS_OPTION, StatusHookFiles};

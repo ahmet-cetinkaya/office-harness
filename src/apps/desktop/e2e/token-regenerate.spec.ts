@@ -124,6 +124,40 @@ test("the card shows the state of the private files in one line", async ({
   await expect(section.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
+const SHARED_SERVICE_TEXT =
+  "An OpenCode service also runs on this machine, outside the agent sessions. The office does not hide files from it.";
+
+test("a shared OpenCode service shows below the state and goes after it ended", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const section = await openSection(page, { hasSharedService: true });
+  const line = section.getByTestId("shared-service-line");
+  await expect(line).toHaveText(SHARED_SERVICE_TEXT);
+  await expect(line).toHaveAttribute("aria-live", "polite");
+  await expect(section.getByTestId("protection-line")).toHaveText(
+    "Private files: hidden from agent file reads",
+  );
+
+  await page.evaluate(() => window.__mockCore.setSharedService(false));
+  await page.clock.runFor(30_000);
+
+  await expect(line).toHaveText("");
+});
+
+test("without a session or a service the card is as before", async ({
+  page,
+}) => {
+  const section = await openSection(page, {
+    hasSharedService: true,
+    protection: { state: "no_session", reason: null },
+  });
+  await expect(section.getByTestId("protection-line")).toHaveText(
+    "Private files: no agent session is running",
+  );
+  await expect(section.getByTestId("shared-service-line")).toHaveText("");
+});
+
 test("a state that cannot be read says so and offers Retry", async ({
   page,
 }) => {

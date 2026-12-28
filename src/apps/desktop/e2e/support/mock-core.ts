@@ -473,6 +473,8 @@ export interface OfficeSeed {
   refusals?: Record<string, { code: string; message: string }>;
   /** The answer of `office.protection`; every session hidden by default. */
   protection?: { state: string; reason: string | null };
+  /** Whether a shared OpenCode service runs beside the sessions; none by default. */
+  hasSharedService?: boolean;
 }
 
 export interface MockCoreOptions {
@@ -711,6 +713,8 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /** From now on a shared OpenCode service runs, or none does (0116). */
+      setSharedService(isRunning: boolean): void;
       /** The office reads another folder for the agent from now on (0097). */
       setFilesRoot(root: string): void;
       /**
@@ -4742,6 +4746,8 @@ export async function installMockCore(
               reason: null,
             }
           );
+        case "office.shared_service":
+          return { runs: mock.office?.hasSharedService ?? false };
         case "token.regenerate":
           // The server answers, then closes every connection, this one too;
           // the core reconnects with the new token.
@@ -7156,6 +7162,9 @@ export async function installMockCore(
             size: bytes.length,
             content_base64: btoa(String.fromCharCode(...bytes)),
           };
+        },
+        setSharedService: (isRunning: boolean) => {
+          mock.office = { ...mock.office, hasSharedService: isRunning };
         },
         setFilesRoot: (root: string) => {
           mock.files.root = root;

@@ -19,6 +19,10 @@
   } from "../state/token-controller";
   import { protectionLine } from "../models/protection";
   import {
+    SHARED_SERVICE_LOOK_MS,
+    sharedServiceLine,
+  } from "../models/shared-service";
+  import {
     INITIAL_PROTECTION,
     type ProtectionController,
   } from "../state/protection-controller";
@@ -35,6 +39,7 @@
 
   let snapshot = $state(INITIAL_TOKEN);
   let protectionView = $state(INITIAL_PROTECTION);
+  let isSharedServiceRunning = $state(false);
   let isAsking = $state(false);
   let cancelButton = $state<HTMLButtonElement | null>(null);
   let protectionLineElement = $state<HTMLParagraphElement | null>(null);
@@ -50,16 +55,26 @@
     );
     // The card asks once when it opens; the events keep the line current.
     void protection.load();
+    void lookForSharedService();
+    const looks = setInterval(
+      () => void lookForSharedService(),
+      SHARED_SERVICE_LOOK_MS,
+    );
     void tick().then(() => (isStatusRegionMounted = true));
     // A result already there at mount was shown here after the reconnect, so
     // a later visit to Settings does not show it again.
     const isResultShownHere = controller.snapshot.isRegenerated;
     return () => {
+      clearInterval(looks);
       unsubscribe();
       unsubscribeProtection();
       if (isResultShownHere) controller.dismissResult();
     };
   });
+
+  async function lookForSharedService(): Promise<void> {
+    isSharedServiceRunning = await protection.isSharedServiceRunning();
+  }
 
   // Retry leaves the page while the state loads, so focus waits on the line
   // and goes back to Retry when the read fails again.
@@ -89,6 +104,14 @@
     bind:this={protectionLineElement}
   >
     {protectionLine(protectionView)}
+  </p>
+  <!-- Always in the page, so that a screen reader hears a change. -->
+  <p
+    class="text-ui text-mut empty:sr-only"
+    data-testid="shared-service-line"
+    aria-live="polite"
+  >
+    {sharedServiceLine(protectionView, isSharedServiceRunning)}
   </p>
   {#if protectionView.kind === "failed"}
     <div>
