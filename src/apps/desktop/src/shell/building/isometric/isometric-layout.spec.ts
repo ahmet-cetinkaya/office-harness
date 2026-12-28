@@ -1420,12 +1420,13 @@ describe("the project frames and the name boards (0114)", () => {
           .map(({ floor }) => floor.id),
       );
       expect(heldFloors).toEqual([["ops", "web"], ["pay"]]);
-      for (const { box, labelHeight } of layout.projectFrames) {
+      for (const { box, header } of layout.projectFrames) {
+        expect(holds(box, header)).toBe(true);
         for (const floor of layout.floors) {
           const { top, left, width: floorWidth, height, sign } = floor;
           if (!screenBoxesOverlap(box, floorBoxOf(floor))) continue;
           const signTop = top + Math.min(0, sign.top);
-          expect(signTop).toBeGreaterThan(box.top + labelHeight / 2);
+          expect(signTop).toBeGreaterThan(header.top + header.height);
           expect(holds(box, { left, top, width: floorWidth, height })).toBe(
             true,
           );
@@ -1436,12 +1437,10 @@ describe("the project frames and the name boards (0114)", () => {
 
   test("the frames do not touch each other", () => {
     const frames = layoutOf(projectOffice()).projectFrames;
-    for (const [index, { box, labelHeight }] of frames.entries()) {
+    for (const [index, { box }] of frames.entries()) {
       if (index === 0) continue;
       const above = frames[index - 1].box;
-      expect(box.top - labelHeight / 2).toBeGreaterThan(
-        above.top + above.height,
-      );
+      expect(box.top).toBeGreaterThan(above.top + above.height);
     }
   });
 

@@ -18,7 +18,7 @@ The Office view orders its floors by the age of the teams, so the teams of one p
 | Term          | Meaning                                                                                                     |
 | ------------- | ----------------------------------------------------------------------------------------------------------- |
 | Project group | The floors of the teams of one project. A team without a project is in no group.                            |
-| Project frame | The line around a project group, with the project label on it.                                              |
+| Project frame | The softly tinted ground with round corners under a project group, with the project label at its top.       |
 | Project label | The name of the project.                                                                                    |
 | Caption       | The line of text under a floor, for example "Floor 4 · Payments · Garden Planner · 3 agents · 1 need you".  |
 | Name board    | The board on the back wall of a team floor that shows the team and its project as if written with a marker. |
@@ -38,9 +38,9 @@ The Office view orders its floors by the age of the teams, so the teams of one p
 
 ### ADDED
 
-- **FR-001** (US1): THE SYSTEM SHALL draw one project frame with one project label around the floors of each project group that shows at least one floor, also around a group of one floor. The CEO floor, the floor of a team without a project, and the No team floor SHALL stand outside every frame. All frames SHALL look alike; the label, never a color, tells the projects apart.
+- **FR-001** (US1): THE SYSTEM SHALL draw one project frame with one project label around the floors of each project group that shows at least one floor, also around a group of one floor. The CEO floor, the floor of a team without a project, and the No team floor SHALL stand outside every frame. A frame SHALL have no line around it, except WHILE a forced-colors mode is on, where a border SHALL take the place of the tint. All frames SHALL look alike; the label, never a color, tells the projects apart.
 - **FR-002** (US1): THE SYSTEM SHALL give each project group, in the building and in the Floors list, the role of a group with the accessible name "Project NAME, N teams", where N is the number of its floors that show ("1 team" for one). The frame and the label SHALL be no tab stop, SHALL do nothing on a press, and SHALL cover no desk, floor menu, or other target; only the tooltip of a cut label reacts to the pointer.
-- **FR-003** (US1): WHILE the Floors list shows, THE SYSTEM SHALL show in it the same project groups, in the same order, each with its label and a line around it, SHALL show the rows of the other floors plain, and SHALL let the list grow to 320 CSS px before it scrolls (240 today).
+- **FR-003** (US1): WHILE the Floors list shows, THE SYSTEM SHALL show in it the same project groups, in the same order, each with its label at the top of the same tinted ground, SHALL show the rows of the other floors plain, and SHALL let the list grow to 320 CSS px before it scrolls (240 today).
 - **FR-004** (US2): THE SYSTEM SHALL show under each team floor the caption with, in this order, the floor number, the team, the project label, the number of agents that show on the floor, as today, and, WHILE the floor has a Needs you item, the number of its items, as today and as in the Floors list (0032/FR-004). Under the floor of a team without a project the caption SHALL have no project, and nothing in its place. Under the CEO floor and the No team floor the caption SHALL have the floor's name in place of the team and no project. IF the caption is wider than its floor, THEN THE SYSTEM SHALL cut only the team and the project, each with an ellipsis, SHALL take the missing width from the two in proportion to their lengths, so that the longer name loses more, SHALL never cut a name of 8 letters or fewer, SHALL keep at least the first 3 letters of each, and SHALL give both in full to assistive technology and in a tooltip.
 - **FR-005** (US3): WHERE a team floor shows a wall board (0064/FR-007), THE SYSTEM SHALL draw it as a name board: the team on the first line and the project on the second, with no second line for a team without a project. The names SHALL show in the font of the app, never in a font of their own, and SHALL look written with a marker by three things only: an ink color for each line, a line drawn under the team, and a slant of the letters of at most 8 degrees. The letters SHALL have a size of 12 CSS px for the team and 10 CSS px for the project, at every width. A name that is too long SHALL be cut with an ellipsis. In both themes, in the day look and in the night look (0092), the contrast of each ink to the board SHALL be at least 4.5:1.
 - **FR-006** (US1): WHEN a change moves a floor to another place (a new, deleted, moved, or renamed team or project), THE SYSTEM SHALL keep keyboard focus on the same desk, on the same row of the Floors list, or on the same floor without a desk (0075/FR-010), SHALL keep a focused desk in view WHILE it was in view before the change, and SHALL say the change in no live region.
@@ -74,13 +74,13 @@ Words around these entries that follow them when this change ships: in office-sc
 
 ## User experience
 
-- **Office view, wide:** a thin line with round corners around each project group, inside the margin that the floors have today, so no floor gets narrower. The label sits on the top line, at the left. The label is cut with an ellipsis when it is wider than its frame or its list, and its tooltip has the full name.
+- **Office view, wide:** a softly tinted ground with round corners under each project group, inside the margin that the floors have today, so no floor gets narrower. It lies behind the drawing and changes no color of it. The label is a small header at the top of the ground, at the left. The label is cut with an ellipsis when it is wider than its frame or its list, and its tooltip has the full name.
 - **The higher wall:** a team floor with a board gets about 46 CSS px taller. The CEO floor, the No team floor, and every floor of a narrow window keep their height.
 - **Office view, narrow:** the same frame. No board. The caption cuts the names.
 - **Floors list:** the label as a small heading over the rows of its group.
 - **States:** one project only: one frame. A team without a project: a plain floor below the last frame, with no label. No project in the office: no frame at all. A search with one hit: one frame with one floor. No team at all: no frame.
 - **Keyboard and focus:** nothing new to reach; FR-002 and FR-006.
-- **Accessibility:** FR-002. Heading levels stay. The contrast of the frame line is at least 3:1 and of the label at least 4.5:1, in both themes.
+- **Accessibility:** FR-002. Heading levels stay. The contrast of the label, and of the other texts that stand on the ground, is at least 4.5:1, in both themes. The ground is quiet, since the label and the group name carry the meaning; in a forced-colors mode the frame is a border.
 
 ## Success criteria
 
@@ -138,3 +138,4 @@ Words around these entries that follow them when this change ships: in office-sc
 - Q: Can a project be folded in the Office view? → A: Not in this change (Out of scope).
 - Q: Do teams without a project need a "No project" label? → A: No. They stand plain, with no label and no frame (Terms, FR-001 to FR-004).
 - Q: At the usual window size the wall beside the lead room has only one window. Does the board take its place? → A: Yes, approved on 2026-12-28 (0064/FR-007, A2).
+- Q: The line around each project makes the view crowded. Is there a softer way? → A: Yes, a soft tinted ground without a line, in the Office view and in the Floors list (Terms, FR-001, FR-003).

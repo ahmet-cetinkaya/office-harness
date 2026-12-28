@@ -5,9 +5,9 @@ import type { PropKind, ScenePropPlacement } from "./room-furniture";
 
 /*
  * Which mesh draws each part of the scene (0051/D18). Every box is an
- * instance of one unit box, solid or see-through, or of one unit slope, and every prop an instance
- * of the shape of its kind, so the number of meshes, and of draw calls, does
- * not grow with the number of desks.
+ * instance of one unit box, solid or see-through, or of one unit slope, and
+ * every prop an instance of the shape of its kind, so the number of meshes,
+ * and of draw calls, does not grow with the number of desks.
  */
 
 /** A pane shows the sky picture (0092/FR-009), so it has a mesh of its own. */

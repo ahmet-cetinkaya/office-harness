@@ -41,7 +41,10 @@ const ELLIPSIS = "…";
 /** The letters of the scripts that read from the right: Hebrew, Arabic, and their kin. */
 const RIGHT_TO_LEFT_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 const ANY_LETTER = /\p{L}/u;
-/** Boards beside each other in the picture, so that many floors stay under the size limit of a texture. */
+/**
+ * Boards beside each other in the picture, so that many floors stay under the
+ * size limit of a texture.
+ */
 const BOARDS_PER_ROW = 8;
 
 /** The part of a 2D context that measures a text in its current font. */
