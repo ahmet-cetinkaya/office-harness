@@ -27,7 +27,7 @@ Readiness:
 - [x] No `[NEEDS CLARIFICATION]` marker.
 - [x] No vague words and no placeholders without an observable.
 - [x] Terms are the same in stories, requirements, and criteria.
-- [x] Size: 6 added requirements and 3 stories.
+- [x] Size: 7 added requirements and 3 stories.
 - [x] No name of another product, and no name of an office or an agent.
 - [ ] An independent read agrees with the marks above. Not done.
 
@@ -44,6 +44,7 @@ Gaps found and closed in the text:
 - "No pointer action" against a tooltip on a cut label: FR-002.
 - The number of teams in the name of a group while a search hides some: FR-002, the floors that show.
 - A handwriting font taken from the computer, with another look on each one: FR-005, SC-004.
+- Heads that cover the board on most floors, measured in the real layout: FR-007, SC-007.
 - Ink that is hard to read on the board in the dark theme: FR-005, 4.5:1.
 - A name with marks that turn the direction of reading could move the numbers of the caption: Edge cases.
 - A rename that reaches the caption but not a kept board: Edge cases.
