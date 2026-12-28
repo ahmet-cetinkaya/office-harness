@@ -51,6 +51,7 @@ import {
   agentRegion,
   agentTreeRowWithStatus,
   expectNoViolations,
+  item,
   LAST_VIEW_WRITE_MS,
   lastWrittenView,
   officeScene,
@@ -496,6 +497,71 @@ test("FR-002: the plate text is at least 11 CSS px tall in the Isometric style",
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(PLATE_TEXT_MIN_PX);
 });
 
+/** "waiting for input" in the bold DejaVu Sans, one of the widest fonts. */
+const WIDEST_STATUS_PX = 113.5;
+/** The outline of a desk that needs the person, with its offset. */
+const RING_PX = 4;
+
+test("FR-002: the longest status is whole on the plate also in a wide system font, and no ring touches the next one", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const { agents, hierarchy } = company(TWELVE_AGENTS);
+  await openWindow(page, {
+    agents: agents.map((one) => ({ ...one, status: "waiting_for_input" })),
+    projects: [],
+    hierarchy,
+    needsYou: agents.map(({ id }) => item(id, "waiting_for_input", 5_000)),
+  });
+  await expect(allDesks(page)).toHaveCount(12);
+  const status = deskOf(page, agentId(0)).locator("[data-plate-status]");
+  const measure = () =>
+    status.evaluate((text) => {
+      const plate = text.closest("[data-sign='ring']")!;
+      return {
+        isCut: text.scrollWidth > text.clientWidth,
+        pastPlate:
+          text.getBoundingClientRect().right -
+          plate.getBoundingClientRect().right,
+      };
+    });
+  const usual = await measure();
+  expect(usual.isCut).toBe(false);
+  expect(usual.pastPlate).toBeLessThan(0);
+
+  // The width of that font, on a machine with any fonts.
+  const spacing = await status.evaluate((text, wanted) => {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const usualWidth = range.getBoundingClientRect().width;
+    return (wanted - usualWidth) / text.textContent!.length;
+  }, WIDEST_STATUS_PX);
+  await page.addStyleTag({
+    content: `[data-plate-status] { letter-spacing: ${spacing}px }`,
+  });
+  const wide = await measure();
+  expect(wide.isCut).toBe(false);
+  expect(wide.pastPlate).toBeLessThan(0);
+
+  const plates = await page.locator("[data-sign='ring']").evaluateAll((all) =>
+    all.map((plate) => {
+      const { left, right, top } = plate.getBoundingClientRect();
+      return { left, right, top };
+    }),
+  );
+  let neighbours = 0;
+  for (const plate of plates) {
+    for (const next of plates) {
+      if (next.left <= plate.left || Math.abs(next.top - plate.top) > 34) {
+        continue;
+      }
+      neighbours += 1;
+      expect(next.left - plate.right).toBeGreaterThan(2 * RING_PX);
+    }
+  }
+  expect(neighbours).toBeGreaterThan(0);
+});
+
 test("FR-002: the plate of the desk in front shows on top, and the focused desk over all", async ({
   page,
 }) => {
@@ -643,6 +709,30 @@ test("SC-009: with motion on, the scene draws, at most 12 frames per second", as
     (await framesDrawnIn(page, MOTION_WINDOW_MS)) / (MOTION_WINDOW_MS / 1_000);
   expect(perSecond).toBeGreaterThan(0);
   expect(perSecond).toBeLessThanOrEqual(MAX_MOTION_FRAMES_PER_SECOND);
+});
+
+test("a scroll draws the floors once more at its end, and then no frame follows", async ({
+  page,
+}) => {
+  await countDrawnFrames(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openWindow(page, thirtyAgents());
+  await expect(sceneCanvas(page)).toBeVisible();
+  await expect.poll(() => drawnFrameCount(page)).toBeGreaterThan(0);
+  await page.waitForTimeout(SETTLE_MS);
+
+  const before = await drawnFrameCount(page);
+  const scrolledPx = await page
+    .locator("[data-scroll-area]")
+    .filter({ has: sceneCanvas(page) })
+    .evaluate((area) => {
+      area.scrollTop += 200;
+      return area.scrollTop;
+    });
+  expect(scrolledPx).toBeGreaterThan(0);
+  await page.waitForTimeout(SETTLE_MS);
+  expect((await drawnFrameCount(page)) - before).toBe(2);
+  expect(await framesDrawnIn(page, MOTION_WINDOW_MS)).toBe(0);
 });
 
 test("0005/SC-007 in Isometric: with reduce motion on, status changes draw, then no frame follows", async ({
