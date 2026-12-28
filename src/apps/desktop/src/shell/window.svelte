@@ -462,7 +462,8 @@
     const area = untrack(() => scrollArea);
     if (area === null) return;
     // While an agent shows alone the area is hidden, and a hidden area keeps
-    // its old place. It has a box for this step only and is never painted.
+    // its old place. It has a box for this step only and is never painted. Only
+    // an area with its overflow class scrolls, so that class stays on it.
     area.style.display = "flex";
     area.scrollTo(0, 0);
     area.style.removeProperty("display");
@@ -630,11 +631,11 @@
     <div
       bind:this={scrollArea}
       data-scroll-area
-      class="row-start-2 min-w-0 flex-col {isOneRegion
+      class="row-start-2 min-w-0 flex-col overflow-y-auto {isOneRegion
         ? isAgentShownAlone || isCardFull
           ? 'hidden'
-          : 'flex flex-1 overflow-y-auto bg-s1'
-        : 'flex overflow-y-auto rounded-[10px] border border-hair bg-card'}"
+          : 'flex flex-1 bg-s1'
+        : 'flex rounded-[10px] border border-hair bg-card'}"
     >
       {@render banner?.()}
       <main

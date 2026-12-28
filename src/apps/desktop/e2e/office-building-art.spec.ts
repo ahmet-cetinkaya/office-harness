@@ -6,7 +6,7 @@
 
 import { expect, test } from "@playwright/test";
 import { company, deskOf } from "./support/building-fixtures";
-import { openView } from "./support/navigation";
+import { openFilesAction, openView } from "./support/navigation";
 import {
   agent,
   expectNoViolations,
@@ -112,7 +112,7 @@ test("a view opens at its top, wherever the view before it was scrolled", async 
   expect(await scrollTop()).toBe(0);
 });
 
-test("a view chosen while an agent shows alone opens at its top", async ({
+test("the files of an agent that shows alone open at their top", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 300 });
@@ -131,8 +131,13 @@ test("a view chosen while an agent shows alone opens at its top", async ({
     .click();
   await expect(area).toBeHidden();
 
-  await openView(page, "Settings");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await openFilesAction(page);
+  await expect(page.getByRole("region", { name: "Files" })).toBeVisible();
 
-  expect(await area.evaluate((node) => node.scrollTop)).toBe(0);
+  const { place, room } = await area.evaluate((node) => ({
+    place: node.scrollTop,
+    room: node.scrollHeight - node.clientHeight,
+  }));
+  expect(room).toBeGreaterThan(0);
+  expect(place).toBe(0);
 });
