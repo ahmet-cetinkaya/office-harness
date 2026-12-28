@@ -34,11 +34,11 @@ fn any_letter_case_of_the_path_is_closed_too() {
 }
 
 #[test]
-fn bin_hooks_and_the_server_file_cannot_change_and_the_parents_cannot_move() {
+fn bin_call_hooks_and_the_server_file_cannot_change_and_the_parents_cannot_move() {
     let profile = profile(Path::new("/Users/ana/office"), None);
 
     let read_only = line_starting(&profile, "(deny file-write* (subpath");
-    for folder in ["bin", "hooks"] {
+    for folder in ["bin", "call", "hooks"] {
         assert!(read_only.contains(&format!("(subpath \"/Users/ana/office/{folder}\")")));
     }
     assert!(read_only.contains("(literal \"/Users/ana/office/server.json\")"));
