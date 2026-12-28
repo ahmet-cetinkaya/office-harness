@@ -614,6 +614,25 @@ fn a_codex_question_with_its_notes_open_stays_a_question() {
     }
 }
 
+/// `claude` indents the mark of its dialogs and `gemini` draws another one, so
+/// a cursor behind a mark in a field below the choices changes nothing.
+#[test]
+fn a_question_of_claude_or_gemini_with_a_field_below_stays_a_question() {
+    let dialogs = [
+        [" \u{276f} 1. Blue", "   2. Green", "", " \u{276f} my own"],
+        [" \u{25cf} 1. Blue", "   2. Green", "", " > my own"],
+    ];
+    for dialog in dialogs {
+        assert!(
+            shows_open_question_with(
+                &screen_with_cursor(&dialog, 3, 4),
+                QuestionMarkers::MarkedSentText
+            ),
+            "{dialog:?}"
+        );
+    }
+}
+
 /// The prompt of `agy` could not be recorded without an account, and any
 /// other program can draw what it likes, so their rows hold a text back.
 #[test]
