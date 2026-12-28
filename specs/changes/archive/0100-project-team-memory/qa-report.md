@@ -31,7 +31,7 @@ The packaged app ran against its own server in a closed box without a network. T
 | SC-008 | `memory_scopes.rs`, `office_backup.rs`, `check.tests.rs`, `memory.tests.rs` | Also two titles that are equal after a secret lost its name |
 | SC-009 | `agent_memory.rs` | 3 agents with 153 requests; the working folder of the agents is compared, not the configuration folders of the CLIs |
 | SC-010 | `text.tests.rs`, `fit.tests.rs`, `briefing_facts.tests.rs` | |
-| SC-011 | Run in a closed box without a network, with a stand-in model: Claude Code 2.1.354, Codex 0.177.4, Gemini CLI, OpenCode 2.5.1, Pi, and a script | 6 of 6 answers of each program equal those of the script, apart from ids, names, and times. Antigravity CLI was not run, because it needs an account |
+| SC-011 | Run in a closed box without a network, with a stand-in model: Claude Code 2.1.354, Codex, Gemini CLI, OpenCode, Pi, and a script | 6 of 6 answers of each program equal those of the script, apart from ids, names, and times. Antigravity CLI was not run, because it needs an account |
 | SC-012 | none of its own | Read in the contract and in `docs/agent-api.md` |
 
 The changed 0068/SC-009 and 0099/SC-006 have their tests in `fit.tests.rs`.
