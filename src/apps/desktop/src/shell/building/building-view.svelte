@@ -813,8 +813,20 @@
   // id, so the gone-desk move above does not apply: the desk that had focus
   // gets it back, and a screen reader user keeps their place. Whether a desk
   // had focus is read before the elements are replaced, so a desk the user
-  // left earlier does not take the focus back.
+  // left earlier does not take the focus back. A floor that moves to another
+  // place or project group replaces or moves its desks in the same way, and
+  // its focused desk also stays in view (0114/FR-006).
   let deskHadFocus = false;
+  let wasFocusedDeskShown = false;
+  const placesKey = $derived(
+    JSON.stringify([
+      building.projectGroups.map(({ id, floors }) => [
+        id,
+        floors.map((floor) => floor.id),
+      ]),
+      shownDeskIds,
+    ]),
+  );
 
   function isDeskFocused(): boolean {
     if (focusedDeskId === null) return false;
@@ -829,17 +841,30 @@
     const hasLostFocus =
       document.activeElement === null ||
       document.activeElement === document.body;
-    if (!hasLostFocus || focusedDeskId === null) return;
-    deskElement(focusedDeskId)?.focus({ preventScroll: true });
+    const desk = focusedDeskId === null ? null : deskElement(focusedDeskId);
+    if (hasLostFocus) desk?.focus({ preventScroll: true });
+    if (wasFocusedDeskShown && desk === document.activeElement)
+      desk?.scrollIntoView({ block: "nearest" });
+  }
+
+  function isFocusedDeskShown(): boolean {
+    const area = buildingRoot?.closest<HTMLElement>(SCROLL_AREA_SELECTOR);
+    const desk = document.activeElement?.getBoundingClientRect();
+    if (!area || desk === undefined) return false;
+    const { top, bottom } = area.getBoundingClientRect();
+    return desk.bottom > top && desk.top < Math.min(bottom, window.innerHeight);
   }
 
   $effect.pre(() => {
     void officeShow;
+    void placesKey;
     deskHadFocus = untrack(isDeskFocused);
+    wasFocusedDeskShown = deskHadFocus && untrack(isFocusedDeskShown);
   });
 
   $effect(() => {
     void officeShow;
+    void placesKey;
     void restoreFocusToSameDesk();
   });
 
@@ -962,6 +987,7 @@
           >
             <IsometricBuilding
               layout={isometric}
+              projectGroups={building.projectGroups}
               {headerHeight}
               {floorAreaHeight}
               {factsOf}

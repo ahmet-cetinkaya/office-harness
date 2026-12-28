@@ -510,7 +510,7 @@
     {shownView}
     {counts}
     onshow={showView}
-    floors={building.floors}
+    {building}
     onshowfloor={showOfficeFloor}
     {onfloormenu}
     {isCompact}
