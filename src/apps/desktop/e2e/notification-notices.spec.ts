@@ -7,12 +7,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { openView } from "./support/navigation";
 import {
   agent,
+  agentHeading,
   expectNoViolations,
   openWindow,
 } from "./support/window-fixtures";
 
 const REASON = "D-Bus handshake failed";
-const GONE_TEXT = "The agent of the notification is gone.";
+const GONE_TEXT = "The agent of the notification is gone or archived.";
 
 const middle = (page: Page) => page.getByRole("main");
 const notify = (page: Page) =>
@@ -67,4 +68,21 @@ test("a click on the notification of a deleted agent opens Needs you and says so
   await openView(page, "Office");
   await openView(page, /^Needs you/);
   await expect(middle(page)).not.toContainText(GONE_TEXT);
+});
+
+test("a click that comes before the list of the agents opens the agent once it is there", async ({
+  page,
+}) => {
+  await openWindow(
+    page,
+    { agents: [agent("agent-ada", "Ada")], agentListDelayMs: 2_000 },
+    { osNotifications: true },
+  );
+  await page.waitForFunction(() => window.__mockCore !== undefined);
+  await page.waitForTimeout(700);
+
+  await page.evaluate(() => window.__mockCore.pushNotificationTap("agent-ada"));
+
+  await expect(agentHeading(page)).toContainText("Ada");
+  await expect(page.getByText(GONE_TEXT)).toHaveCount(0);
 });

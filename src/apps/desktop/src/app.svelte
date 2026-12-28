@@ -509,7 +509,9 @@
     }
   }
 
-  const GONE_AGENT_TEXT = "The agent of the notification is gone.";
+  const GONE_AGENT_TEXT = "The agent of the notification is gone or archived.";
+  /** A tapped agent that waits for the first list of the agents. */
+  let tappedAgentId = $state<string | null>(null);
   /** Set by a tap whose agent is gone, until another view shows. */
   let isTappedAgentGone = $state(false);
   $effect(() => {
@@ -525,15 +527,27 @@
   ]);
 
   /** Opens the tapped notification's agent, or says that it is gone (D7). */
+  function openTapped(agentId: string): void {
+    if (isKnownAgent(agentId)) {
+      actions.openFromNotification(agentId);
+      return;
+    }
+    windowStore.openView("needs-you");
+    isTappedAgentGone = true;
+    announce(GONE_AGENT_TEXT);
+  }
+  // A tap can start the app, so it comes before the office knows its agents.
+  $effect(() => {
+    if (tappedAgentId === null || panel.office.snapshot.phase !== "ready") {
+      return;
+    }
+    const agentId = tappedAgentId;
+    tappedAgentId = null;
+    untrack(() => openTapped(agentId));
+  });
   async function osNotificationTap(): Promise<void> {
     await panel.notifications.onTap((agentId) => {
-      if (isKnownAgent(agentId)) {
-        actions.openFromNotification(agentId);
-        return;
-      }
-      windowStore.openView("needs-you");
-      isTappedAgentGone = true;
-      announce(GONE_AGENT_TEXT);
+      tappedAgentId = agentId;
     });
   }
 </script>
