@@ -109,3 +109,15 @@ fn a_program_that_is_gone_leaves_the_path_as_it_is() {
     assert_eq!(path, person_path());
     assert!(!call_folder.is_ready());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_no_path_can_hold_is_not_ready() {
+    let place = Place::new();
+    let folder = place.config.call_folder_path().join("with:colon");
+    let log = crate::bootstrap::open_log(&place.config).expect("log");
+    let call_folder = CallFolder::open(folder, place.program.clone(), log);
+
+    assert_eq!(path_of_a_session(&call_folder), person_path());
+    assert!(!call_folder.is_ready());
+}

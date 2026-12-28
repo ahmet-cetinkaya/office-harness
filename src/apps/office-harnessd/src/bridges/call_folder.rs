@@ -79,6 +79,12 @@ fn make_folder(folder: &Path, program: &Path) -> io::Result<()> {
             format!("{} is gone", program.display()),
         ));
     }
+    if !can_stand_in_path(folder) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} cannot stand in a PATH", folder.display()),
+        ));
+    }
     if leads_only_to(folder, program) {
         return Ok(());
     }
@@ -124,7 +130,12 @@ fn is_entry_for(program: &Path, entry: &Path) -> bool {
     same_contents(program, entry)
 }
 
-/// A folder whose name cannot stand in a `PATH` changes nothing.
+/// Whether a `PATH` can hold `folder`: its name has no separator of the `PATH`,
+/// for example a `:` on Linux, and is valid text.
+fn can_stand_in_path(folder: &Path) -> bool {
+    folder.to_str().is_some() && env::join_paths([folder]).is_ok()
+}
+
 fn put_first_on_path(environment: &mut [(String, String)], folder: &Path) {
     let is_path = |name: &str| {
         name == PATH_VARIABLE || cfg!(windows) && name.eq_ignore_ascii_case(PATH_VARIABLE)
