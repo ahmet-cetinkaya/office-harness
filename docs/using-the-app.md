@@ -33,6 +33,8 @@ The floors are numbered from the bottom up, from 1, over all teams. A number nam
 
 The line under a floor names the floor number, the team, its project if it has one, the number of agents, and how many of them need you. On a narrow floor long names are cut; point at the line to read them in full.
 
+The board on the back wall of a team floor shows the team and, under it, its project. A narrow window has no room for the board.
+
 If the computer cannot draw the 3D office, the Office view shows only an error in place of the building: why the 3D office is missing, a "Try again" button, and a "Report this problem" button. The three reasons are "cannot start", "too slow", and "lost". "Try again" checks again and shows the building when the computer can draw it. You still reach every agent through the Organization view, the Needs you list, and the jump shortcut.
 
 ### Report a problem
