@@ -82,11 +82,12 @@ import { setSkyCells, skyMaterialOf } from "./sky-material";
 import { paintSky, SKY_HEIGHT, SKY_WIDTH, type SkyColors } from "./sky-picture";
 import { FADED_OPACITY, mascotGeometry } from "./mascots";
 import {
-  nameBoardsKey,
-  paintNameBoards,
+  createBoardPicture,
   type CellRect,
-  type NameBoard,
-} from "./name-boards";
+  type FacePainting,
+} from "./board-picture";
+import { CORK_BOARD_FACE } from "./cork-boards";
+import { nameBoardFace } from "./name-boards";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
 import type { SceneColors } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
@@ -217,6 +218,16 @@ interface MascotGroup {
 /** The mesh of a mascot: one for each kind, and its faded ones apart. */
 function mascotKeyOf(kind: ArtKind, isFaded: boolean): string {
   return `${kind}:${isFaded ? "faded" : "solid"}`;
+}
+
+interface BoardLayer<Board> {
+  place(boards: readonly Board[]): void;
+  /** Paints the picture when it changed, before a drawing. */
+  paint(pixelRatio: number): void;
+  light(share: number): void;
+  /** Forgets the mesh, which `clearContent` disposed. */
+  clear(): void;
+  dispose(): void;
 }
 
 interface BoxMesh {
@@ -351,10 +362,11 @@ export function createOfficeScene(
   const eyesMaterial = spriteMaterial(texture, SOLID_OPACITY);
   const fadedEyesMaterial = spriteMaterial(texture, FADED_OPACITY);
   const signMaterial = spriteMaterial(texture, SOLID_OPACITY);
-  const nameBoardCanvas = document.createElement("canvas");
-  const nameBoardFont = getComputedStyle(canvas).fontFamily;
-  let nameBoardTexture = atlasTexture(nameBoardCanvas);
-  const nameBoardMaterial = spriteMaterial(nameBoardTexture, SOLID_OPACITY);
+  const nameBoards = createBoardLayer(
+    nameBoardFace(getComputedStyle(canvas).fontFamily),
+  );
+  const corkBoards = createBoardLayer(CORK_BOARD_FACE);
+  const boardLayers = [nameBoards, corkBoards];
   const boxGeometry = new BoxGeometry(1, 1, 1);
   const slopeGeometry = slopeGeometryOf();
   /** The geometry of each kind's mascot, faded or not, made when first drawn. */
@@ -381,12 +393,6 @@ export function createOfficeScene(
   let look = DAY_LOOK;
   let meshes: InstancedMesh[] = [];
   let poolMesh: InstancedMesh | null = null;
-  let nameBoards: readonly NameBoard[] = [];
-  let nameBoardMesh: InstancedMesh | null = null;
-  let paintedBoardsKey: string | null = null;
-  let nameBoardRects: CellRect[] = [];
-  /** The pixel density that the placed boards show their names for; null before they do. */
-  let namesPixelRatio: number | null = null;
   let meshGeometries: BufferGeometry[] = [];
   let floorViews: readonly FloorView[] = [];
   let boxMeshes: BoxMesh[] = [];
@@ -456,7 +462,7 @@ export function createOfficeScene(
     tintedPropMeshes = [];
     characters = [];
     poolMesh = null;
-    nameBoardMesh = null;
+    for (const layer of boardLayers) layer.clear();
   }
 
   function placeBoxes(boxes: readonly SceneBox[], shape: BoxShape): void {
@@ -587,45 +593,73 @@ export function createOfficeScene(
     });
   }
 
-  /** One mesh for the names of every board; `paintNames` fills it before a drawing. */
-  function placeNameBoards(boards: readonly NameBoard[]): void {
-    nameBoards = boards;
-    namesPixelRatio = null;
-    nameBoardMesh = newMeshOn(
-      boards.map(({ center }) => center),
-      spriteGeometry,
-      nameBoardMaterial,
+  /** The faces of all wall boards of one kind: one mesh and one picture. */
+  function createBoardLayer<Board extends Omit<SceneBox, "tone">>(
+    painting: FacePainting<Board>,
+  ): BoardLayer<Board> {
+    const picture = createBoardPicture(
+      document.createElement("canvas"),
+      painting,
     );
-    const mesh = nameBoardMesh;
-    if (mesh === null) return;
-    boards.forEach((board, index) => placeQuad({ mesh, index }, board));
+    let pictureTexture = atlasTexture(picture.canvas);
+    const boardMaterial = spriteMaterial(pictureTexture, SOLID_OPACITY);
+    let placed: readonly Board[] = [];
+    let mesh: InstancedMesh | null = null;
+    /** The pixel density that the placed boards show; null before they do. */
+    let shownPixelRatio: number | null = null;
+
+    return {
+      place(boards) {
+        placed = boards;
+        shownPixelRatio = null;
+        const placedMesh = newMeshOn(
+          boards.map(({ center }) => center),
+          spriteGeometry,
+          boardMaterial,
+        );
+        mesh = placedMesh;
+        if (placedMesh === null) return;
+        boards.forEach((board, index) =>
+          placeQuad({ mesh: placedMesh, index }, board),
+        );
+      },
+
+      paint(pixelRatio) {
+        const shownMesh = mesh;
+        if (shownMesh === null || shownPixelRatio === pixelRatio) return;
+        shownPixelRatio = pixelRatio;
+        const change = picture.update(placed, pixelRatio);
+        if (change === "faces") pictureTexture.needsUpdate = true;
+        if (change === "size") {
+          // A texture keeps the size of its first upload, so this one is new.
+          pictureTexture.dispose();
+          pictureTexture = atlasTexture(picture.canvas);
+          boardMaterial.uniforms.atlas.value = pictureTexture;
+        }
+        picture
+          .rects()
+          .forEach((rect, index) => setCellRect(shownMesh, index, rect));
+      },
+
+      light(share) {
+        boardMaterial.uniforms.tint.value.setScalar(share);
+      },
+
+      clear() {
+        mesh = null;
+      },
+
+      dispose() {
+        boardMaterial.dispose();
+        pictureTexture.dispose();
+      },
+    };
   }
 
-  /** Paints the names when they or the pixel density changed, and points each board to its own. */
-  function paintNames(pixelRatio: number): void {
-    const mesh = nameBoardMesh;
-    if (mesh === null || namesPixelRatio === pixelRatio) return;
-    namesPixelRatio = pixelRatio;
-    const key = nameBoardsKey(nameBoards, pixelRatio, nameBoardFont);
-    if (key !== paintedBoardsKey) {
-      nameBoardRects = paintNameBoards(
-        nameBoardCanvas,
-        nameBoards,
-        pixelRatio,
-        nameBoardFont,
-      );
-      // A texture keeps the size of its first upload, so a new picture is a new one.
-      nameBoardTexture.dispose();
-      nameBoardTexture = atlasTexture(nameBoardCanvas);
-      nameBoardMaterial.uniforms.atlas.value = nameBoardTexture;
-      paintedBoardsKey = key;
-    }
-    nameBoardRects.forEach((rect, index) => setCellRect(mesh, index, rect));
-  }
-
-  function lightNames(): void {
+  function lightBoards(): void {
     // The papers keep their full color by day, so they stand out from the wall.
-    nameBoardMaterial.uniforms.tint.value.setScalar(lightShareOf(look.step));
+    const share = lightShareOf(look.step);
+    for (const layer of boardLayers) layer.light(share);
   }
 
   function placeQuad(slot: InstanceSlot, quad: Omit<SceneBox, "tone">): void {
@@ -729,7 +763,7 @@ export function createOfficeScene(
     renderer.render(scene, camera);
   }
 
-  lightNames();
+  lightBoards();
 
   return {
     setContent(content) {
@@ -740,7 +774,8 @@ export function createOfficeScene(
       for (const [shape, boxes] of groups.boxes) placeBoxes(boxes, shape);
       for (const [kind, props] of groups.props) placeProps(props, kind);
       placeCharacters(content.characters);
-      placeNameBoards(content.nameBoards);
+      nameBoards.place(content.nameBoards);
+      corkBoards.place(content.corkBoards);
       placePools(lightPoolsOf(content));
       paint();
     },
@@ -762,12 +797,12 @@ export function createOfficeScene(
       direct.intensity = DIRECT_LIGHT_SHARE * FULL_LIGHT * share;
       lampShadeMaterial.emissive.set(glowOf());
       poolMaterial.opacity = POOL_STRENGTH * poolShareOf(look.step);
-      lightNames();
+      lightBoards();
     },
 
     draw(frame) {
       resize(frame);
-      paintNames(drawnSize.pixelRatio);
+      for (const layer of boardLayers) layer.paint(drawnSize.pixelRatio);
       poseCharacters(frame.nowMs, frame.isMotionOff);
       const { view } = frame;
       const pinned = Math.min(frame.pinnedHeight, view.height);
@@ -815,13 +850,12 @@ export function createOfficeScene(
         eyesMaterial,
         fadedEyesMaterial,
         signMaterial,
-        nameBoardMaterial,
       ]) {
         each.dispose();
       }
       texture.dispose();
       sky.texture.dispose();
-      nameBoardTexture.dispose();
+      for (const layer of boardLayers) layer.dispose();
       poolTexture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

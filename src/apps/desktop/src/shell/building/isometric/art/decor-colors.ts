@@ -27,3 +27,20 @@ export type DecorTone = keyof typeof DECOR_COLORS;
  * keeps a contrast of at least 4.5:1 by day and at night, in both themes.
  */
 export const NAME_BOARD_INKS = { team: "#1f3f8f", project: "#8f2023" } as const;
+
+/** The cork boards of the team floors (0115/FR-002), the same in both themes. */
+export const CORK_BOARD_COLORS = {
+  cork: "#a8743f",
+  seam: "#8f6033",
+  shadow: "rgb(40 24 8 / 0.45)",
+  writing: "rgb(40 30 20 / 0.4)",
+  pin: "#7a1f1f",
+} as const;
+
+/** The paper of a note, by the column of its card. */
+export const NOTE_COLORS = {
+  todo: "#ffe27a",
+  doing: "#a9d3f7",
+  blocked: "#ff9d8f",
+  done: "#b4e3a4",
+} as const;

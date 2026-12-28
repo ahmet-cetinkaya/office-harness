@@ -81,6 +81,8 @@
     selectedAgentId: string | null;
     /** Click or Enter on a desk: opens the agent in the agent region. */
     onopen: (agentId: string, control: HTMLElement) => void;
+    /** A press on the cork board of a team: shows the Tasks view. */
+    onopentasks: (floor: FloorModel) => void;
     /** Space on a desk: selects the agent and keeps focus on the desk. */
     onselect: (agentId: string) => void;
     /** The search for an agent by name; the window keeps it across views. */
@@ -123,6 +125,7 @@
     onProjectChoice,
     selectedAgentId,
     onopen,
+    onopentasks,
     onselect,
     onannounce,
     isLastViewRestored,
@@ -1028,6 +1031,7 @@
               onfocusdesk={ondeskfocus}
               onmenu={(desk, anchor) => openAgentMenu(desk, anchor)}
               onfloormenu={openFloorMenu}
+              {onopentasks}
               {isFloorsListHidden}
               onfailure={onSceneReport}
               watchActions={(listener) => controller.watchActions(listener)}

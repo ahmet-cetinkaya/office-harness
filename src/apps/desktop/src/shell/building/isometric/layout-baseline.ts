@@ -10,7 +10,7 @@ import { isometricLayout, type IsometricLayout } from "./isometric-layout";
  * The test support of 0064/PB-2: a grid of buildings and sizes, and the part
  * of a layout that the props must leave as it was. `layout-baseline.json` holds
  * that part as the layout drew it with the raised back walls of
- * 0114, which moved floors apart and changed no place inside a room.
+ * 0114 and 0115, which moved floors apart and changed no place inside a room.
  */
 
 export const BASELINE_WIDTHS = [336, 520, 791, 1128, 1152] as const;

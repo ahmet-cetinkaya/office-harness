@@ -52,6 +52,8 @@ import { boxShapeOf, meshGroupsOf } from "./solid-shapes";
 const WIDE = 1200;
 /** The narrowest middle region, 360 CSS px, less the view's padding. */
 const NARROW = 336;
+/** The Office view beside the agent region in a window 1080 CSS px wide. */
+const BESIDE_AGENT_REGION = 456;
 const TALL_AREA = CEO_PIN_MIN_HEIGHT;
 const SHORT_AREA = CEO_PIN_MIN_HEIGHT - 1;
 const WIDEST_PLATE = 140;
@@ -1477,6 +1479,26 @@ describe("the project frames and the name boards (0114)", () => {
   test("a narrow building has no name board", () => {
     const content = sceneContentOf(layoutOf(projectOffice(), NARROW));
     expect(content.nameBoards).toEqual([]);
+  });
+
+  test("each team floor has a cork board with the tasks of its team, also in a narrow building", () => {
+    const building = projectOffice();
+    const tasks = { todo: ["a", "b"], doing: ["c"], blocked: [], done: [] };
+    const withTasks: Building = {
+      ...building,
+      floors: building.floors.map((floor) =>
+        floor.id === "web" ? { ...floor, tasks } : floor,
+      ),
+    };
+    for (const width of [BESIDE_AGENT_REGION, WIDE]) {
+      const { corkBoards } = sceneContentOf(layoutOf(withTasks, width));
+      expect(corkBoards.map((board) => board.tasks)).toEqual([
+        null,
+        tasks,
+        null,
+        null,
+      ]);
+    }
   });
 
   test("a renamed team changes what the scene draws", () => {
