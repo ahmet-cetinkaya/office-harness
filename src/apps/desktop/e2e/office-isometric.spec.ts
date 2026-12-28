@@ -645,6 +645,30 @@ test("SC-009: with motion on, the scene draws, at most 12 frames per second", as
   expect(perSecond).toBeLessThanOrEqual(MAX_MOTION_FRAMES_PER_SECOND);
 });
 
+test("a scroll draws the floors once more at its end, and then no frame follows", async ({
+  page,
+}) => {
+  await countDrawnFrames(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openWindow(page, thirtyAgents());
+  await expect(sceneCanvas(page)).toBeVisible();
+  await expect.poll(() => drawnFrameCount(page)).toBeGreaterThan(0);
+  await page.waitForTimeout(SETTLE_MS);
+
+  const before = await drawnFrameCount(page);
+  const scrolledPx = await page
+    .locator("[data-scroll-area]")
+    .filter({ has: sceneCanvas(page) })
+    .evaluate((area) => {
+      area.scrollTop += 200;
+      return area.scrollTop;
+    });
+  expect(scrolledPx).toBeGreaterThan(0);
+  await page.waitForTimeout(SETTLE_MS);
+  expect((await drawnFrameCount(page)) - before).toBe(2);
+  expect(await framesDrawnIn(page, MOTION_WINDOW_MS)).toBe(0);
+});
+
 test("0005/SC-007 in Isometric: with reduce motion on, status changes draw, then no frame follows", async ({
   page,
 }) => {

@@ -57,6 +57,7 @@
   import { furnitureTextOf } from "./prop-placement";
   import type { OfficeScene } from "./scene";
   import { sceneColorsOf } from "./scene-colors";
+  import { createScrollEndWatch } from "./scroll-end-watch";
   import type { SceneFailure } from "./scene-state";
   import type { ActionEntry } from "../../../modules/audit";
   import ProjectFrames from "./project-frames.svelte";
@@ -216,6 +217,9 @@
     clearTimer: (timer) => window.clearTimeout(timer),
   };
   const motionTick = createMotionTick(pageClock, requestFrame);
+  // Without a graphics device the page can show the canvas one drawing late,
+  // so the end of a scroll draws the floors once more at their last place.
+  const scrollEndWatch = createScrollEndWatch(pageClock, requestFrame);
   const lookClock: LookClock = { ...pageClock, localTime: () => new Date() };
   const lookWatch = createLookWatch(lookClock, drawOnLookChange);
 
@@ -424,8 +428,8 @@
   });
 
   // A hidden window draws nothing; a scroll of the area that holds the
-  // building, a change of the motion setting, or of the view size draws once
-  // and sets the motion tick again.
+  // building draws, and once more at its end; a change of the motion setting
+  // or of the view size draws once. Each drawing sets the motion tick again.
   $effect(() => {
     const building = root;
     if (building === null) return;
@@ -433,6 +437,7 @@
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && event.target.contains(building)) {
         requestFrame();
+        scrollEndWatch.scrolled();
       }
     };
     // Some web views send no change event when the system setting turns off
@@ -471,6 +476,7 @@
     return () => {
       resizeObserver.disconnect();
       window.removeEventListener("scroll", onScroll, listening);
+      scrollEndWatch.stop();
       window.removeEventListener("focus", onFocus);
       query.removeEventListener("change", requestFrame);
       densityQuery.removeEventListener("change", onDensityChange);
