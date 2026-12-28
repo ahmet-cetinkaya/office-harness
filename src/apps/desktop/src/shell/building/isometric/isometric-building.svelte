@@ -485,13 +485,20 @@
   });
 </script>
 
-<!-- A long name gives way to the counts of the caption; a short one stays whole. -->
+<!--
+  A short name stays whole. A long one starts with room for its first letters
+  and shares the free width by its length, so the counts beside it are whole
+  until no width is left for them, whatever the font.
+-->
 {#snippet captionName(name: string)}
-  <span
-    class={name.length > SHORT_NAME_LETTERS
-      ? "min-w-[4em] truncate"
-      : "shrink-0"}>{name}</span
-  >
+  {#if name.length > SHORT_NAME_LETTERS}
+    <span
+      class="max-w-max shrink-0 basis-[3.5em] truncate"
+      style:flex-grow={name.length}>{name}</span
+    >
+  {:else}
+    <span class="shrink-0">{name}</span>
+  {/if}
 {/snippet}
 
 {#snippet floorGroup(placed: IsometricFloor, offset: number)}
@@ -590,7 +597,7 @@
         {@render captionName(caption.project)}
       {/if}
       <span aria-hidden="true">·</span>
-      <span class="shrink-0">{caption.agents}</span>
+      <span class="truncate">{caption.agents}</span>
       {#if caption.needsYou !== null}
         <span aria-hidden="true">·</span>
         <span class="shrink-0 text-fg" data-floor-needs-you
