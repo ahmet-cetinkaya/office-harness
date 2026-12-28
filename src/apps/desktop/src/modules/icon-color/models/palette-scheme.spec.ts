@@ -61,6 +61,12 @@ const GREEN_HUE = { from: 90, to: 150 };
 const TINT_OPACITY = 0.15;
 const TINTED_ROW_SURFACES = ["bg", "s1"] as const;
 const HOVER_OPACITY = 0.85;
+// The ground of a project group is main text at this part over a surface.
+const GROUP_OPACITY = mainTextOpacityOf("group");
+const GROUP_BACKS = ["bg", "s1", "card"] as const;
+// A hovered row of a group in the menu lays this part of main text over it.
+const GROUP_ROW_OPACITY = mainTextOpacityOf("group-row");
+const GROUP_ROW_MINIMUM = 1.1;
 // A selected row (s2) stands apart from the ground, sidebar, and cards under it.
 const SELECTION_MINIMUM = 1.12;
 const SELECTION_BACKS = ["bg", "s1", "card"] as const;
@@ -77,6 +83,14 @@ const PRIMER_DARK = {
   scroll: "#3d444d",
   fg: "#f0f6fc",
 };
+
+/** The opacity of main text in a see-through token of styles/tokens.css. */
+function mainTextOpacityOf(token: string): number {
+  const percent = new RegExp(
+    `--${token}: color-mix\\(in srgb, var\\(--fg\\) (\\d+)%, transparent\\);`,
+  ).exec(tokensCss)?.[1];
+  return Number(percent) / 100;
+}
 
 /** The color of a token in a palette's scheme, or the fixed token value. */
 function colorOf(scheme: PaletteScheme, theme: Theme, token: string): string {
@@ -294,6 +308,19 @@ describe("palette schemes", () => {
           }
         });
 
+        test("the texts, the counts, and the focus mark of a project group reach 4.5:1 on its ground (0114/FR-001)", () => {
+          for (const surface of GROUP_BACKS) {
+            const ground = blend(scheme.fg, scheme[surface], GROUP_OPACITY);
+            const unreadable = ["fg", "mut", "acc", "foc"].filter(
+              (token) => contrastRatio(color(token), ground) < TEXT_MINIMUM,
+            );
+            expect({ surface, unreadable }).toEqual({
+              surface,
+              unreadable: [],
+            });
+          }
+        });
+
         test("the focus mark and the control borders reach 3:1 (0033/FR-008)", () => {
           for (const surface of [...TEXT_SURFACES, ...SCENE_SURFACES]) {
             expectRatio("foc", surface, PART_MINIMUM);
@@ -307,6 +334,17 @@ describe("palette schemes", () => {
           for (const surface of SELECTION_BACKS) {
             expectRatio("s2", surface, SELECTION_MINIMUM);
           }
+        });
+
+        test("a hovered row on the ground of a project stands apart from it, under main text (0114)", () => {
+          const ground = blend(scheme.fg, scheme.s1, GROUP_OPACITY);
+          const row = blend(scheme.fg, ground, GROUP_ROW_OPACITY);
+          expect(contrastRatio(row, ground)).toBeGreaterThanOrEqual(
+            GROUP_ROW_MINIMUM,
+          );
+          expect(contrastRatio(scheme.fg, row)).toBeGreaterThanOrEqual(
+            TEXT_MINIMUM,
+          );
         });
 
         test("the attention amber keeps its contrast (0071/PB-1)", () => {

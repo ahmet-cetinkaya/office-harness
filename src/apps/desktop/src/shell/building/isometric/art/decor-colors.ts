@@ -21,3 +21,9 @@ export const DECOR_COLORS = {
 } as const;
 
 export type DecorTone = keyof typeof DECOR_COLORS;
+
+/**
+ * The marker inks of the name boards (0114/FR-005): on the paper above, each
+ * keeps a contrast of at least 4.5:1 by day and at night, in both themes.
+ */
+export const NAME_BOARD_INKS = { team: "#1f3f8f", project: "#8f2023" } as const;

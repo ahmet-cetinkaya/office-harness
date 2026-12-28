@@ -3,10 +3,11 @@
 import type { Agent, Project } from "../../agent";
 import {
   memberParentId,
+  NO_PROJECT_NAME,
   type HierarchyTree,
   type HierarchyTreeTeam,
 } from "../../hierarchy";
-import { NO_PROJECT_NAME, NO_TEAM_NAME } from "./organization-tree";
+import { NO_TEAM_NAME } from "./organization-tree";
 import { NO_LEAD_TEXT } from "./row-text";
 
 /** One target of a Move to or lead choice (FR-006). */

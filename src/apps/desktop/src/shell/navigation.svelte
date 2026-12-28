@@ -5,7 +5,7 @@
   import { SUPPORT_LABEL, SUPPORT_URL } from "../modules/about";
   import { AppIcon, CLOSE_TILE_INSET } from "../modules/icon-color";
   import type { MenuAnchor } from "../modules/organization";
-  import type { Floor } from "./building/building";
+  import type { Building } from "./building/building";
   import FloorsList from "./building/floors-list.svelte";
   import { VIEW_ICON_PATHS } from "./view-icons";
   import { BOTTOM_VIEWS, VIEW_NAMES } from "./view-names";
@@ -16,8 +16,8 @@
     /** The number to show beside a view's name, or undefined for none. */
     counts: Partial<Record<MiddleView, number>>;
     onshow: (view: MiddleView) => void;
-    /** The floors of the Office view, listed under the views. */
-    floors: readonly Floor[];
+    /** The building of the Office view, whose floors are listed under the views. */
+    building: Building;
     onshowfloor: (floorId: string) => void;
     /** Opens the menu of a floor of the Office view, at the anchor. */
     onfloormenu: (floorId: string, anchor: MenuAnchor) => void;
@@ -33,7 +33,7 @@
     shownView,
     counts,
     onshow,
-    floors,
+    building,
     onshowfloor,
     onfloormenu,
     children,
@@ -187,7 +187,7 @@
       {/if}
       {@render rows(topViews)}
       {#if !isCompact}
-        <FloorsList {floors} onshow={onshowfloor} onmenu={onfloormenu} />
+        <FloorsList {building} onshow={onshowfloor} onmenu={onfloormenu} />
       {/if}
     </div>
     {#if !isCompact}

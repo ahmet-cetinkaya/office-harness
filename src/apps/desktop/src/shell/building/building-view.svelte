@@ -673,7 +673,12 @@
   });
 
   function floorElement(floorId: string): HTMLElement | null {
-    if (isFloorMenuFromList) return floorListEntry(floorId);
+    return isFloorMenuFromList
+      ? floorListEntry(floorId)
+      : sceneFloorElement(floorId);
+  }
+
+  function sceneFloorElement(floorId: string): HTMLElement | null {
     return (
       buildingRoot?.querySelector<HTMLElement>(
         `${FLOOR_SELECTOR}[data-floor="${CSS.escape(floorId)}"]`,
@@ -813,8 +818,26 @@
   // id, so the gone-desk move above does not apply: the desk that had focus
   // gets it back, and a screen reader user keeps their place. Whether a desk
   // had focus is read before the elements are replaced, so a desk the user
-  // left earlier does not take the focus back.
+  // left earlier does not take the focus back. A floor that moves to another
+  // place or project group replaces or moves its desks in the same way, and
+  // its focused desk also stays in view (0114/FR-006). So does a building that
+  // gets another height, as at the width where the floors get their boards. A
+  // floor without a desk is a tab stop of its own while the Floors list is
+  // hidden (0075/FR-010).
   let deskHadFocus = false;
+  let focusedFloorId: string | undefined;
+  let wasFocusShown = false;
+  const placesKey = $derived(
+    JSON.stringify([
+      building.projectGroups.map(({ id, floors }) => [
+        id,
+        floors.map((floor) => floor.id),
+      ]),
+      building.floors.map((floor) => floor.id),
+      shownDeskIds,
+      isometric?.height,
+    ]),
+  );
 
   function isDeskFocused(): boolean {
     if (focusedDeskId === null) return false;
@@ -823,24 +846,56 @@
     );
   }
 
-  async function restoreFocusToSameDesk(): Promise<void> {
-    if (!deskHadFocus) return;
+  function floorIdWithFocus(): string | undefined {
+    const focused = document.activeElement;
+    if (!(focused instanceof HTMLElement)) return undefined;
+    if (!buildingRoot?.contains(focused)) return undefined;
+    return focused.matches(FLOOR_SELECTOR) ? focused.dataset.floor : undefined;
+  }
+
+  /** The desk or the floor that had focus, as it stands after the change. */
+  function placeThatHadFocus(): HTMLElement | null {
+    if (focusedFloorId !== undefined) return sceneFloorElement(focusedFloorId);
+    return deskHadFocus && focusedDeskId !== null
+      ? deskElement(focusedDeskId)
+      : null;
+  }
+
+  async function restoreFocusToSamePlace(): Promise<void> {
+    if (!deskHadFocus && focusedFloorId === undefined) return;
     await tick();
     const hasLostFocus =
       document.activeElement === null ||
       document.activeElement === document.body;
-    if (!hasLostFocus || focusedDeskId === null) return;
-    deskElement(focusedDeskId)?.focus({ preventScroll: true });
+    const place = placeThatHadFocus();
+    if (hasLostFocus) place?.focus({ preventScroll: true });
+    if (wasFocusShown && place === document.activeElement)
+      place?.scrollIntoView({ block: "nearest" });
+  }
+
+  function isFocusShown(): boolean {
+    const area = buildingRoot?.closest<HTMLElement>(SCROLL_AREA_SELECTOR);
+    const focused = document.activeElement?.getBoundingClientRect();
+    if (!area || focused === undefined) return false;
+    const { top, bottom } = area.getBoundingClientRect();
+    return (
+      focused.bottom > top && focused.top < Math.min(bottom, window.innerHeight)
+    );
   }
 
   $effect.pre(() => {
     void officeShow;
+    void placesKey;
     deskHadFocus = untrack(isDeskFocused);
+    focusedFloorId = untrack(floorIdWithFocus);
+    wasFocusShown =
+      (deskHadFocus || focusedFloorId !== undefined) && untrack(isFocusShown);
   });
 
   $effect(() => {
     void officeShow;
-    void restoreFocusToSameDesk();
+    void placesKey;
+    void restoreFocusToSamePlace();
   });
 
   // The error and its button stop showing once the check starts, so the
@@ -962,6 +1017,7 @@
           >
             <IsometricBuilding
               layout={isometric}
+              projectGroups={building.projectGroups}
               {headerHeight}
               {floorAreaHeight}
               {factsOf}

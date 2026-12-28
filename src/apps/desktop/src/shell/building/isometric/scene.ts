@@ -81,6 +81,12 @@ import { poolTextureOf } from "./pool-texture";
 import { setSkyCells, skyMaterialOf } from "./sky-material";
 import { paintSky, SKY_HEIGHT, SKY_WIDTH, type SkyColors } from "./sky-picture";
 import { FADED_OPACITY, mascotGeometry } from "./mascots";
+import {
+  nameBoardsKey,
+  paintNameBoards,
+  type CellRect,
+  type NameBoard,
+} from "./name-boards";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
 import type { SceneColors } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
@@ -143,6 +149,18 @@ export interface OfficeScene {
   dispose(): void;
 }
 
+/** The unit box with the top edge of its front pulled down to its foot. */
+function slopeGeometryOf(): BufferGeometry {
+  const geometry = new BoxGeometry(1, 1, 1);
+  const corners = geometry.getAttribute("position");
+  for (let index = 0; index < corners.count; index += 1) {
+    const isTopFront = corners.getY(index) > 0 && corners.getZ(index) > 0;
+    if (isTopFront) corners.setY(index, -corners.getY(index));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /** A unit square that faces the viewer, with a cell rectangle per instance. */
 function spriteGeometry(count: number): BufferGeometry {
   const geometry = new PlaneGeometry(1, 1);
@@ -158,6 +176,14 @@ function spriteGeometry(count: number): BufferGeometry {
 
 function setCell(mesh: InstancedMesh, index: number, cell: number): void {
   const { u0, v0, u1, v1 } = uvRectOf(cell);
+  setCellRect(mesh, index, [u0, v0, u1, v1]);
+}
+
+function setCellRect(
+  mesh: InstancedMesh,
+  index: number,
+  [u0, v0, u1, v1]: CellRect,
+): void {
   const rects = mesh.geometry.getAttribute(
     CELL_RECT_ATTRIBUTE,
   ) as InstancedBufferAttribute;
@@ -308,6 +334,7 @@ export function createOfficeScene(
   });
   const boxMaterials: Record<BoxShape, Material> = {
     solid: material,
+    slope: material,
     "see-through": glassMaterial,
     sky: skyMaterial,
   };
@@ -324,7 +351,12 @@ export function createOfficeScene(
   const eyesMaterial = spriteMaterial(texture, SOLID_OPACITY);
   const fadedEyesMaterial = spriteMaterial(texture, FADED_OPACITY);
   const signMaterial = spriteMaterial(texture, SOLID_OPACITY);
+  const nameBoardCanvas = document.createElement("canvas");
+  const nameBoardFont = getComputedStyle(canvas).fontFamily;
+  let nameBoardTexture = atlasTexture(nameBoardCanvas);
+  const nameBoardMaterial = spriteMaterial(nameBoardTexture, SOLID_OPACITY);
   const boxGeometry = new BoxGeometry(1, 1, 1);
+  const slopeGeometry = slopeGeometryOf();
   /** The geometry of each kind's mascot, faded or not, made when first drawn. */
   const mascotGeometries = new Map<string, BufferGeometry>();
   const propGeometries: Record<PropKind, BufferGeometry> = {
@@ -349,6 +381,12 @@ export function createOfficeScene(
   let look = DAY_LOOK;
   let meshes: InstancedMesh[] = [];
   let poolMesh: InstancedMesh | null = null;
+  let nameBoards: readonly NameBoard[] = [];
+  let nameBoardMesh: InstancedMesh | null = null;
+  let paintedBoardsKey: string | null = null;
+  let nameBoardRects: CellRect[] = [];
+  /** The pixel density that the placed boards show their names for; null before they do. */
+  let namesPixelRatio: number | null = null;
   let meshGeometries: BufferGeometry[] = [];
   let floorViews: readonly FloorView[] = [];
   let boxMeshes: BoxMesh[] = [];
@@ -418,11 +456,12 @@ export function createOfficeScene(
     tintedPropMeshes = [];
     characters = [];
     poolMesh = null;
+    nameBoardMesh = null;
   }
 
   function placeBoxes(boxes: readonly SceneBox[], shape: BoxShape): void {
     const mesh = newMesh(
-      boxGeometry.clone(),
+      (shape === "slope" ? slopeGeometry : boxGeometry).clone(),
       boxes.map(({ center }) => viewOfPartAt(center.y)),
       boxMaterials[shape],
     );
@@ -548,6 +587,47 @@ export function createOfficeScene(
     });
   }
 
+  /** One mesh for the names of every board; `paintNames` fills it before a drawing. */
+  function placeNameBoards(boards: readonly NameBoard[]): void {
+    nameBoards = boards;
+    namesPixelRatio = null;
+    nameBoardMesh = newMeshOn(
+      boards.map(({ center }) => center),
+      spriteGeometry,
+      nameBoardMaterial,
+    );
+    const mesh = nameBoardMesh;
+    if (mesh === null) return;
+    boards.forEach((board, index) => placeQuad({ mesh, index }, board));
+  }
+
+  /** Paints the names when they or the pixel density changed, and points each board to its own. */
+  function paintNames(pixelRatio: number): void {
+    const mesh = nameBoardMesh;
+    if (mesh === null || namesPixelRatio === pixelRatio) return;
+    namesPixelRatio = pixelRatio;
+    const key = nameBoardsKey(nameBoards, pixelRatio, nameBoardFont);
+    if (key !== paintedBoardsKey) {
+      nameBoardRects = paintNameBoards(
+        nameBoardCanvas,
+        nameBoards,
+        pixelRatio,
+        nameBoardFont,
+      );
+      // A texture keeps the size of its first upload, so a new picture is a new one.
+      nameBoardTexture.dispose();
+      nameBoardTexture = atlasTexture(nameBoardCanvas);
+      nameBoardMaterial.uniforms.atlas.value = nameBoardTexture;
+      paintedBoardsKey = key;
+    }
+    nameBoardRects.forEach((rect, index) => setCellRect(mesh, index, rect));
+  }
+
+  function lightNames(): void {
+    // The papers keep their full color by day, so they stand out from the wall.
+    nameBoardMaterial.uniforms.tint.value.setScalar(lightShareOf(look.step));
+  }
+
   function placeQuad(slot: InstanceSlot, quad: Omit<SceneBox, "tone">): void {
     position.set(quad.center.x, quad.center.y, quad.center.z);
     scale.set(quad.size.x, quad.size.y, 1);
@@ -649,6 +729,8 @@ export function createOfficeScene(
     renderer.render(scene, camera);
   }
 
+  lightNames();
+
   return {
     setContent(content) {
       clearContent();
@@ -658,6 +740,7 @@ export function createOfficeScene(
       for (const [shape, boxes] of groups.boxes) placeBoxes(boxes, shape);
       for (const [kind, props] of groups.props) placeProps(props, kind);
       placeCharacters(content.characters);
+      placeNameBoards(content.nameBoards);
       placePools(lightPoolsOf(content));
       paint();
     },
@@ -679,10 +762,12 @@ export function createOfficeScene(
       direct.intensity = DIRECT_LIGHT_SHARE * FULL_LIGHT * share;
       lampShadeMaterial.emissive.set(glowOf());
       poolMaterial.opacity = POOL_STRENGTH * poolShareOf(look.step);
+      lightNames();
     },
 
     draw(frame) {
       resize(frame);
+      paintNames(drawnSize.pixelRatio);
       poseCharacters(frame.nowMs, frame.isMotionOff);
       const { view } = frame;
       const pinned = Math.min(frame.pinnedHeight, view.height);
@@ -720,6 +805,7 @@ export function createOfficeScene(
     dispose() {
       clearContent();
       boxGeometry.dispose();
+      slopeGeometry.dispose();
       for (const geometry of mascotGeometries.values()) geometry.dispose();
       for (const geometry of Object.values(propGeometries)) geometry.dispose();
       for (const each of [
@@ -729,11 +815,13 @@ export function createOfficeScene(
         eyesMaterial,
         fadedEyesMaterial,
         signMaterial,
+        nameBoardMaterial,
       ]) {
         each.dispose();
       }
       texture.dispose();
       sky.texture.dispose();
+      nameBoardTexture.dispose();
       poolTexture.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

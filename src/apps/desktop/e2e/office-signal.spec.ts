@@ -215,6 +215,9 @@ async function desksInView(page: Page): Promise<string[]> {
   return shown;
 }
 
+/** The number that `agentId` made this id from. */
+const indexOfAgent = (id: string): number => Number(id.replace("agent-", ""));
+
 async function waitUntilQuiet(page: Page): Promise<void> {
   await expect(signals(page)).toHaveCount(0, { timeout: 2 * MAX_DURATION_MS });
 }
@@ -482,20 +485,22 @@ test("SC-006: a receiver hidden by the search while its signal runs fades within
   page,
 }) => {
   await openSceneOnPausedClock(page);
-  await pushEntries(page, [fromAgent(agentId(1), agentId(2), "start")]);
+  // The first desk in view is that of the CEO, whose floor always shows.
+  const [, sender, receiver] = await desksInView(page);
+  await pushEntries(page, [fromAgent(sender, receiver, "start")]);
   await passFrames(page);
   await expect(signals(page)).toHaveCount(1);
   // The 200 ms count from the moment the receiver's desk stops showing.
-  await page.evaluate((receiver) => {
-    const desk = `button[data-agent-id="${receiver}"]`;
+  await page.evaluate((id) => {
+    const desk = `button[data-agent-id="${id}"]`;
     new MutationObserver((_, observer) => {
       if (document.querySelector(desk) !== null) return;
       window.deskGoneAt = performance.now();
       observer.disconnect();
     }).observe(document.body, { childList: true, subtree: true });
-  }, agentId(2));
-  await page.getByLabel("Search agents").fill(agentName(1));
-  await expect(deskOf(page, agentId(2))).toHaveCount(0);
+  }, receiver);
+  await page.getByLabel("Search agents").fill(agentName(indexOfAgent(sender)));
+  await expect(deskOf(page, receiver)).toHaveCount(0);
   await passTime(page, EARLY_END_MS);
   await expect(signals(page)).toHaveCount(0);
   const hiddenAt = await page.evaluate(() => window.deskGoneAt);

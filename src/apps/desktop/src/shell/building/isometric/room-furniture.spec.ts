@@ -6,6 +6,7 @@ import {
   floorFurnishing,
   FLOOR_SIGN_SPACE,
   PROP_SIZES,
+  STRIP_WIDTH,
   wallFurnishing,
   type Furnishing,
   type MemberArea,
@@ -17,7 +18,7 @@ import type { SceneTone } from "./scene-colors";
 const WIDE_ROOM_WIDTH = 672;
 const NARROW_ROOM_WIDTH = 336;
 const ROOM_DEPTH = 300;
-const TEAM_ROOM = { hasPicture: true, hasShelf: true };
+const TEAM_ROOM = { hasPicture: true, hasShelf: true, hasNameBoard: true };
 
 function roomOf(width: number): RoomFrame {
   return {
@@ -25,6 +26,7 @@ function roomOf(width: number): RoomFrame {
     right: 12 + width,
     floorY: 20,
     wallTop: 90,
+    sideWallTop: 90,
     depth: ROOM_DEPTH,
   };
 }
@@ -90,7 +92,11 @@ describe("wallFurnishing (0051/D16)", () => {
       expectInside(room, wallFurnishing(room, TEAM_ROOM, null));
       expectInside(
         room,
-        wallFurnishing(room, { hasPicture: false, hasShelf: false }, null),
+        wallFurnishing(
+          room,
+          { hasPicture: false, hasShelf: false, hasNameBoard: false },
+          null,
+        ),
       );
     }
   });
@@ -101,12 +107,12 @@ describe("the second window strip (0064/D12)", () => {
 
   test("is null where the wall holds fewer than 2 strips", () => {
     const wall = wallFurnishing(roomOf(NARROW_ROOM_WIDTH), TEAM_ROOM, null);
-    expect(wall.secondStrip).toBeNull();
+    expect(wall.boardStrip).toBeNull();
   });
 
   test("holds the frame, panes, and sill of the second strip, as the wall holds them", () => {
     const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
-    const strip = wall.secondStrip!;
+    const strip = wall.boardStrip!;
     expect(strip.boxes.map(({ tone }) => tone)).toEqual(STRIP_TONES);
     for (const part of strip.boxes) expect(wall.boxes).toContain(part);
     const [firstPane] = panesOf(wall);
@@ -114,8 +120,9 @@ describe("the second window strip (0064/D12)", () => {
   });
 
   test("gives the wall board a place centred on the strip, its top at the strip top, hung on the wall", () => {
-    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
-    const { boxes, board } = wall.secondStrip!;
+    const plainRoom = { ...TEAM_ROOM, hasNameBoard: false };
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), plainRoom, null);
+    const { boxes, board } = wall.boardStrip!;
     const frame = boxes.find(({ tone }) => tone === "frame")!;
     expect(board.center.x).toBe(frame.center.x);
     expect(board.center.y + board.size.y / 2).toBe(
@@ -123,6 +130,43 @@ describe("the second window strip (0064/D12)", () => {
     );
     expect(board.center.z - board.size.z / 2).toBe(0);
     expect(board.size).toEqual({ x: 52, y: 30, z: 4 });
+  });
+
+  test("gives a name board the size of the strip with its sill (0114/FR-005)", () => {
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    const { boxes, board } = wall.boardStrip!;
+    const frame = boxes.find(({ tone }) => tone === "frame")!;
+    expect(board.center.x).toBe(frame.center.x);
+    const sill = boxes.find(({ tone }) => tone === "sill")!;
+    const stripTop = frame.center.y + frame.size.y / 2;
+    const stripBottom = sill.center.y - sill.size.y / 2;
+    expect(board.center.y + board.size.y / 2).toBeCloseTo(stripTop);
+    expect(board.center.y - board.size.y / 2).toBeCloseTo(stripBottom);
+    expect(board.size.x).toBe(frame.size.x);
+  });
+});
+
+describe("the only window strip (0114/FR-005)", () => {
+  const ONE_STRIP_WIDTH = 460;
+  const PARTIAL_STRIP_WIDTH = 330;
+
+  test("a name board may take its place while it has the full width", () => {
+    const wall = wallFurnishing(roomOf(ONE_STRIP_WIDTH), TEAM_ROOM, null);
+    expect(wall.boardStrip!.boxes.map(({ tone }) => tone)).toContain("frame");
+    expect(wall.boardStrip!.board.size.x).toBe(STRIP_WIDTH);
+  });
+
+  test("no board takes the place of a narrower one, and no plain board of the only one", () => {
+    const partial = wallFurnishing(
+      roomOf(PARTIAL_STRIP_WIDTH),
+      TEAM_ROOM,
+      null,
+    );
+    expect(panesOf(partial).length).toBeGreaterThan(0);
+    expect(partial.boardStrip).toBeNull();
+    const plainRoom = { ...TEAM_ROOM, hasNameBoard: false };
+    const plain = wallFurnishing(roomOf(ONE_STRIP_WIDTH), plainRoom, null);
+    expect(plain.boardStrip).toBeNull();
   });
 });
 

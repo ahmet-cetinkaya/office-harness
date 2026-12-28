@@ -2,7 +2,6 @@
 
 export {
   buildOrganization,
-  NO_PROJECT_NAME,
   NO_TEAM_NAME,
   type AgentPlace,
   type Organization,

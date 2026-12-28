@@ -45,6 +45,7 @@ import { furnishingCacheStats, resetFurnishingCache } from "./furnishing-cache";
 import { officeOf, type OfficeSeed } from "./furniture-fixtures";
 import { propGeometry } from "./furniture";
 import { mascotGeometry } from "./mascots";
+import { screenBoxesOverlap } from "./prop-obstacles";
 import type { SceneTone } from "./scene-colors";
 import { boxShapeOf, meshGroupsOf } from "./solid-shapes";
 
@@ -103,6 +104,7 @@ function office(memberCount: number, temps = 0): Building {
       teams: [team("team", "lead", members)],
       unassigned: [],
     },
+    projects: [],
     projectChoice: null,
     search: "",
     needsYou: [],
@@ -118,8 +120,12 @@ function layoutOf(
   return isometricLayout({ building, width, floorAreaHeight, hasProps });
 }
 
+/** The corners of a part; a slope has none at the top of its front. */
 function cornersOfBox(box: Omit<SceneBox, "tone">): WorldPoint[] {
-  return boxCorners(box.center, box.size);
+  const { center, size, isSlope } = box;
+  return boxCorners(center, size).filter(
+    ({ y, z }) => !isSlope || y < center.y || z < center.z,
+  );
 }
 
 function holds(outer: ScreenBox, inner: ScreenBox): boolean {
@@ -150,6 +156,7 @@ describe("isometricLayout (0051/D4)", () => {
     const [ceo, teamFloor] = layout.floors;
     expect(ceo.top).toBe(0);
     expect(teamFloor.top).toBeGreaterThan(ceo.top + ceo.height);
+    expect(layout.projectFrames).toEqual([]);
     expect(layout.height).toBeCloseTo(teamFloor.top + teamFloor.height);
   });
 
@@ -346,8 +353,17 @@ describe("the perspective of a floor (0051/A2, as changed)", () => {
 
   test("the top of the back wall stays where its floor starts on screen", () => {
     const layout = layoutOf(office(12));
+    const views = layout.floors.map(({ view }) => view);
     for (const floor of layout.floors) {
-      const wallTop = { ...floor.view.aim, x: floor.left };
+      const backWall = layout.boxes.find(
+        ({ tone, center }) =>
+          tone === "wall" && floorViewAt(views, center.y) === floor.view,
+      )!;
+      const wallTop = {
+        x: floor.left,
+        y: backWall.center.y + backWall.size.y / 2,
+        z: 0,
+      };
       expect(projectInFloor(floor.view, wallTop).y).toBeCloseTo(floor.top);
     }
   });
@@ -416,6 +432,7 @@ describe("the desks of the scene (0051/D16)", () => {
     const building = buildBuilding({
       agents: [agent("ceo", { status })],
       tree: { ceo: { id: "ceo", role: "ceo" }, teams: [], unassigned: [] },
+      projects: [],
       projectChoice: null,
       search: "",
       needsYou: [],
@@ -554,7 +571,9 @@ describe("the solid scene (0051/FR-008, D18)", () => {
       return tone === "pane" ? "sky" : "solid";
     };
     for (const box of boxes) {
-      expect(boxShapeOf(box)).toBe(shapeOfTone(box.tone));
+      expect(boxShapeOf(box)).toBe(
+        box.isSlope ? "slope" : shapeOfTone(box.tone),
+      );
     }
   });
 
@@ -747,24 +766,28 @@ describe("the floor of the scene (0051/D16)", () => {
     }
   });
 
-  test("the sign of a team floor stands above every window of the floor, inside the floor's width", () => {
+  test("the sign of a team floor covers no window and no board of the floor, and stands inside the floor's width", () => {
     for (const layout of teamFloorCases()) {
       const floor = floorOf(layout, "team");
       const { sign } = floor;
       expect(sign.isCentered).toBe(true);
-      const signBottom = floor.top + sign.top + sign.height;
-      const windowTops = teamFloorBoxes(layout)
-        .filter(({ tone }) => tone === "pane")
-        .map(
-          ({ center, size }) =>
-            projectInFloor(floor.view, {
-              x: center.x,
-              y: center.y + size.y / 2,
-              z: 0,
-            }).y,
-        );
-      expect(windowTops.length).toBeGreaterThan(0);
-      expect(signBottom).toBeLessThanOrEqual(Math.min(...windowTops));
+      const signBox = {
+        left: sign.x - sign.maxWidth / 2,
+        top: floor.top + sign.top,
+        width: sign.maxWidth,
+        height: sign.height,
+      };
+      const boards = floor.wallBoard?.box ?? null;
+      const wallPieces = [
+        ...teamFloorBoxes(layout).filter(({ tone }) => tone === "pane"),
+        ...(boards === null ? [] : [boards]),
+      ].map((piece) =>
+        screenBoundsOf(floor.view, boxCorners(piece.center, piece.size)),
+      );
+      expect(wallPieces.length).toBeGreaterThan(0);
+      for (const piece of wallPieces) {
+        expect(screenBoxesOverlap(signBox, piece)).toBe(false);
+      }
       expect(sign.x - sign.maxWidth / 2).toBeGreaterThanOrEqual(floor.left);
       expect(sign.x + sign.maxWidth / 2).toBeLessThanOrEqual(
         floor.left + floor.width,
@@ -927,6 +950,7 @@ describe("the reserved places of a floor (0064/D3, FR-005)", () => {
         teams: [team("team", "lead", ["m0"])],
         unassigned: [],
       },
+      projects: [],
       projectChoice: null,
       search: "",
       needsYou: [],
@@ -1346,5 +1370,125 @@ describe("the placement cache of the room props (0064/D8)", () => {
     for (const width of widths) layoutOf(officeOf(SEED), width);
     const floorCount = layoutOf(officeOf(SEED)).floors.length;
     expect(furnishingCacheStats().size).toBe(floorCount);
+  });
+});
+
+describe("the project frames and the name boards (0114)", () => {
+  const PROJECTS = [
+    { id: "p-shop", name: "Shop" },
+    { id: "p-garden", name: "Garden" },
+  ];
+
+  /** Two teams of Garden, one of Shop, and one without a project. */
+  function projectOffice(): Building {
+    const teams = [
+      { ...team("web", "web-lead", ["web-1"]), project_id: "p-garden" },
+      { ...team("pay", "pay-lead", idsOf("pay-", 7)), project_id: "p-shop" },
+      { ...team("ops", "ops-lead", []), project_id: "p-garden" },
+      team("tools", "tools-lead", ["tools-1"]),
+    ].map((each, index) => ({ ...each, created_at: index }));
+    return buildBuilding({
+      agents: [
+        agent("ceo"),
+        agent("loose"),
+        ...teams.flatMap(({ lead, members }) =>
+          [lead!, ...members].map(({ id }) => agent(id)),
+        ),
+      ],
+      tree: { ceo: { id: "ceo", role: "ceo" }, teams, unassigned: [] },
+      projects: PROJECTS,
+      projectChoice: null,
+      search: "",
+      needsYou: [],
+    });
+  }
+
+  function floorBoxOf({ left, top, width, height }: IsometricFloor): ScreenBox {
+    return { left, top, width, height };
+  }
+
+  test("one frame holds the floors of each project and no other floor, not that of a team without a project", () => {
+    for (const width of [NARROW, WIDE]) {
+      const layout = layoutOf(projectOffice(), width);
+      expect(layout.projectFrames.map(({ label }) => label)).toEqual([
+        "Garden",
+        "Shop",
+      ]);
+      const heldFloors = layout.projectFrames.map(({ box }) =>
+        layout.floors
+          .filter((floor) => screenBoxesOverlap(box, floorBoxOf(floor)))
+          .map(({ floor }) => floor.id),
+      );
+      expect(heldFloors).toEqual([["ops", "web"], ["pay"]]);
+      for (const { box, header } of layout.projectFrames) {
+        expect(holds(box, header)).toBe(true);
+        for (const floor of layout.floors) {
+          const { top, left, width: floorWidth, height, sign } = floor;
+          if (!screenBoxesOverlap(box, floorBoxOf(floor))) continue;
+          const signTop = top + Math.min(0, sign.top);
+          expect(signTop).toBeGreaterThan(header.top + header.height);
+          expect(holds(box, { left, top, width: floorWidth, height })).toBe(
+            true,
+          );
+        }
+      }
+    }
+  });
+
+  test("the frames do not touch each other", () => {
+    const frames = layoutOf(projectOffice()).projectFrames;
+    for (const [index, { box }] of frames.entries()) {
+      if (index === 0) continue;
+      const above = frames[index - 1].box;
+      expect(box.top).toBeGreaterThan(above.top + above.height);
+    }
+  });
+
+  test("each team floor of a wide building names its team and its project, and a team without a project has one line", () => {
+    const { nameBoards } = sceneContentOf(layoutOf(projectOffice()));
+    expect(nameBoards.map(({ team: name, project: of }) => [name, of])).toEqual(
+      [
+        ["ops", "Garden"],
+        ["web", "Garden"],
+        ["pay", "Shop"],
+        ["tools", null],
+      ],
+    );
+  });
+
+  test("the side walls of a raised room rise to the top of its back wall at the corner", () => {
+    const layout = layoutOf(projectOffice());
+    const slopes = layout.boxes.filter(({ isSlope }) => isSlope);
+    expect(slopes).toHaveLength(2 * 4);
+    const topOf = ({ center, size }: SceneBox) => center.y + size.y / 2;
+    const footOf = ({ center, size }: SceneBox) => center.y - size.y / 2;
+    const walls = layout.boxes.filter(
+      ({ tone, isSlope }) => tone === "wall" && !isSlope,
+    );
+    for (const slope of slopes) {
+      expect(slope.center.z - slope.size.z / 2).toBeCloseTo(0);
+      const isLevelWith = (y: number) => (wall: SceneBox) =>
+        Math.abs(topOf(wall) - y) < 1e-6;
+      expect(walls.some(isLevelWith(topOf(slope)))).toBe(true);
+      expect(walls.some(isLevelWith(footOf(slope)))).toBe(true);
+    }
+  });
+
+  test("a narrow building has no name board", () => {
+    const content = sceneContentOf(layoutOf(projectOffice(), NARROW));
+    expect(content.nameBoards).toEqual([]);
+  });
+
+  test("a renamed team changes what the scene draws", () => {
+    const building = projectOffice();
+    const renamed: Building = {
+      ...building,
+      floors: building.floors.map((floor) =>
+        floor.id === "web" ? { ...floor, teamName: "Website" } : floor,
+      ),
+    };
+    const keyOf = (each: Building) =>
+      sceneContentKey(sceneContentOf(layoutOf(each)));
+    expect(keyOf(renamed)).not.toBe(keyOf(building));
   });
 });

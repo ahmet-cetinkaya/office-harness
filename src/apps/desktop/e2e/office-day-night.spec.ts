@@ -796,6 +796,10 @@ test("US1/S4: a theme change at 23:00 keeps the night look and draws it in the n
     .getByRole("radio", { name: "Light" })
     .check();
   await openView(page, "Office");
+  // The views share one scroll area, so the Office opens where Settings stood.
+  await page
+    .locator("[data-scroll-area]")
+    .evaluate((area) => area.scrollTo({ top: 0 }));
   await expect
     .poll(async () => {
       const [color] = commonColors(await readRegion(page, floor), 1);

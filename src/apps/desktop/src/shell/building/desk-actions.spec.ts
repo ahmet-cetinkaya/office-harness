@@ -55,6 +55,7 @@ const TREE: HierarchyTree = {
 const building = buildBuilding({
   agents: AGENTS,
   tree: TREE,
+  projects: [],
   projectChoice: null,
   search: "",
   needsYou: [],

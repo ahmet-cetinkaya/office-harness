@@ -10,9 +10,12 @@
   import { lookOf } from "../../assets/characters/character-eyes";
   import {
     floorCaption,
+    floorCaptionText,
     floorNoteText,
+    floorsWithoutProject,
     type Desk as DeskModel,
     type Floor,
+    type ProjectGroup,
   } from "../building";
   import { officeLight } from "../../../modules/office-light";
   import { NO_LEAD_TEXT, type MenuAnchor } from "../../../modules/organization";
@@ -56,10 +59,14 @@
   import { sceneColorsOf } from "./scene-colors";
   import type { SceneFailure } from "./scene-state";
   import type { ActionEntry } from "../../../modules/audit";
+  import ProjectFrames from "./project-frames.svelte";
+  import ProjectHeaders from "./project-headers.svelte";
   import SignalLayer from "./signal-layer.svelte";
 
   interface Props {
     layout: IsometricLayout;
+    /** The project groups of the team floors in the layout (0114/FR-002). */
+    projectGroups: readonly ProjectGroup[];
     /** The height of the sticky card header, which covers the top of the scroll area. */
     headerHeight: number;
     /** The height of the area in which the floors scroll. */
@@ -83,6 +90,7 @@
 
   let {
     layout,
+    projectGroups,
     headerHeight,
     floorAreaHeight,
     factsOf,
@@ -105,6 +113,8 @@
    * (`focus-within:z-1001`) still come over the selected one.
    */
   const SELECTED_LAYER = 900;
+  /** A name up to this length is never cut in a caption (0114/FR-004). */
+  const SHORT_NAME_LETTERS = 8;
   /** Far past the sides, so a desk card that opens past the floors stays whole. */
   const CLIP_OUTSET = "-100vmax";
   /** The attribute of the root that the theme choice sets. */
@@ -117,6 +127,7 @@
   let root = $state<HTMLElement | null>(null);
   let canvas = $state<HTMLCanvasElement | null>(null);
   let scrollingFloors = $state<HTMLElement | null>(null);
+  let scrollingFrames = $state<HTMLElement | null>(null);
   let scene = $state.raw<OfficeScene | null>(null);
   /** True once the scene has drawn a frame, so a signal has desks to run between. */
   let hasDrawnFrame = $state(false);
@@ -127,9 +138,18 @@
     layout.floors.find(({ floor }) => floor.kind === "ceo"),
   );
   const ceoHeight = $derived(ceoFloor?.height ?? 0);
-  const otherFloors = $derived(
-    layout.floors.filter((placed) => placed !== ceoFloor),
+  const plainFloors = $derived(
+    floorsWithoutProject(layout.floors.map(({ floor }) => floor)),
   );
+  const placedFloorById = $derived(
+    new Map(layout.floors.map((placed) => [placed.floor.id, placed])),
+  );
+  function placedFloorsOf(floors: readonly Floor[]): IsometricFloor[] {
+    return floors
+      .map(({ id }) => placedFloorById.get(id))
+      .filter((placed) => placed !== undefined);
+  }
+
   const canvasHeight = $derived(
     Math.max(0, Math.min(floorAreaHeight - headerHeight, layout.height)),
   );
@@ -264,19 +284,16 @@
     drawScene(view, nowMs);
   }
 
-  // The floors that scroll under the pinned CEO floor hide there, as the
-  // scene hides them under its band.
+  // The floors that scroll under the pinned CEO floor hide there with the
+  // ground of their projects, as the scene hides them under its band.
   function clipUnderPinnedFloor(viewTop: number): void {
-    if (scrollingFloors === null) return;
-    if (layout.pinnedHeight === 0) {
-      scrollingFloors.style.removeProperty("clip-path");
-      return;
-    }
     const top = `${Math.max(0, viewTop)}px`;
-    scrollingFloors.style.setProperty(
-      "clip-path",
-      `inset(${top} ${CLIP_OUTSET} ${CLIP_OUTSET} ${CLIP_OUTSET})`,
-    );
+    const clipPath =
+      layout.pinnedHeight === 0
+        ? ""
+        : `inset(${top} ${CLIP_OUTSET} ${CLIP_OUTSET} ${CLIP_OUTSET})`;
+    for (const layer of [scrollingFrames, scrollingFloors])
+      layer?.style.setProperty("clip-path", clipPath);
   }
 
   // A drawing runs in a display frame, where no error boundary catches it,
@@ -462,6 +479,15 @@
   });
 </script>
 
+<!-- A long name gives way to the counts of the caption; a short one stays whole. -->
+{#snippet captionName(name: string)}
+  <span
+    class={name.length > SHORT_NAME_LETTERS
+      ? "min-w-[4em] truncate"
+      : "shrink-0"}>{name}</span
+  >
+{/snippet}
+
 {#snippet floorGroup(placed: IsometricFloor, offset: number)}
   {@const floor = placed.floor}
   {@const caption = floorCaption(floor)}
@@ -544,15 +570,26 @@
       </p>
     {/if}
     <p
-      class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-none font-semibold text-mut"
+      class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-[17px] font-semibold whitespace-nowrap text-mut"
       style:left="{placed.left}px"
       style:width="{placed.width}px"
+      title={floorCaptionText(caption)}
       data-floor-caption
     >
-      {caption.summary}
+      <span class="shrink-0">{caption.number}</span>
+      <span aria-hidden="true">·</span>
+      {@render captionName(caption.name)}
+      {#if caption.project !== null}
+        <span aria-hidden="true">·</span>
+        {@render captionName(caption.project)}
+      {/if}
+      <span aria-hidden="true">·</span>
+      <span class="shrink-0">{caption.agents}</span>
       {#if caption.needsYou !== null}
         <span aria-hidden="true">·</span>
-        <span class="text-fg" data-floor-needs-you>{caption.needsYou}</span>
+        <span class="shrink-0 text-fg" data-floor-needs-you
+          >{caption.needsYou}</span
+        >
       {/if}
     </p>
   </div>
@@ -565,6 +602,14 @@
   style:height="{layout.height}px"
   data-isometric-building
 >
+  <!-- Before the canvas, so that the scene draws over the ground of a project. -->
+  <div
+    bind:this={scrollingFrames}
+    class="pointer-events-none absolute inset-x-0 bottom-0"
+    style:top="{ceoHeight}px"
+  >
+    <ProjectFrames frames={layout.projectFrames} offset={ceoHeight} />
+  </div>
   <canvas
     bind:this={canvas}
     aria-hidden="true"
@@ -601,7 +646,16 @@
     style:height="{layout.height - ceoHeight}px"
     style:--pinned-height="{headerHeight + layout.pinnedHeight}px"
   >
-    {#each otherFloors as placed (placed.floor.id)}
+    <ProjectHeaders frames={layout.projectFrames} offset={ceoHeight} />
+    <!-- The groups take no place of their own: each floor stands where the layout puts it. -->
+    {#each projectGroups as group (group.id)}
+      <div role="group" aria-label={group.accessibleName}>
+        {#each placedFloorsOf(group.floors) as placed (placed.floor.id)}
+          {@render floorGroup(placed, ceoHeight)}
+        {/each}
+      </div>
+    {/each}
+    {#each placedFloorsOf(plainFloors) as placed (placed.floor.id)}
       {@render floorGroup(placed, ceoHeight)}
     {/each}
   </div>
