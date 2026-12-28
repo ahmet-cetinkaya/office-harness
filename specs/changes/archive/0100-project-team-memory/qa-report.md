@@ -4,7 +4,7 @@ Date: 2026-12-27. System: Linux only. The change is merged in two parts: the mem
 
 ## Verdict
 
-The behavior is in the main branch and tested. Claude Code used the memory in the built app. All five known programs and an unknown script sent the same six requests to one office and got the same answers (SC-011).
+The behavior is in the main branch and tested. Claude Code used the memory in the built app. The five known programs and an unknown script sent the same six requests and got the same answers (SC-011). It took two runs, each compared with the script of the same run: Codex, Gemini CLI, OpenCode, and Pi in the first, Claude Code in the second.
 
 ## In the built app
 
