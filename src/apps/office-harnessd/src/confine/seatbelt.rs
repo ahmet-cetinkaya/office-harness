@@ -2,7 +2,7 @@
 
 //! The macOS sandbox profile of a session (0080 D4): everything is allowed
 //! except reading or writing the private folder and the instructions files of
-//! other sessions, changing `bin/`, `hooks/`,
+//! other sessions, changing `bin/`, `call/`, `hooks/`,
 //! and `server.json`, renaming a folder above the private folder, and
 //! looking into other processes. It is a pure function of resolved paths,
 //! so every system tests it.
@@ -16,7 +16,7 @@ use crate::config::INSTRUCTIONS_FOLDER;
 /// `/System/Volumes/Data/Users/a`.
 const DATA_VOLUME: &str = "/System/Volumes/Data";
 const PRIVATE_FOLDER: &str = "private";
-const READ_ONLY_FOLDERS: [&str; 2] = ["bin", "hooks"];
+const READ_ONLY_FOLDERS: [&str; 3] = ["bin", "call", "hooks"];
 const SERVER_FILE: &str = "server.json";
 
 /// The profile for a data folder, given as its resolved path. The session
