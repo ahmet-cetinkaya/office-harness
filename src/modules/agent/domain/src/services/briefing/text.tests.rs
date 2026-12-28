@@ -21,9 +21,9 @@ impl TextRedactor for ReplacingRedactor {
     }
 }
 
-fn helper() -> HelperVariables {
-    HelperVariables {
-        cli: "OFFICE_HARNESS_CLI".to_owned(),
+fn helper() -> CallHelperFacts {
+    CallHelperFacts {
+        command: "\"$OFFICE_HARNESS_CLI\"".to_owned(),
         agent_token: "OFFICE_HARNESS_AGENT_TOKEN".to_owned(),
         server_file: "OFFICE_HARNESS_SERVER_FILE".to_owned(),
     }

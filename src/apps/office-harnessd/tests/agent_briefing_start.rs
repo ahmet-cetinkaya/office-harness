@@ -83,8 +83,13 @@ async fn each_known_kind_gets_the_briefing_in_its_own_way_and_a_script_gets_none
         let view = client.wait_for_given_briefing(agent_id).await;
         let text = view["text"].as_str().expect("text");
         assert_eq!(view["way"], way, "{name}");
+        let default_text = if name == "claude" {
+            MEMBER_TEXT.replace("\"$OFFICE_HARNESS_CLI\"", "office-harnessd")
+        } else {
+            MEMBER_TEXT.to_owned()
+        };
         assert!(
-            text.starts_with(MEMBER_TEXT.trim_end())
+            text.starts_with(default_text.trim_end())
                 && text.contains(&format!("\n\nYou are {name},")),
             "{name}: {text}"
         );

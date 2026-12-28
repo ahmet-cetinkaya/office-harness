@@ -14,6 +14,7 @@
     floorNoteText,
     type Desk as DeskModel,
     type Floor,
+    type ProjectGroup,
   } from "../building";
   import { officeLight } from "../../../modules/office-light";
   import { NO_LEAD_TEXT, type MenuAnchor } from "../../../modules/organization";
@@ -62,6 +63,8 @@
 
   interface Props {
     layout: IsometricLayout;
+    /** The project groups of the team floors in the layout (0114/FR-002). */
+    projectGroups: readonly ProjectGroup[];
     /** The height of the sticky card header, which covers the top of the scroll area. */
     headerHeight: number;
     /** The height of the area in which the floors scroll. */
@@ -85,6 +88,7 @@
 
   let {
     layout,
+    projectGroups,
     headerHeight,
     floorAreaHeight,
     factsOf,
@@ -131,9 +135,18 @@
     layout.floors.find(({ floor }) => floor.kind === "ceo"),
   );
   const ceoHeight = $derived(ceoFloor?.height ?? 0);
-  const otherFloors = $derived(
-    layout.floors.filter((placed) => placed !== ceoFloor),
+  const noTeamFloor = $derived(
+    layout.floors.find(({ floor }) => floor.kind === "no-team"),
   );
+  const placedFloorById = $derived(
+    new Map(layout.floors.map((placed) => [placed.floor.id, placed])),
+  );
+  function placedFloorsOf(group: ProjectGroup): IsometricFloor[] {
+    return group.floors
+      .map(({ id }) => placedFloorById.get(id))
+      .filter((placed) => placed !== undefined);
+  }
+
   const canvasHeight = $derived(
     Math.max(0, Math.min(floorAreaHeight - headerHeight, layout.height)),
   );
@@ -470,7 +483,7 @@
 {#snippet captionName(name: string)}
   <span
     class={name.length > SHORT_NAME_LETTERS
-      ? "min-w-[5ch] truncate"
+      ? "min-w-[4em] truncate"
       : "shrink-0"}>{name}</span
   >
 {/snippet}
@@ -626,8 +639,16 @@
     style:--pinned-height="{headerHeight + layout.pinnedHeight}px"
   >
     <ProjectFrames frames={layout.projectFrames} offset={ceoHeight} />
-    {#each otherFloors as placed (placed.floor.id)}
-      {@render floorGroup(placed, ceoHeight)}
+    <!-- The groups take no place of their own: each floor stands where the layout puts it. -->
+    {#each projectGroups as group (group.id)}
+      <div role="group" aria-label={group.accessibleName}>
+        {#each placedFloorsOf(group) as placed (placed.floor.id)}
+          {@render floorGroup(placed, ceoHeight)}
+        {/each}
+      </div>
     {/each}
+    {#if noTeamFloor !== undefined}
+      {@render floorGroup(noTeamFloor, ceoHeight)}
+    {/if}
   </div>
 </div>

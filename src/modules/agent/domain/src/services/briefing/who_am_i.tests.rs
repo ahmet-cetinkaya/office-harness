@@ -3,7 +3,7 @@
 use kernel::{NoRedaction, StreamRedactor};
 use serde_json::{Value, json};
 
-use super::super::text::{BriefingMember, BriefingRole, HelperVariables, SystemPromptFacts};
+use super::super::text::{BriefingMember, BriefingRole, CallHelperFacts, SystemPromptFacts};
 use super::*;
 
 /// Replaces each listed value by `[secret NAME]`, as the office does.
@@ -41,8 +41,8 @@ fn facts() -> BriefingFacts {
             status: AgentStatus::Working,
         }],
         may_direct: true,
-        helper: HelperVariables {
-            cli: "OFFICE_HARNESS_CLI".to_owned(),
+        helper: CallHelperFacts {
+            command: "\"$OFFICE_HARNESS_CLI\"".to_owned(),
             agent_token: "OFFICE_HARNESS_AGENT_TOKEN".to_owned(),
             server_file: "OFFICE_HARNESS_SERVER_FILE".to_owned(),
         },

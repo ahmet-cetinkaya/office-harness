@@ -21,6 +21,7 @@ mod board_directory;
 mod board_journal;
 mod briefing_facts;
 mod briefing_watch;
+mod call_folder;
 mod change_entries;
 mod commands_on_the_way;
 mod current_sessions;
@@ -128,6 +129,7 @@ pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
 pub use briefing_facts::{AppliedCeoGuide, BriefingFactsBridge};
 pub use briefing_watch::{BriefingQueueBridge, spawn_briefing_watch};
+pub use call_folder::CallFolder;
 pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{

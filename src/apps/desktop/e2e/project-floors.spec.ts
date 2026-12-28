@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
+import {
+  openOfficeWindow,
+  recordLiveTexts,
+  timesSaid,
+} from "./support/isometric-fixtures";
+import {
+  agent,
+  expectNoViolations,
+  item,
+  officeScene,
+  SECOND_MS,
+} from "./support/window-fixtures";
+
+const GARDEN = { id: "project-garden", name: "Garden", folder: "/work/garden" };
+const SHOP = { id: "project-shop", name: "shop", folder: "/work/shop" };
+
+/** Teams of two projects and of none, made in turns; each has one lead. */
+const TEAMS = [
+  { id: "g1", projectId: GARDEN.id },
+  { id: "s1", projectId: SHOP.id },
+  { id: "g2", projectId: GARDEN.id },
+  { id: "free", projectId: null },
+  { id: "g3", projectId: GARDEN.id },
+];
+
+const leadIdOf = (teamId: string): string => `lead-${teamId}`;
+
+function treeOf(teams: typeof TEAMS): HierarchyTree {
+  return {
+    ceo: { id: "ceo", role: "ceo" },
+    teams: teams.map(({ id, projectId }, index) => ({
+      id,
+      name: id,
+      project_id: projectId,
+      created_at: index + 1,
+      lead: { id: leadIdOf(id), role: "lead" },
+      members: [],
+    })),
+    unassigned: [],
+  };
+}
+
+const AGENTS = [
+  agent("ceo", "Ada"),
+  ...TEAMS.map(({ id }) => agent(leadIdOf(id), `Lead ${id}`)),
+];
+
+const GROUPS = [
+  ["Project Garden, 3 teams", "5 · g3", "4 · g2", "3 · g1"],
+  ["Project shop, 1 team", "2 · s1"],
+  ["No project, 1 team", "1 · free"],
+];
+
+const floorsList = (page: Page): Locator =>
+  page.getByRole("region", { name: "Floors" });
+
+/** The name of each project group with the labels of its floors, from the top. */
+function groupsIn(area: Locator, labelSelector: string): Promise<string[][]> {
+  return area
+    .getByRole("group", { name: /^(Project .*|No project), \d+ teams?$/ })
+    .evaluateAll(
+      (groups, selector) =>
+        groups.map((group) => [
+          group.getAttribute("aria-label") ?? "",
+          ...[...group.querySelectorAll(selector)].map((label) =>
+            (label.textContent ?? "").trim(),
+          ),
+        ]),
+      labelSelector,
+    );
+}
+
+const groupsInScene = (page: Page) => groupsIn(officeScene(page), "h2");
+const groupsInList = (page: Page) =>
+  groupsIn(floorsList(page), "[data-floor-row] > span:first-child");
+
+async function openProjects(page: Page): Promise<void> {
+  await openOfficeWindow(page, "scene", {
+    agents: AGENTS,
+    projects: [SHOP, GARDEN],
+    hierarchy: treeOf(TEAMS),
+  });
+}
+
+/** Another window moves the oldest Garden team to the project shop. */
+async function moveOldestTeamToShop(page: Page): Promise<void> {
+  const moved = TEAMS.map((team) =>
+    team.id === "g1" ? { ...team, projectId: SHOP.id } : team,
+  );
+  await page.evaluate((tree) => {
+    window.__mockCore.setHierarchy(tree);
+    window.__mockCore.pushEvent({
+      type: "hierarchy.changed",
+      cause: "team.moved",
+    });
+  }, treeOf(moved));
+  await expect
+    .poll(() => groupsInList(page))
+    .toEqual([
+      ["Project Garden, 2 teams", "5 · g3", "4 · g2"],
+      ["Project shop, 2 teams", "3 · s1", "2 · g1"],
+      ["No project, 1 team", "1 · free"],
+    ]);
+}
+
+test("SC-001: the Office view and the Floors list show the same project groups in the same order", async ({
+  page,
+}) => {
+  await openProjects(page);
+
+  await expect.poll(() => groupsInScene(page)).toEqual(GROUPS);
+  expect(await groupsInList(page)).toEqual(GROUPS);
+  await expect(floorsList(page).getByRole("listitem")).toHaveText([
+    /^6 · CEO office/,
+    ...GROUPS.flatMap(([, ...floors]) =>
+      floors.map((label) => new RegExp(`^${label}`)),
+    ),
+  ]);
+  await expectNoViolations(page);
+});
+
+test("SC-002: a focused desk keeps focus and stays in view when its team moves to another project", async ({
+  page,
+}) => {
+  await openProjects(page);
+  const desk = officeScene(page).getByRole("button", { name: /^Lead g1/ });
+  await desk.focus();
+  await recordLiveTexts(page);
+
+  await moveOldestTeamToShop(page);
+
+  await expect(desk).toBeFocused();
+  await expect(desk).toBeInViewport();
+  const ANY_TEXT = "";
+  expect(await timesSaid(page, ANY_TEXT)).toBe(0);
+});
+
+test("SC-002: a focused row of the Floors list keeps focus when its team moves to another project", async ({
+  page,
+}) => {
+  await openProjects(page);
+  const row = floorsList(page).getByRole("button", { name: /· g1/ });
+  await row.focus();
+
+  await moveOldestTeamToShop(page);
+
+  await expect(row).toBeFocused();
+});
+
+for (const width of [360, 700, 1200]) {
+  test(`SC-003: at ${width} px the caption cuts only two long names and keeps a part of both`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const team =
+      "Mobile and Offline Reading Team for Garden and Harbor Users 1";
+    const project =
+      "Harbor Map and Tide Tables for Boats and Small Ships 2027 A";
+    await openOfficeWindow(page, "scene", {
+      agents: [agent("lead", "Lea"), agent("m1", "Mo"), agent("m2", "Mia")],
+      projects: [{ id: "p", name: project, folder: "/work/harbor" }],
+      hierarchy: {
+        ceo: null,
+        teams: [
+          {
+            id: "t",
+            name: team,
+            project_id: "p",
+            created_at: 1,
+            lead: { id: "lead", role: "lead" },
+            members: [
+              { id: "m1", role: "member" },
+              { id: "m2", role: "member" },
+            ],
+          },
+        ],
+        unassigned: [],
+      },
+      needsYou: [item("m1", "waiting_for_input", 5 * SECOND_MS)],
+    });
+
+    const caption = officeScene(page).locator(
+      '[data-floor="t"] [data-floor-caption]',
+    );
+    await expect(caption).toHaveAttribute(
+      "title",
+      `Floor 1 · ${team} · ${project} · 3 agents · 1 need you`,
+    );
+    await expect(caption).toContainText(team);
+    const box = (await caption.boundingBox())!;
+    const needsYou = (await caption
+      .locator("[data-floor-needs-you]")
+      .boundingBox())!;
+    expect(needsYou.x + needsYou.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(needsYou.height).toBeLessThanOrEqual(box.height);
+    // The width of the first 3 letters and the ellipsis of each name.
+    for (const name of [team, project]) {
+      const { shown, readable } = await caption
+        .getByText(name, { exact: true })
+        .evaluate((element) => {
+          const context = document.createElement("canvas").getContext("2d")!;
+          context.font = getComputedStyle(element).font;
+          const start = `${element.textContent!.slice(0, 3)}…`;
+          return {
+            shown: element.getBoundingClientRect().width,
+            readable: context.measureText(start).width,
+          };
+        });
+      expect(shown).toBeGreaterThanOrEqual(readable);
+    }
+  });
+}

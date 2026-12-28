@@ -24,6 +24,7 @@ const HOOKS_FOLDER: &str = "hooks";
 pub const INSTRUCTIONS_FOLDER: &str = "instructions";
 const ATTACHMENTS_FOLDER: &str = "attachments";
 const BIN_FOLDER: &str = "bin";
+const CALL_FOLDER: &str = "call";
 const PRIVATE_FOLDER: &str = "private";
 
 /// The entries that the private layout keeps in the private folder, by name
@@ -233,6 +234,12 @@ impl Config {
     #[must_use]
     pub fn bin_folder_path(&self) -> PathBuf {
         self.data_folder.join(BIN_FOLDER)
+    }
+
+    /// The folder that is on the `PATH` of a `claude` session (0113/FR-002).
+    #[must_use]
+    pub fn call_folder_path(&self) -> PathBuf {
+        self.data_folder.join(CALL_FOLDER)
     }
 
     #[must_use]

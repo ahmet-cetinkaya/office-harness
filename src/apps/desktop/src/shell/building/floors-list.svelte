@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { MenuAnchor } from "../../modules/organization";
-  import type { Floor } from "./building";
+  import type { Building, Floor } from "./building";
   import { isMenuKey } from "./desk-focus";
 
   interface Props {
-    /** The floors that show, from the top floor down. */
-    floors: readonly Floor[];
+    /** The floors that show and their project groups, from the top floor down. */
+    building: Building;
     /** Shows the Office view at this floor and puts focus on a desk. */
     onshow: (floorId: string) => void;
     /** Opens the menu of this floor at the anchor with the Menu key or Shift+F10 (0075/FR-008). */
@@ -15,7 +16,38 @@
 
   const HEADING_ID = "floors-list-heading";
 
-  let { floors, onshow, onmenu }: Props = $props();
+  let { building, onshow, onmenu }: Props = $props();
+
+  const ceoFloors = $derived(
+    building.floors.filter((floor) => floor.kind === "ceo"),
+  );
+  const noTeamFloors = $derived(
+    building.floors.filter((floor) => floor.kind === "no-team"),
+  );
+
+  // A row that moves to another place or group is a new element, or loses
+  // focus on its way; the row of the same floor takes the focus back
+  // (0114/FR-006).
+  let list = $state<HTMLElement | null>(null);
+  let focusedFloorId: string | undefined;
+  $effect.pre(() => {
+    void building;
+    const focused = document.activeElement;
+    focusedFloorId =
+      focused instanceof HTMLElement && untrack(() => list)?.contains(focused)
+        ? focused.dataset.floorRow
+        : undefined;
+  });
+  $effect(() => {
+    void building;
+    if (focusedFloorId === undefined) return;
+    if (document.activeElement !== document.body) return;
+    list
+      ?.querySelector<HTMLElement>(
+        `[data-floor-row="${CSS.escape(focusedFloorId)}"]`,
+      )
+      ?.focus();
+  });
 
   function openMenuByKey(event: KeyboardEvent, floorId: string): void {
     if (!isMenuKey(event.key, event.shiftKey)) return;
@@ -24,9 +56,8 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col">
-  <p id={HEADING_ID} class="px-2 pt-3 pb-1 text-xs text-mut">Floors</p>
-  <ul class="flex max-h-60 flex-col gap-px overflow-y-auto">
+{#snippet rows(floors: readonly Floor[])}
+  <ul class="flex flex-col gap-px">
     {#each floors as floor (floor.id)}
       <li>
         <button
@@ -53,4 +84,28 @@
       </li>
     {/each}
   </ul>
+{/snippet}
+
+<section aria-labelledby={HEADING_ID} class="flex flex-col">
+  <p id={HEADING_ID} class="px-2 pt-3 pb-1 text-xs text-mut">Floors</p>
+  <div bind:this={list} class="flex max-h-80 flex-col gap-1.5 overflow-y-auto">
+    {@render rows(ceoFloors)}
+    {#each building.projectGroups as group (group.id)}
+      <div
+        role="group"
+        aria-label={group.accessibleName}
+        class="shrink-0 rounded-lg border border-line p-0.5"
+      >
+        <p
+          aria-hidden="true"
+          title={group.label}
+          class="truncate px-[7px] pt-0.5 text-xs font-[650] text-fg"
+        >
+          {group.label}
+        </p>
+        {@render rows(group.floors)}
+      </div>
+    {/each}
+    {#if noTeamFloors.length > 0}{@render rows(noTeamFloors)}{/if}
+  </div>
 </section>
