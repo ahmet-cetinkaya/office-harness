@@ -37,7 +37,10 @@ function treeOf(teams: typeof TEAMS): HierarchyTree {
       name: id,
       project_id: projectId,
       created_at: index + 1,
-      lead: { id: leadIdOf(id), role: "lead" },
+      // Only the teams of the start have a lead.
+      lead: TEAMS.some((team) => team.id === id)
+        ? { id: leadIdOf(id), role: "lead" }
+        : null,
       members: [],
     })),
     unassigned: [],
@@ -52,8 +55,8 @@ const AGENTS = [
 const GROUPS = [
   ["Project Garden, 3 teams", "5 · g3", "4 · g2", "3 · g1"],
   ["Project shop, 1 team", "2 · s1"],
-  ["No project, 1 team", "1 · free"],
 ];
+const PLAIN_FLOOR = "1 · free";
 
 const floorsList = (page: Page): Locator =>
   page.getByRole("region", { name: "Floors" });
@@ -61,7 +64,7 @@ const floorsList = (page: Page): Locator =>
 /** The name of each project group with the labels of its floors, from the top. */
 function groupsIn(area: Locator, labelSelector: string): Promise<string[][]> {
   return area
-    .getByRole("group", { name: /^(Project .*|No project), \d+ teams?$/ })
+    .getByRole("group", { name: /, \d+ teams?$/ })
     .evaluateAll(
       (groups, selector) =>
         groups.map((group) => [
@@ -86,26 +89,62 @@ async function openProjects(page: Page): Promise<void> {
   });
 }
 
-/** Another window moves the oldest Garden team to the project shop. */
-async function moveOldestTeamToShop(page: Page): Promise<void> {
-  const moved = TEAMS.map((team) =>
-    team.id === "g1" ? { ...team, projectId: SHOP.id } : team,
-  );
+const withProjectOf = (teamId: string, projectId: string | null) =>
+  TEAMS.map((team) => (team.id === teamId ? { ...team, projectId } : team));
+
+/** Another window changes the teams of the office. */
+async function changeTeams(page: Page, teams: typeof TEAMS): Promise<void> {
   await page.evaluate((tree) => {
     window.__mockCore.setHierarchy(tree);
     window.__mockCore.pushEvent({
       type: "hierarchy.changed",
       cause: "team.moved",
     });
-  }, treeOf(moved));
-  await expect
-    .poll(() => groupsInList(page))
-    .toEqual([
-      ["Project Garden, 2 teams", "5 · g3", "4 · g2"],
-      ["Project shop, 2 teams", "3 · s1", "2 · g1"],
-      ["No project, 1 team", "1 · free"],
-    ]);
+  }, treeOf(teams));
 }
+
+/** The changes of SC-002, each with the labels of the floors that follow it. */
+const CHANGES = [
+  {
+    name: "a team moves to another project",
+    make: (page: Page) => changeTeams(page, withProjectOf("g1", SHOP.id)),
+    floors: ["5 · g3", "4 · g2", "3 · s1", "2 · g1", "1 · free"],
+  },
+  {
+    name: "a team leaves its project",
+    make: (page: Page) => changeTeams(page, withProjectOf("g1", null)),
+    floors: ["5 · g3", "4 · g2", "3 · s1", "2 · free", "1 · g1"],
+  },
+  {
+    name: "a team is added",
+    make: (page: Page) =>
+      changeTeams(page, [...TEAMS, { id: "s2", projectId: SHOP.id }]),
+    floors: ["6 · g3", "5 · g2", "4 · g1", "3 · s2", "2 · s1", "1 · free"],
+  },
+  {
+    name: "a team is deleted",
+    make: (page: Page) =>
+      changeTeams(
+        page,
+        TEAMS.filter((team) => team.id !== "g3"),
+      ),
+    floors: ["4 · g2", "3 · g1", "2 · s1", "1 · free", "0 · No team"],
+  },
+  {
+    name: "a project gets another name",
+    make: (page: Page) =>
+      page.evaluate(
+        (id) => window.__mockCore.board.renameProjectElsewhere(id, "Zoo"),
+        GARDEN.id,
+      ),
+    floors: ["5 · s1", "4 · g3", "3 · g2", "2 · g1", "1 · free"],
+  },
+];
+
+const floorLabels = async (page: Page): Promise<string[]> =>
+  (await officeScene(page).locator("[data-floor] h2").allTextContents()).map(
+    (label) => label.trim(),
+  );
 
 test("SC-001: the Office view and the Floors list show the same project groups in the same order", async ({
   page,
@@ -119,37 +158,56 @@ test("SC-001: the Office view and the Floors list show the same project groups i
     ...GROUPS.flatMap(([, ...floors]) =>
       floors.map((label) => new RegExp(`^${label}`)),
     ),
+    new RegExp(`^${PLAIN_FLOOR}`),
   ]);
+  const plainFloor = officeScene(page).getByRole("group", {
+    name: `Floor ${PLAIN_FLOOR}`,
+  });
+  await expect(plainFloor.locator("[data-floor-caption]")).toHaveAttribute(
+    "title",
+    "Floor 1 · free · 1 agent",
+  );
+  for (const area of [officeScene(page), floorsList(page)])
+    await expect(area).not.toContainText("No project");
   await expectNoViolations(page);
 });
 
-test("SC-002: a focused desk keeps focus and stays in view when its team moves to another project", async ({
-  page,
-}) => {
-  await openProjects(page);
-  const desk = officeScene(page).getByRole("button", { name: /^Lead g1/ });
-  await desk.focus();
-  await recordLiveTexts(page);
+for (const { name, make, floors } of CHANGES) {
+  test(`SC-002: ${name}: the floors are numbered without a gap, and a focused desk keeps focus in view`, async ({
+    page,
+  }) => {
+    await openProjects(page);
+    const desk = officeScene(page).getByRole("button", { name: /^Lead g1/ });
+    await desk.focus();
+    await recordLiveTexts(page);
 
-  await moveOldestTeamToShop(page);
+    await make(page);
 
-  await expect(desk).toBeFocused();
-  await expect(desk).toBeInViewport();
-  const ANY_TEXT = "";
-  expect(await timesSaid(page, ANY_TEXT)).toBe(0);
-});
+    await expect
+      .poll(async () => (await floorLabels(page)).slice(1))
+      .toEqual(floors);
+    await expect(desk).toBeFocused();
+    await expect(desk).toBeInViewport();
+    const ANY_TEXT = "";
+    expect(await timesSaid(page, ANY_TEXT)).toBe(0);
+  });
 
-test("SC-002: a focused row of the Floors list keeps focus when its team moves to another project", async ({
-  page,
-}) => {
-  await openProjects(page);
-  const row = floorsList(page).getByRole("button", { name: /· g1/ });
-  await row.focus();
+  test(`FR-006: ${name}: a focused row of the Floors list keeps focus`, async ({
+    page,
+  }) => {
+    await openProjects(page);
+    const row = floorsList(page).getByRole("button", { name: /· g1/ });
+    await row.focus();
 
-  await moveOldestTeamToShop(page);
+    await make(page);
 
-  await expect(row).toBeFocused();
-});
+    await expect(floorsList(page).getByRole("listitem")).toHaveText([
+      /CEO office/,
+      ...floors.map((label) => new RegExp(`^${label}`)),
+    ]);
+    await expect(row).toBeFocused();
+  });
+}
 
 for (const width of [360, 700, 1200]) {
   test(`SC-003: at ${width} px the caption cuts only two long names and keeps a part of both`, async ({

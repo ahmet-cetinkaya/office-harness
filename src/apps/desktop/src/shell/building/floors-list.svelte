@@ -2,7 +2,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { MenuAnchor } from "../../modules/organization";
-  import type { Building, Floor } from "./building";
+  import { floorsWithoutProject, type Building, type Floor } from "./building";
   import { isMenuKey } from "./desk-focus";
 
   interface Props {
@@ -21,9 +21,7 @@
   const ceoFloors = $derived(
     building.floors.filter((floor) => floor.kind === "ceo"),
   );
-  const noTeamFloors = $derived(
-    building.floors.filter((floor) => floor.kind === "no-team"),
-  );
+  const plainFloors = $derived(floorsWithoutProject(building.floors));
 
   // A row that moves to another place or group is a new element, or loses
   // focus on its way; the row of the same floor takes the focus back
@@ -106,6 +104,6 @@
         {@render rows(group.floors)}
       </div>
     {/each}
-    {#if noTeamFloors.length > 0}{@render rows(noTeamFloors)}{/if}
+    {#if plainFloors.length > 0}{@render rows(plainFloors)}{/if}
   </div>
 </section>

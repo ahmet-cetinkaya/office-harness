@@ -2,7 +2,6 @@
 
 import { shownStatusText, type Agent } from "../../modules/agent";
 import {
-  NO_PROJECT_NAME,
   teamAgentIds,
   teamsByProject,
   type HierarchyTree,
@@ -19,7 +18,6 @@ export function ceoFloorLabel(teamCount: number): string {
 
 export const NO_TEAM_FLOOR_ID = "no-team";
 export const CEO_FLOOR_ID = "ceo";
-export const NO_PROJECT_GROUP_ID = "no-project";
 const USER_CREATOR = "user";
 
 export type DeskTag = "CEO" | "lead" | "temp";
@@ -83,11 +81,11 @@ export interface Floor {
   needsYouCount: number;
 }
 
-/** The floors of the teams of one project, or of the teams without one (0114). */
+/** The floors of the teams of one project (0114). */
 export interface ProjectGroup {
-  /** The id of the project, or `NO_PROJECT_GROUP_ID`. */
+  /** The id of the project. */
   id: string;
-  /** The name of the project, or "No project". */
+  /** The name of the project. */
   label: string;
   /** What assistive technology calls the group: "Project Web, 2 teams". */
   accessibleName: string;
@@ -98,7 +96,10 @@ export interface ProjectGroup {
 export interface Building {
   /** From the top: the CEO floor, the team floors by descending number, the No team floor. */
   floors: Floor[];
-  /** The team floors of `floors` in their project groups, in the same order. */
+  /**
+   * The floors of the teams with a project, in the order of `floors`. The
+   * teams without one stand below them, in no group.
+   */
   projectGroups: ProjectGroup[];
   /** True while a search is active and no desk matches it (0005/FR-007). */
   hasNoSearchMatch: boolean;
@@ -224,7 +225,7 @@ export interface FloorCaption {
   number: string;
   /** The team, "CEO office", or "No team". */
   name: string;
-  /** The project or "No project" on a team floor, else null. */
+  /** The project of the team, or null without one. */
   project: string | null;
   /** "10 agents". */
   agents: string;
@@ -238,8 +239,7 @@ export function floorCaption(floor: Floor): FloorCaption {
   return {
     number: `Floor ${number}`,
     name: nameParts.join(LABEL_SEPARATOR),
-    project:
-      floor.kind === "team" ? (floor.projectName ?? NO_PROJECT_NAME) : null,
+    project: floor.projectName,
     agents: `${agentCount} ${agentCount === 1 ? "agent" : "agents"}`,
     needsYou:
       floor.needsYouCount > 0 ? `${floor.needsYouCount} need you` : null,
@@ -355,22 +355,16 @@ export function buildBuilding(input: BuildingInput): Building {
   const numberOf = new Map(
     topDown.map((team, index) => [team.id, topDown.length - index]),
   );
-  const projectGroups = groups
-    .map(({ project, teams }) =>
-      projectGroupOf(
-        project,
-        teams
-          .map((team) =>
-            teamFloorOf(
-              team,
-              numberOf.get(team.id) ?? 0,
-              project?.name ?? null,
-            ),
-          )
-          .filter((floor) => floor !== null),
-      ),
-    )
-    .filter((group) => group.floors.length > 0);
+  const shownGroups = groups
+    .map(({ project, teams }) => ({
+      project,
+      floors: teams
+        .map((team) =>
+          teamFloorOf(team, numberOf.get(team.id) ?? 0, project?.name ?? null),
+        )
+        .filter((floor) => floor !== null),
+    }))
+    .filter(({ floors }) => floors.length > 0);
 
   const noTeamDesks = desksByFloor.get(NO_TEAM_FLOOR_ID) ?? [];
   const noTeamFloors =
@@ -395,28 +389,34 @@ export function buildBuilding(input: BuildingInput): Building {
   return {
     floors: [
       ceoFloor,
-      ...projectGroups.flatMap((group) => group.floors),
+      ...shownGroups.flatMap(({ floors }) => floors),
       ...noTeamFloors,
     ],
-    projectGroups,
+    projectGroups: shownGroups.flatMap(({ project, floors }) =>
+      project === null ? [] : [projectGroupOf(project, floors)],
+    ),
     hasNoSearchMatch: isSearchActive(search) && matching.size === 0,
   };
 }
 
 function projectGroupOf(
-  project: { id: string; name: string } | null,
+  project: { id: string; name: string },
   floors: Floor[],
 ): ProjectGroup {
   const teamCount = `${floors.length} ${floors.length === 1 ? "team" : "teams"}`;
   return {
-    id: project?.id ?? NO_PROJECT_GROUP_ID,
-    label: project?.name ?? NO_PROJECT_NAME,
-    accessibleName:
-      project === null
-        ? `${NO_PROJECT_NAME}, ${teamCount}`
-        : `Project ${project.name}, ${teamCount}`,
+    id: project.id,
+    label: project.name,
+    accessibleName: `Project ${project.name}, ${teamCount}`,
     floors,
   };
+}
+
+/** The floors below the project groups: the teams without a project, and No team. */
+export function floorsWithoutProject(floors: readonly Floor[]): Floor[] {
+  return floors.filter(
+    ({ kind, projectName }) => kind !== "ceo" && projectName === null,
+  );
 }
 
 function ceoNote(

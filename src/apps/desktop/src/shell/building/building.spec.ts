@@ -480,18 +480,20 @@ describe("project groups (0114)", () => {
       ...floors.map((floor) => floor.label),
     ]);
 
-  test("the teams of a project stand together, projects by name, No project last, numbered from the bottom", () => {
+  test("the teams of a project stand together, projects by name, then the teams without one in no group, numbered from the bottom", () => {
     const building = buildGroups();
     expect(groupsOf(building)).toEqual([
       ["Project Garden, 3 teams", "6 · g3", "5 · g2", "4 · g1"],
       ["Project shop, 1 team", "3 · s1"],
-      ["No project, 2 teams", "2 · gone", "1 · none"],
     ]);
-    expect(labels(building).slice(1)).toEqual(
-      building.projectGroups.flatMap(({ floors }) =>
-        floors.map((floor) => floor.label),
-      ),
-    );
+    expect(labels(building).slice(1)).toEqual([
+      "6 · g3",
+      "5 · g2",
+      "4 · g1",
+      "3 · s1",
+      "2 · gone",
+      "1 · none",
+    ]);
   });
 
   test("a hidden floor keeps its number, and a group goes with its last floor", () => {
@@ -520,8 +522,17 @@ describe("project groups (0114)", () => {
     ]);
   });
 
-  test("an office without a team has no group", () => {
-    expect(buildGroups({ tree: treeOf(null, []) }).projectGroups).toEqual([]);
+  test("an office without a project has no group and the floors of today", () => {
+    const building = buildGroups({ projects: [] });
+    expect(building.projectGroups).toEqual([]);
+    expect(labels(building).slice(1)).toEqual([
+      "6 · gone",
+      "5 · g3",
+      "4 · none",
+      "3 · g2",
+      "2 · s1",
+      "1 · g1",
+    ]);
   });
 });
 
@@ -545,7 +556,7 @@ describe("floorCaption", () => {
     );
   });
 
-  test("names the project of a team, or No project, also with a separator in a name", () => {
+  test("names the project of a team only when it has one, also with a separator in a name", () => {
     const captions = build({
       agents: [agent("a"), agent("b"), agent("loose")],
       projects: [{ id: "p", name: "Garden" }],
@@ -557,7 +568,7 @@ describe("floorCaption", () => {
     expect(captions).toEqual([
       "Floor 3 · CEO office · 0 agents",
       "Floor 2 · Web · Shop · Garden · 1 agent",
-      "Floor 1 · t2 · No project · 1 agent",
+      "Floor 1 · t2 · 1 agent",
       "Floor 0 · No team · 1 agent",
     ]);
   });

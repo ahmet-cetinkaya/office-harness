@@ -12,6 +12,7 @@
     floorCaption,
     floorCaptionText,
     floorNoteText,
+    floorsWithoutProject,
     type Desk as DeskModel,
     type Floor,
     type ProjectGroup,
@@ -135,14 +136,14 @@
     layout.floors.find(({ floor }) => floor.kind === "ceo"),
   );
   const ceoHeight = $derived(ceoFloor?.height ?? 0);
-  const noTeamFloor = $derived(
-    layout.floors.find(({ floor }) => floor.kind === "no-team"),
+  const plainFloors = $derived(
+    floorsWithoutProject(layout.floors.map(({ floor }) => floor)),
   );
   const placedFloorById = $derived(
     new Map(layout.floors.map((placed) => [placed.floor.id, placed])),
   );
-  function placedFloorsOf(group: ProjectGroup): IsometricFloor[] {
-    return group.floors
+  function placedFloorsOf(floors: readonly Floor[]): IsometricFloor[] {
+    return floors
       .map(({ id }) => placedFloorById.get(id))
       .filter((placed) => placed !== undefined);
   }
@@ -642,13 +643,13 @@
     <!-- The groups take no place of their own: each floor stands where the layout puts it. -->
     {#each projectGroups as group (group.id)}
       <div role="group" aria-label={group.accessibleName}>
-        {#each placedFloorsOf(group) as placed (placed.floor.id)}
+        {#each placedFloorsOf(group.floors) as placed (placed.floor.id)}
           {@render floorGroup(placed, ceoHeight)}
         {/each}
       </div>
     {/each}
-    {#if noTeamFloor !== undefined}
-      {@render floorGroup(noTeamFloor, ceoHeight)}
-    {/if}
+    {#each placedFloorsOf(plainFloors) as placed (placed.floor.id)}
+      {@render floorGroup(placed, ceoHeight)}
+    {/each}
   </div>
 </div>
