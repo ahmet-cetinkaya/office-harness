@@ -4,7 +4,9 @@
 // team. The scene draws the notes; these tests read what the page says of them.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { deskOf } from "./support/building-fixtures";
 import { chooseOption } from "./support/choice-field";
+import { openFilesAction } from "./support/navigation";
 import {
   openOfficeWindow,
   recordLiveTexts,
@@ -152,5 +154,26 @@ test("a press shows the tasks of the team also when the chosen project has none 
   ).toBeVisible();
 
   await chooseOption(choice, SHOP.id);
+  await expect(reason).toHaveCount(0);
+});
+
+test("the reason for the changed choice is gone after a file tab stood over the Tasks view", async ({
+  page,
+}) => {
+  await openWithTasks(page);
+  await deskOf(page, "lead-web").click();
+  await chooseOption(projectSwitcher(page), SHOP.id);
+  await corkBoardOf(page, "web").click();
+  const reason = page.locator("[data-choice-change]");
+  await expect(reason).toBeVisible();
+
+  await openFilesAction(page);
+  await expect(page.getByRole("heading", { name: "Tasks" })).toHaveCount(0);
+  await page
+    .getByRole("list", { name: "Open views" })
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click();
+
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
   await expect(reason).toHaveCount(0);
 });

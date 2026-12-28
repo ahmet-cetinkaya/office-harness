@@ -136,19 +136,32 @@ function looseNote(cardId: string, grid: NoteGrid): NotePlace {
   };
 }
 
+/** How many notes a grid holds. */
+function placesOf(grid: NoteGrid): number {
+  return grid.notesPerRow * grid.rowCount;
+}
+
+/**
+ * The tasks that have a note on a cork of `face`. Done cards stay on the Tasks
+ * view for good, so the board shows the newest that its grid holds and none
+ * beyond it (0115/FR-003).
+ */
+function shownTasksOf(tasks: TeamTasks, face: FaceSize): TeamTasks {
+  const places = placesOf(noteGridOf(columnAreaOf(0, face)));
+  return { ...tasks, done: tasks.done.slice(-places) };
+}
+
 /** The notes of a board on a cork of `face`, the lowest first. */
 export function pinnedNotesOf(
   tasks: TeamTasks | null,
   face: FaceSize,
 ): PinnedNote[] {
   if (tasks === null) return [];
+  const shown = shownTasksOf(tasks, face);
   return COLUMNS.flatMap(({ status }, column) => {
     const grid = noteGridOf(columnAreaOf(column, face));
-    const places = grid.notesPerRow * grid.rowCount;
-    // Done cards stay on the Tasks view for good, so the board shows the
-    // newest that its grid holds and none beyond it (0115/FR-003).
-    const ids = status === "done" ? tasks.done.slice(-places) : tasks[status];
-    return ids.map((cardId, index) => ({
+    const places = placesOf(grid);
+    return shown[status].map((cardId, index) => ({
       status,
       ...(index < places
         ? gridNote(cardId, index, grid)
@@ -188,7 +201,8 @@ function paintNote(context: CanvasRenderingContext2D, note: PinnedNote): void {
 }
 
 export const CORK_BOARD_FACE: FacePainting<CorkBoard> = {
-  keyOf: ({ tasks }) => JSON.stringify(tasks),
+  keyOf: ({ tasks }, face) =>
+    JSON.stringify(tasks === null ? null : shownTasksOf(tasks, face)),
   paint(context, { tasks }, face) {
     paintCork(context, face);
     for (const note of pinnedNotesOf(tasks, face)) paintNote(context, note);

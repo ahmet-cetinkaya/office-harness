@@ -244,10 +244,15 @@
     }
   }
 
-  /** What the Tasks view says until the person leaves it or chooses a project. */
+  /**
+   * What the Tasks view says until the person leaves it, also to a file tab
+   * over it, or chooses a project.
+   */
   let choiceChangeText = $state<string | null>(null);
   $effect(() => {
-    if (shownView !== "tasks") choiceChangeText = null;
+    const isTasksViewShown =
+      shownView === "tasks" && windowStore.state.shownFileTab === null;
+    if (!isTasksViewShown) choiceChangeText = null;
   });
 
   function chooseTasksProject(choice: string | null): void {

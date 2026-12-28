@@ -182,9 +182,19 @@ describe("CORK_BOARD_FACE", () => {
   test("changes its key with the tasks, not with the place of the board", () => {
     const { keyOf } = CORK_BOARD_FACE;
     const tasks = tasksOf({ todo: 2 });
-    const key = keyOf(board(tasks, 0));
-    expect(keyOf(board(tasks, 90))).toBe(key);
-    expect(keyOf(board(tasksOf({ todo: 3 }), 0))).not.toBe(key);
-    expect(keyOf(board(null, 0))).not.toBe(key);
+    const key = keyOf(board(tasks, 0), FACE);
+    expect(keyOf(board(tasks, 90), FACE)).toBe(key);
+    expect(keyOf(board(tasksOf({ todo: 3 }), 0), FACE)).not.toBe(key);
+    expect(keyOf(board(null, 0), FACE)).not.toBe(key);
+  });
+
+  test("keeps its key when a done task without a note changes", () => {
+    const { keyOf } = CORK_BOARD_FACE;
+    const tasks = tasksOf({ done: PLACES + 5 });
+    const withoutOldest = { ...tasks, done: tasks.done.slice(1) };
+    const withoutNewest = { ...tasks, done: tasks.done.slice(0, -1) };
+    const key = keyOf(board(tasks, 0), FACE);
+    expect(keyOf(board(withoutOldest, 0), FACE)).toBe(key);
+    expect(keyOf(board(withoutNewest, 0), FACE)).not.toBe(key);
   });
 });

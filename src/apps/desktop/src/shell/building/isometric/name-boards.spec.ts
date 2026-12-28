@@ -58,15 +58,16 @@ describe("directionOf", () => {
 
 describe("nameBoardFace (0114/SC-005)", () => {
   const { keyOf } = nameBoardFace(FONT);
-  const key = keyOf(board("Payments", "Garden Planner"));
+  const PAPER = { width: 112, height: 26 };
+  const key = keyOf(board("Payments", "Garden Planner"), PAPER);
 
   test("keeps its key while a board only moves", () => {
-    expect(keyOf(board("Payments", "Garden Planner", 40))).toBe(key);
+    expect(keyOf(board("Payments", "Garden Planner", 40), PAPER)).toBe(key);
   });
 
   test("changes its key with each name", () => {
-    expect(keyOf(board("Design", "Garden Planner"))).not.toBe(key);
-    expect(keyOf(board("Payments", null))).not.toBe(key);
+    expect(keyOf(board("Design", "Garden Planner"), PAPER)).not.toBe(key);
+    expect(keyOf(board("Payments", null), PAPER)).not.toBe(key);
   });
 });
 

@@ -69,8 +69,8 @@ function rectOf(cell: FaceCell, { width, height }: FaceGrid): CellRect {
 
 /** What decides and what paints the face of one board. */
 export interface FacePainting<Board> {
-  /** Two boards with equal keys have the same face. */
-  keyOf: (board: Board) => string;
+  /** Two boards with equal keys have the same `face`. */
+  keyOf: (board: Board, face: FaceSize) => string;
   /** Paints the whole face at the origin of `context`, in CSS px. */
   paint: (
     context: CanvasRenderingContext2D,
@@ -96,6 +96,10 @@ export interface BoardPicture<Board> {
   update(boards: readonly Board[], pixelRatio: number): PictureChange;
 }
 
+function faceOf(cell: FaceCell, pixelRatio: number): FaceSize {
+  return { width: cell.width / pixelRatio, height: cell.height / pixelRatio };
+}
+
 function paintFace<Board>(
   context: CanvasRenderingContext2D,
   board: Board,
@@ -109,10 +113,7 @@ function paintFace<Board>(
   context.clip();
   context.translate(cell.left, cell.top);
   context.scale(pixelRatio, pixelRatio);
-  paint(context, board, {
-    width: cell.width / pixelRatio,
-    height: cell.height / pixelRatio,
-  });
+  paint(context, board, faceOf(cell, pixelRatio));
   context.restore();
 }
 
@@ -134,10 +135,13 @@ export function createBoardPicture<Board extends { size: WorldPoint }>(
       grid = faceGridOf(sizes, pixelRatio);
       const gridKey = JSON.stringify([grid, pixelRatio]);
       const isNewGrid = gridKey !== paintedGridKey;
-      const keys = boards.map(keyOf);
+      const { cells } = grid;
+      const keys = boards.map((board, index) =>
+        keyOf(board, faceOf(cells[index], pixelRatio)),
+      );
       const changed = boards.flatMap((board, index) =>
         isNewGrid || keys[index] !== paintedKeys[index]
-          ? [{ board, cell: grid.cells[index] }]
+          ? [{ board, cell: cells[index] }]
           : [],
       );
       if (changed.length === 0) return "none";
