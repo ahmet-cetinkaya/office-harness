@@ -4,11 +4,22 @@ import { describe, expect, test } from "bun:test";
 import { AGENTS_CHANGE_STRUCTURE_HELP_TEXT, LIMIT_SETTINGS } from "./limits";
 
 describe("the structure switch help", () => {
-  test("a team lead is not said to do what a CEO does, and the help is one line", () => {
-    expect(AGENTS_CHANGE_STRUCTURE_HELP_TEXT).not.toContain("do the same");
-    expect(AGENTS_CHANGE_STRUCTURE_HELP_TEXT).toContain(
-      "team lead may make and rename members of its own team",
+  test("it says what goes on with the switch off, after what the switch stops", () => {
+    const [stopped, goesOn] = AGENTS_CHANGE_STRUCTURE_HELP_TEXT.split(
+      "Turning this off stops all of this.",
     );
+
+    expect(stopped).toContain("change team leads");
+    expect(stopped).not.toContain("members");
+    expect(goesOn).toContain(
+      "A team lead can still create members of its own team",
+    );
+    expect(goesOn).toContain(
+      "a CEO can still create members below a team lead",
+    );
+  });
+
+  test("it is one line", () => {
     expect(AGENTS_CHANGE_STRUCTURE_HELP_TEXT).not.toContain("\n");
   });
 });
