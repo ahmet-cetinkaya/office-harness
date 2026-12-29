@@ -255,6 +255,7 @@ export function entryName(entry: ViewEntry): string {
   const kind = VIEW_KINDS.find(({ id }) => id === entry.viewKind)?.name ?? "";
   const { row } = entry;
   const answer = entry.type === "item" ? entry.row.answer.stateText : null;
+  const report = entry.type === "item" ? entry.row.reportLine : null;
   return [
     entry.type === "item" ? entry.row.agentName : entry.row.askerName,
     entry.projectName === null
@@ -265,5 +266,6 @@ export function entryName(entry: ViewEntry): string {
     row.wait,
     ...(row.document === null ? [] : ["has a document"]),
     ...(answer === null ? [] : [answer]),
+    ...(report === null ? [] : [`${report.kind}: ${report.text}`]),
   ].join(", ");
 }
