@@ -16,6 +16,7 @@ import {
 } from "./support/window-fixtures";
 
 const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 360, height: 800 };
 const ADA = "11111111-2222-4333-8444-555555555555";
 const TAB_NAME = "Ada files, no project";
 const SEND_REQUEST = "agent.references.send";
@@ -23,6 +24,9 @@ const CHANGES_REQUEST = "agent.files.changes";
 const SCREEN_TEXT = "build finished, waiting for the next task";
 
 const LINE_COUNT = 12;
+const LONG_FILE_LINES = 200;
+/** More lines than the window shows at once. */
+const SCREEN_OF_LINES = 60;
 const TRAY_LIMIT = 50;
 const NOTE_LIMIT = 300;
 const MESSAGE_LIMIT = 8_192;
@@ -130,6 +134,14 @@ const messageField = (page: Page): Locator =>
   agentRegion(page).getByLabel("Message to the agent");
 const numberCell = (region: Locator, row: number): Locator =>
   region.locator(`tr[data-row-index="${row}"] [data-number]`).first();
+const addReferenceButton = (page: Page): Locator =>
+  page.getByRole("button", { name: "Add reference" });
+
+async function middleOf(locator: Locator): Promise<{ x: number; y: number }> {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error("the element is not drawn");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
 
 async function openFileTab(page: Page, path: string): Promise<void> {
   await workspaceTab(page).click();
@@ -427,6 +439,86 @@ test.describe("US3 and SC-004: take line references", () => {
     await showTray(page);
     expect(await traySummaries(page)).toEqual(["notes.txt, lines 3 to 5"]);
   });
+
+  for (const size of [DESKTOP, PHONE]) {
+    for (const { name, open, region, rows, expected } of [
+      {
+        name: "a file tab",
+        open: (page: Page) => openFileTab(page, "notes.txt"),
+        region: fileContent,
+        rows: [2, 4],
+        expected: "Lines 3 to 5 selected",
+      },
+      {
+        name: "a diff",
+        open: (page: Page) => openDiff(page),
+        region: diffRegion,
+        rows: [MAIN_MIXED.from, MAIN_MIXED.to],
+        expected: "New lines 2 to 3 and old line 2 selected",
+      },
+    ]) {
+      test(`the first press in ${name} moves no line, so a drag takes the lines under the mouse, ${size.width} by ${size.height}`, async ({
+        page,
+      }) => {
+        await openWorkspace(page);
+        await open(page);
+        await page.setViewportSize(size);
+        const [from, to] = rows.map((row) => numberCell(region(page), row));
+        await to.scrollIntoViewIfNeeded();
+        const start = await middleOf(from);
+        const end = await middleOf(to);
+
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await expect(addReferenceButton(page)).toBeInViewport({ ratio: 1 });
+        expect(await middleOf(from)).toEqual(start);
+        await page.mouse.move(end.x, end.y, { steps: 5 });
+        await page.mouse.up();
+
+        await expect(
+          page.getByRole("status").filter({ hasText: "selected" }),
+        ).toHaveText(expected);
+      });
+    }
+  }
+
+  for (const size of [DESKTOP, PHONE]) {
+    test(`the bar of a selection is in view in a long file, ${size.width} by ${size.height}`, async ({
+      page,
+    }) => {
+      await openWorkspace(page);
+      await page.evaluate(
+        (text) => window.__mockCore.writeFile("notes.txt", text),
+        numberedLines("note", LONG_FILE_LINES),
+      );
+      await openFileTab(page, "notes.txt");
+      await page.setViewportSize(size);
+      const region = fileContent(page);
+      const cell = numberCell(region, LONG_FILE_LINES / 2);
+      await cell.scrollIntoViewIfNeeded();
+      const start = await middleOf(cell);
+
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.up();
+
+      await expect(addReferenceButton(page)).toBeInViewport({ ratio: 1 });
+      expect(await middleOf(cell)).toEqual(start);
+
+      // The bar covers no line that the keys reach.
+      for (let press = 0; press < SCREEN_OF_LINES; press += 1) {
+        await page.keyboard.press("Shift+ArrowDown");
+      }
+      const cursorBottom = async () => {
+        const box = await region
+          .locator('tr[data-cursor="true"]')
+          .boundingBox();
+        return (box?.y ?? Infinity) + (box?.height ?? 0);
+      };
+      const barTop = (await addReferenceButton(page).boundingBox())?.y ?? 0;
+      await expect.poll(cursorBottom).toBeLessThanOrEqual(barTop);
+    });
+  }
 
   test("S4: the tray moves, notes, and removes references", async ({
     page,

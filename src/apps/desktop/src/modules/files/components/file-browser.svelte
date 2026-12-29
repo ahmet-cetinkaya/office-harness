@@ -98,9 +98,6 @@
         {formatLoadedAt(readAt)}
       </p>
     {/if}
-    {#if liveStatus !== null}
-      <p class="shrink-0 text-mut">{liveStatus}</p>
-    {/if}
     <Button size="compact" variant="secondary" onclick={fileView.refresh}
       >Refresh</Button
     >
@@ -109,6 +106,11 @@
       launch={launchEditor}
       folder={editorFolderOf(projectFolder, view.root)}
     />
+    {#if isChanges}
+      <!-- The line has its place without a text too: a press in the diff pauses
+        the updates, and the text of the pause must not move the lines. -->
+      <p class="min-h-lh w-full text-mut">{liveStatus}</p>
+    {/if}
   </div>
 
   <div

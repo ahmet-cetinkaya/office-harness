@@ -143,12 +143,14 @@
     event.preventDefault();
     region?.focus();
     isDragging = true;
-    update(pressRow(rows, current, index, event.shiftKey));
+    // The pointer is on the row, so nothing scrolls: a list that moves here
+    // would put another row under the pointer before the drag begins.
+    held = pressRow(rows, current, index, event.shiftKey);
   }
 
   function onPointermove(event: PointerEvent): void {
     const index = rowIndexOf(event.target);
-    if (!isDragging || index === null) return;
+    if (!isDragging || index === null || index === current.cursor) return;
     update(dragTo(rows, current, index));
   }
 
@@ -167,15 +169,7 @@
 
 <svelte:window onpointerup={() => (isDragging = false)} />
 
-<div class="flex min-h-0 flex-1 flex-col gap-2">
-  {#if selection !== null}
-    <div class="flex items-center gap-3">
-      <Button size="compact" onclick={() => add(referencesOf(rows, selection))}
-        >Add reference</Button
-      >
-      <span aria-hidden="true" class="text-ui text-mut">{announcement}</span>
-    </div>
-  {/if}
+<div class="flex min-h-0 flex-1 flex-col">
   <p role="status" class="sr-only">{announcement}</p>
   <!-- Focusable, so the keyboard can scroll it and move the line cursor. -->
   <!-- The region role stays, so that the region keeps its name for assistive
@@ -188,7 +182,10 @@
     role="region"
     aria-label={label}
     tabindex="0"
-    class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
+    class={[
+      "min-h-0 flex-1 overflow-auto border border-hair bg-card",
+      isSelectable ? "rounded-t-md border-b-0" : "rounded-md",
+    ]}
     onkeydown={onKeydown}
     onpointerdown={onPointerdown}
     onpointermove={onPointermove}
@@ -201,6 +198,8 @@
             class={[
               LINE_CLASS[line.kind],
               "data-[cursor=true]:outline-2 data-[cursor=true]:-outline-offset-2 data-[cursor=true]:outline-pri data-[selected=true]:*:bg-pri/20",
+              // The row that the keys reach stays clear of the bar below.
+              isSelectable && "scroll-mb-9",
             ]}
             data-line-key={key}
             data-row-index={index}
@@ -256,6 +255,23 @@
       </tbody>
     </table>
   </div>
+  {#if isSelectable}
+    <!-- The bar has its place before the first press, so that a selection moves
+      no line, and it sticks to the edge of the view while a long file scrolls
+      behind it. -->
+    <div
+      class="sticky bottom-0 flex min-h-9 shrink-0 items-center gap-3 rounded-b-md border border-t-0 border-hair bg-card px-2"
+    >
+      {#if selection !== null}
+        <Button
+          size="compact"
+          onclick={() => add(referencesOf(rows, selection))}
+          >Add reference</Button
+        >
+        <span aria-hidden="true" class="text-ui text-mut">{announcement}</span>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 {#snippet selectedMark(index: number)}
