@@ -31,6 +31,8 @@ mod office_files;
 mod office_transfer;
 mod repository_links;
 mod server_process;
+#[cfg(target_os = "linux")]
+mod session_bus;
 mod system_info;
 mod system_programs;
 mod template_files;

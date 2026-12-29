@@ -94,8 +94,9 @@ pub struct ServerState {
     /// The user's `office.export.*` and `office.import.*` requests (0061).
     /// The agent connection never routes requests to it.
     pub office_backup: OfficeBackupGateway,
-    /// The user's `office.protection` request (0080/FR-005). The agent
-    /// connection never routes requests to it.
+    /// The user's `office.protection` and `office.shared_service` requests
+    /// (0080/FR-005, 0116/FR-001). The agent connection never routes requests
+    /// to it.
     pub protection: ProtectionGateway,
     /// The user's `secret.*` requests and the agent's `secret.available` and
     /// `secret.get` (0026). Only the agent connection routes the second pair.

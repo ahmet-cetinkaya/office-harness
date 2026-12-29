@@ -473,6 +473,8 @@ export interface OfficeSeed {
   refusals?: Record<string, { code: string; message: string }>;
   /** The answer of `office.protection`; every session hidden by default. */
   protection?: { state: string; reason: string | null };
+  /** Whether a shared OpenCode service runs beside the sessions; none by default. */
+  hasSharedService?: boolean;
 }
 
 export interface MockCoreOptions {
@@ -539,6 +541,8 @@ export interface MockCoreOptions {
    * that the webview sends shows in `calls` as `plugin:notification|notify`.
    * Left out, the browser's own notification object stays, as before. */
   osNotifications?: boolean;
+  /** Why the desktop shows no notification, on the way of the Linux app (0111). */
+  notificationFailure?: string | null;
   /** True makes the clipboard plugin refuse to read and write, as a system
    * without a clipboard does (0038). It works when left out. */
   clipboardRefused?: boolean;
@@ -711,6 +715,8 @@ declare global {
       writeFile(path: string, text: string | null): void;
       /** From now on every file view request waits this long before it answers. */
       delayFileView(ms: number): void;
+      /** From now on a shared OpenCode service runs, or none does (0116). */
+      setSharedService(isRunning: boolean): void;
       /** The office reads another folder for the agent from now on (0097). */
       setFilesRoot(root: string): void;
       /**
@@ -939,6 +945,8 @@ declare global {
       };
       /** Taps an OS notification of the agent, as the notification plugin reports it. */
       pushNotificationTap(agentId: string): void;
+      /** Makes the desktop refuse each notification with this reason, or show them again. */
+      setNotificationFailure(reason: string | null): void;
       /** Creates one notification, as the bridge does, with its event. */
       notify(
         agentName: string,
@@ -4742,6 +4750,8 @@ export async function installMockCore(
               reason: null,
             }
           );
+        case "office.shared_service":
+          return { runs: mock.office?.hasSharedService ?? false };
         case "token.regenerate":
           // The server answers, then closes every connection, this one too;
           // the core reconnects with the new token.
@@ -5274,7 +5284,10 @@ export async function installMockCore(
             });
           }
           pushTemplatesChanged();
-          return { templates: structuredClone(office.templates) };
+          // As the real server: only the new ones; the event holds the whole list.
+          return {
+            templates: structuredClone(office.templates.slice(-entries.length)),
+          };
         }
         case "agent.worktree_info": {
           const repository = repositoryOf(fields);
@@ -6956,6 +6969,8 @@ export async function installMockCore(
           // The way of the Linux app (0111): one call shows a notification, and
           // a channel gives the agent of each click.
           case "show_click_notification":
+            if (mock.notificationFailure != null)
+              throw mock.notificationFailure;
             calls.push({ command: "plugin:notification|notify", args });
             return undefined;
           case "watch_notification_clicks": {
@@ -7157,6 +7172,9 @@ export async function installMockCore(
             content_base64: btoa(String.fromCharCode(...bytes)),
           };
         },
+        setSharedService: (isRunning: boolean) => {
+          mock.office = { ...mock.office, hasSharedService: isRunning };
+        },
         setFilesRoot: (root: string) => {
           mock.files.root = root;
         },
@@ -7273,6 +7291,9 @@ export async function installMockCore(
           release: () => {
             for (const resolve of heldLists.splice(0)) resolve();
           },
+        },
+        setNotificationFailure: (reason: string | null) => {
+          mock.notificationFailure = reason;
         },
         pushNotificationTap: (agentId: string) => {
           notificationClickChannels.forEach((id) => send(id, agentId));

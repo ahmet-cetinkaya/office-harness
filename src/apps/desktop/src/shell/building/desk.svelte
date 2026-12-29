@@ -65,9 +65,11 @@
       : "border-plate-line bg-plate text-fg",
   );
   // The ring lies outside the plate, so that the plate keeps its 34 px.
-  // The bold status of a desk that needs the person is the widest one, so it
-  // gets the room of the sides in a wide system font.
-  const plateInset = $derived(desk.hasNeedsYou ? "px-1" : "px-2");
+  // The bold status of a desk that needs the person is the widest one: up to
+  // 114 px in a wide system font. The plate has room for it, and with its ring
+  // it stays in the 144 px of a desk column.
+  const plateInset = $derived(desk.hasNeedsYou ? "px-0.5" : "px-2");
+  const glyphGap = $derived(desk.hasNeedsYou ? "gap-0.5" : "gap-1");
   const ringTone = $derived(
     desk.hasNeedsYou
       ? "outline-2 outline-offset-2 outline-acc-ring outline-dashed"
@@ -157,7 +159,7 @@
     tabindex={isTabStop ? 0 : -1}
     aria-label={accessibleName(facts)}
     aria-current={isSelected ? "true" : undefined}
-    class="flex w-max max-w-35 min-w-24 scroll-mt-(--pinned-height,0px) flex-col items-center gap-0.5 rounded-md p-1 text-xs text-fg hover:bg-glass"
+    class="flex w-max max-w-35 min-w-24 scroll-mt-(--pinned-height,0px) flex-col items-center gap-0.5 rounded-md px-[3px] py-1 text-xs text-fg hover:bg-glass"
     onfocus={() => {
       isFocused = true;
       onfocusdesk(desk.agentId);
@@ -216,7 +218,7 @@
           <span class="shrink-0">{desk.tag}</span>
         {/if}
       </span>
-      <span class="flex items-center gap-1 whitespace-nowrap {statusTone}">
+      <span class="flex items-center {glyphGap} whitespace-nowrap {statusTone}">
         <svg
           class="shrink-0"
           width={GLYPH_SIZE}

@@ -50,14 +50,20 @@ use super::{
 use crate::bootstrap::StorageAlerts;
 use crate::server::{EventHub, ResumeGuard};
 
+/// The CLIs whose recorded screens show their selection mark also before a
+/// text that the person sent.
+const PROGRAMS_WITH_MARKED_SENT_TEXT: [&str; 3] = ["claude", "codex", "gemini"];
+
 /// The markers that the screen check of an agent with `command` reads: only
 /// an agent of kind `pi` gets those of Pi (0053 OD-3).
 #[must_use]
 pub fn question_markers(command: &AgentCommand) -> QuestionMarkers {
-    if is_pi_program(command_program_stem(command).as_deref()) {
-        QuestionMarkers::Pi
-    } else {
-        QuestionMarkers::Standard
+    match command_program_stem(command).as_deref() {
+        program if is_pi_program(program) => QuestionMarkers::Pi,
+        Some(program) if PROGRAMS_WITH_MARKED_SENT_TEXT.contains(&program) => {
+            QuestionMarkers::MarkedSentText
+        }
+        _ => QuestionMarkers::Standard,
     }
 }
 

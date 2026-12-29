@@ -225,18 +225,23 @@ fn a_snapshot_keeps_a_value_that_is_forgotten_later() {
 }
 
 #[test]
-fn a_wider_redactor_knows_the_added_value_and_changes_nothing_here() {
+fn an_added_value_is_replaced_until_the_redactor_goes_back() {
     let redactor = redactor(&[("API_KEY", FIRST)]);
     let name = SecretName::parse("API_KEY").expect("name");
     let value = SecretValue::parse(SECOND.to_owned()).expect("value");
 
-    let wider = redactor.also_knowing([(&name, &value)].into_iter());
+    let before = redactor.also_know([(&name, &value)].into_iter());
 
+    let both = format!("{FIRST} {SECOND}");
     assert_eq!(
-        wider.redact_text(&format!("{FIRST} {SECOND}")),
+        redactor.redact_text(&both),
         "[secret API_KEY] [secret API_KEY]"
     );
-    assert_eq!(redactor.redact_text(SECOND), SECOND);
+    redactor.go_back_to(before);
+    assert_eq!(
+        redactor.redact_text(&both),
+        format!("[secret API_KEY] {SECOND}")
+    );
 }
 
 /// The scan as it was before it looked at the first byte: every pattern is

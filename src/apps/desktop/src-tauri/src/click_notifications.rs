@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use gtk::prelude::{DisplayExtManual, GtkWindowExt, WidgetExt};
 use tauri::ipc::Channel;
@@ -17,6 +18,7 @@ use zbus::message::{Message, Type};
 use zbus::zvariant::Value;
 
 use crate::desktop_entry::DESKTOP_ENTRY;
+use crate::session_bus;
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -27,6 +29,8 @@ const WINDOW_LABEL: &str = "main";
 const CLICK_ACTION: [&str; 2] = ["default", ""];
 /// The service decides how long the notification shows.
 const DEFAULT_TIME: i32 = -1;
+/// A service that does not answer in this time counts as one that shows nothing.
+const ANSWER_LIMIT: Duration = Duration::from_secs(5);
 
 /// One notification: the service that shows it, by its own name on the bus,
 /// and its number there. A service that starts again counts from the start.
@@ -145,7 +149,7 @@ impl ClickNotifications {
 
     /// Listens before the first notification goes out, so no signal is missed.
     fn connect(&self, app: AppHandle) -> zbus::Result<Connection> {
-        let bus = Connection::session()?;
+        let bus = session_bus::connect(ANSWER_LIMIT)?;
         let rule = zbus::MatchRule::builder()
             .msg_type(Type::Signal)
             .path(PATH)?

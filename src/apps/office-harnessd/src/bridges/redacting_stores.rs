@@ -69,7 +69,8 @@ impl SessionProcessStore for RedactingProcessStore {
 }
 
 /// The last net under the action record: every text that reaches it, the
-/// detail and the reason of a failure, loses a secret value first
+/// detail, the reason of a failure, and the label of the actor (the name of a
+/// schedule), loses a secret value first
 /// (0026/FR-012 b). The texts come from many places, a refusal that quotes a
 /// field name among them.
 pub struct RedactingActionLog {
@@ -86,16 +87,16 @@ impl RedactingActionLog {
 
 impl ActionLog for RedactingActionLog {
     fn append(&self, record: &ActionRecord) -> Result<ActionEntry, AuditError> {
+        let redacted =
+            |text: &Option<String>| text.as_deref().map(|text| self.redactor.redact_text(text));
         let result = match &record.result {
             ActionResult::Failed(reason) => ActionResult::Failed(self.redactor.redact_text(reason)),
             ActionResult::Ok => ActionResult::Ok,
         };
         self.inner.append(&ActionRecord {
             result,
-            detail: record
-                .detail
-                .as_deref()
-                .map(|text| self.redactor.redact_text(text)),
+            detail: redacted(&record.detail),
+            actor_label: redacted(&record.actor_label),
             ..record.clone()
         })
     }
@@ -108,3 +109,7 @@ impl ActionLog for RedactingActionLog {
         self.inner.list_office_level()
     }
 }
+
+#[cfg(test)]
+#[path = "redacting_stores.tests.rs"]
+mod tests;

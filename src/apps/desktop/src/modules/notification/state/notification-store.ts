@@ -22,11 +22,14 @@ export interface NotificationSnapshot {
   rows: NotificationRow[];
   /** The newest notification's text, announced once by the live region. */
   announcement: string | null;
+  /** Why the system did not show the last notification; null when it did. */
+  notShownReason: string | null;
 }
 
 export const INITIAL_NOTIFICATIONS: NotificationSnapshot = {
   rows: [],
   announcement: null,
+  notShownReason: null,
 };
 
 const EVENT_NOTIFICATION_CREATED = "notification.created";
@@ -117,6 +120,16 @@ export function createNotificationController(
     };
   }
 
+  async function showOnSystem(
+    agentId: string | null,
+    title: string,
+    body: string,
+  ): Promise<void> {
+    if (!(await os.isAllowed())) return;
+    const notShownReason = await os.show(agentId, title, body);
+    if (notShownReason !== snapshot.notShownReason) publish({ notShownReason });
+  }
+
   // The server stores one `leftover_kept` row per agent, but FR-006 wants one
   // OS notification per server start naming all of them. The rows enter the
   // list at once; only the OS notification waits for the sweep's `done`.
@@ -128,8 +141,8 @@ export function createNotificationController(
     leftoverTimer = null;
     const rows = pendingLeftoverRows;
     pendingLeftoverRows = [];
-    if (rows.length === 0 || !(await os.isAllowed())) return;
-    os.show(
+    if (rows.length === 0) return;
+    await showOnSystem(
       rows[0].agent_id,
       OFFICE_NOTIFICATION_TITLE,
       leftoverKeptBody(rows.map((row) => row.agent_name)),
@@ -179,9 +192,11 @@ export function createNotificationController(
     // The office still tries to repair this end by itself, and tells the
     // person when it gives up (0003/FR-006 exception d).
     if (event.is_quiet === true) return;
-    if (await os.isAllowed()) {
-      os.show(row.agent_id, osNotificationTitle(row), announcementText(row));
-    }
+    await showOnSystem(
+      row.agent_id,
+      osNotificationTitle(row),
+      announcementText(row),
+    );
   }
 
   function handleEvent(event: ServerEvent): void {

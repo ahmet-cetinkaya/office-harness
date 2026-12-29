@@ -168,6 +168,20 @@ impl SessionCore {
         self.store = None;
         (false, Some(TerminalEvent::OutputStorageFailed))
     }
+
+    /// The output of a run that is over shows later in a terminal of another
+    /// width, so the file gets its lines in the place of its drawing. They
+    /// pass the redaction once more: a value can be saved during the run, or
+    /// be drawn in parts that are one text only here (0026/A3). After a
+    /// failed write the file still holds the drawing, which shows as well as
+    /// it can.
+    fn keep_finished_lines(&mut self) {
+        if let Some(store) = self.store.as_mut() {
+            let mut lines = self.redaction.push(&self.emulator.finished_lines());
+            lines.extend(self.redaction.finish());
+            let _ = store.replace(&lines);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -622,6 +636,7 @@ impl TerminalSession {
         {
             let mut core = locked(&self.core);
             core.subscribers.clear();
+            core.keep_finished_lines();
         }
         locked(&self.lifecycle).exit_code = Some(exit_code);
         self.lifecycle_changed.notify_all();

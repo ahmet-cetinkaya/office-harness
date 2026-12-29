@@ -45,7 +45,11 @@ fn the_event_carries_the_same_body_as_the_answer() {
 }
 
 #[test]
-fn only_the_protection_request_is_accepted() {
+fn only_the_two_requests_of_the_card_are_accepted() {
     assert!(ProtectionGateway::accepts("office.protection"));
+    assert!(ProtectionGateway::looks_for_a_service(
+        "office.shared_service"
+    ));
+    assert!(!ProtectionGateway::looks_for_a_service("office.protection"));
     assert!(!ProtectionGateway::accepts("office.actions"));
 }

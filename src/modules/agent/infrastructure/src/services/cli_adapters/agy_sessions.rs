@@ -14,8 +14,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
 use super::codex_sessions::{SessionFile, SessionLayout, SessionMeta, is_uuid};
+use super::home_folder::home_folder;
 
-const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 const SETTINGS_FOLDER: &str = ".gemini";
 const DATA_FOLDER: &str = "antigravity-cli";
 const CONVERSATIONS_FOLDER: &str = "conversations";
@@ -33,14 +33,9 @@ const HEX_RADIX: u32 = 16;
 /// folder in the home folder.
 #[must_use]
 pub fn conversations_folder(environment: &[(String, String)]) -> Option<PathBuf> {
-    let home = HOME_VARIABLES.iter().find_map(|name| {
-        environment
-            .iter()
-            .find(|(key, value)| key == name && !value.is_empty())
-            .map(|(_, value)| PathBuf::from(value))
-    })?;
     Some(
-        home.join(SETTINGS_FOLDER)
+        home_folder(environment)?
+            .join(SETTINGS_FOLDER)
             .join(DATA_FOLDER)
             .join(CONVERSATIONS_FOLDER),
     )
