@@ -158,7 +158,7 @@ async function expectCursorAboveBar(
 const lastRowUnderPointer = (region: Locator): Promise<number> =>
   region.evaluate((element) => {
     const edge = element.getBoundingClientRect().top + element.clientHeight;
-    return [...element.querySelectorAll("tr")].findLastIndex((row) => {
+    const reached = [...element.querySelectorAll("tr")].filter((row) => {
       const { bottom } = row.getBoundingClientRect();
       const number = row.querySelector("[data-number]");
       if (number === null || bottom > edge) return false;
@@ -166,6 +166,7 @@ const lastRowUnderPointer = (region: Locator): Promise<number> =>
       const hit = document.elementFromPoint(x + width / 2, y + height / 2);
       return hit?.closest("tr") === row;
     });
+    return Number(reached.at(-1)?.dataset.rowIndex);
   });
 
 async function middleOf(locator: Locator): Promise<{ x: number; y: number }> {
@@ -603,6 +604,7 @@ test.describe("US3 and SC-004: take line references", () => {
 
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
+      await expect(addReferenceButton(page)).toBeInViewport({ ratio: 1 });
       await page.mouse.move(end.x, end.y, { steps: 5 });
       for (let move = 1; move <= 5; move += 1) {
         await page.mouse.move(end.x + move, end.y);

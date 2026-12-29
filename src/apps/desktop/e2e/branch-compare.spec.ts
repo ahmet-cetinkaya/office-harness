@@ -500,7 +500,15 @@ test.describe("reflow", () => {
   async function expectReadableDiff(page: Page): Promise<void> {
     const text = diff(page).getByText("second line changed");
     await text.scrollIntoViewIfNeeded();
-    await expect(text).toBeInViewport({ ratio: 1 });
+    await expect(text).toBeInViewport();
+    const [textBox, diffBox] = await Promise.all([
+      text.boundingBox(),
+      diff(page).boundingBox(),
+    ]);
+    expect(textBox!.x).toBeGreaterThanOrEqual(diffBox!.x);
+    expect(textBox!.x + textBox!.width).toBeLessThanOrEqual(
+      diffBox!.x + diffBox!.width,
+    );
   }
 
   for (const { name, list } of [
