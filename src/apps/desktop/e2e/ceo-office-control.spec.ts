@@ -211,6 +211,9 @@ test.describe("the structure switch", () => {
     await expect(section).toContainText(
       "Off: agents cannot change the office structure.",
     );
+    await expect(section).toContainText(
+      "A team lead can still create members of its own team",
+    );
   });
 });
 

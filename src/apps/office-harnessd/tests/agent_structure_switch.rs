@@ -6,8 +6,9 @@
 //! The structure switch in full (0074/FR-006, SC-003) through a real server,
 //! real agent sessions, and the real helper: with `agents_change_structure`
 //! off, every request of the structure protocol is refused with the reason
-//! that the person switched it off and is recorded, and a change of a
-//! descendant's command stays under the definitions switch alone (0037).
+//! that the person switched it off and is recorded, a change of a
+//! descendant's command stays under the definitions switch alone (0037), and
+//! members below a team lead can still be created (0002/FR-008).
 
 mod support;
 
@@ -154,4 +155,45 @@ async fn with_the_switch_off_a_change_of_a_descendants_command_is_kept() {
     assert_eq!(answer["ok"], true, "{answer}");
     assert_eq!(answer["result"]["changed"], json!(["command"]));
     fixture.office.serving.stop().await;
+}
+
+/// The help of the switch says so: a team lead still creates a member of its
+/// own team, and a CEO still creates one below a team lead (0002/FR-008).
+#[tokio::test]
+async fn with_the_switch_off_members_below_a_team_lead_can_still_be_created() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let (ceo_id, ceo) = running_placed(&office, &mut client, "ceo", (Role::Ceo, None), "").await;
+    let (lead_id, lead) = running_placed(
+        &office,
+        &mut client,
+        "lead",
+        (Role::Lead, Some(&ceo_id)),
+        "",
+    )
+    .await;
+    let team = client
+        .ask(
+            "team.create",
+            json!({"name": "Web", "lead_agent_id": lead_id}),
+        )
+        .await;
+    assert_eq!(team["ok"], true, "{team}");
+    office.clis.add("member", "sleep 60\n");
+    client.set_setting(SWITCH, "off").await;
+
+    for (caller, name, role) in [
+        (&lead, "Of the lead", json!({"kind": "member"})),
+        (
+            &ceo,
+            "Of the CEO",
+            json!({"kind": "member", "parent_agent_id": lead_id}),
+        ),
+    ] {
+        let fields = json!({"name": name, "command": "member",
+            "working_folder": office.work_path(), "role": role});
+        let answer = call(caller, "agent.create", &fields).await;
+        assert_eq!(answer["ok"], true, "{name}: {answer}");
+    }
+    office.serving.stop().await;
 }
