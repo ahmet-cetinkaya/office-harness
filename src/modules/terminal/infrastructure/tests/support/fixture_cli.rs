@@ -62,6 +62,7 @@ fn main() {
         "progress" => progress(),
         "altscreen" => altscreen(),
         "size" => size(),
+        "box" => draw_box_twice(),
         "query" => query(),
         "query-split" => query_split(),
         "sleep" => sleep_forever(),
@@ -163,6 +164,12 @@ fn question(sign: &str, answer: &str, exit_release: &str) {
     }
     announce("\x1b[2J\x1b[Hdone");
     wait_for_file(exit_release);
+}
+
+/// Draws a box of 40 columns, and draws its middle again over itself.
+fn draw_box_twice() {
+    let rule = "-".repeat(40);
+    print!("{rule}\r\n> \r\n{rule}\x1b[1A\r> hello\x1b[1B\r\n");
 }
 
 fn counter(count: u32, delay_milliseconds: u64) {

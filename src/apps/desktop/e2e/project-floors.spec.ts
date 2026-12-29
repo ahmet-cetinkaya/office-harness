@@ -263,6 +263,13 @@ test("the Floors list sets a project apart by a ground without a line, and by a 
   await expect(group).toHaveCSS("border-top-width", "1px");
 });
 
+const expectAgentsCountWhole = async (caption: Locator) =>
+  expect(
+    await caption
+      .getByText("3 agents", { exact: true })
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
+
 for (const width of [360, 700, 1200]) {
   test(`SC-003: at ${width} px the caption cuts only two long names and keeps a part of both`, async ({
     page,
@@ -309,6 +316,7 @@ for (const width of [360, 700, 1200]) {
       .boundingBox())!;
     expect(needsYou.x + needsYou.width).toBeLessThanOrEqual(box.x + box.width);
     expect(needsYou.height).toBeLessThanOrEqual(box.height);
+    await expectAgentsCountWhole(caption);
     // The width of the first 3 letters and the ellipsis of each name.
     for (const name of [team, project]) {
       const { shown, readable } = await caption
@@ -324,5 +332,17 @@ for (const width of [360, 700, 1200]) {
         });
       expect(shown).toBeGreaterThanOrEqual(readable);
     }
+
+    // The letters of a wide system font: the caption stays in its width.
+    await page.addStyleTag({
+      content: "[data-floor-caption] { letter-spacing: 1.5px }",
+    });
+    const wide = await caption.evaluate((element) => ({
+      end: element.getBoundingClientRect().right,
+      needsYouEnd: element
+        .querySelector("[data-floor-needs-you]")!
+        .getBoundingClientRect().right,
+    }));
+    expect(wide.needsYouEnd).toBeLessThanOrEqual(wide.end);
   });
 }

@@ -10,7 +10,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use kernel::AgentId;
+use kernel::{AgentId, StreamRedactor, TextRedactor};
 use support::{
     Client, QUIET_PERIOD, RecordingSink, Release, limits, runtime_in, size, spawn_fixture,
     spawn_fixture_scanning, wait_until,
@@ -133,6 +133,95 @@ fn output_is_recorded_without_a_client_and_survives_a_server_restart() {
     assert!(attachment.subscription.is_none());
     let text = String::from_utf8_lossy(&attachment.snapshot);
     assert!(text.contains("DONE") && text.contains("L049."));
+}
+
+/// The program draws its box again with the cursor moved up by one row. In a
+/// narrower terminal each side of the box takes two rows, so the same moves
+/// would write into the side.
+#[cfg(unix)]
+#[test]
+fn the_drawing_of_a_run_that_is_over_shows_whole_in_a_narrower_terminal() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    let key = spawn_fixture(&runtime, agent, &["box"]);
+    wait_until("the exit", || sink.has_exited());
+
+    let attachment = runtime
+        .attach(
+            agent,
+            Some(&key),
+            size(30, 24),
+            std::sync::Arc::new(support_null()),
+        )
+        .expect("attach saved output");
+
+    let mut shown = vt100::Parser::new(size(30, 24).rows(), size(30, 24).columns(), 0);
+    shown.process(&attachment.snapshot);
+    let side = "-".repeat(40);
+    assert_eq!(
+        shown.screen().contents().trim_end(),
+        format!("{side}\n> hello\n{side}")
+    );
+}
+
+/// Knows its value only after the program wrote `DONE`, as when the person
+/// saves a secret during a session.
+struct LearnsAtTheEnd;
+
+impl TextRedactor for LearnsAtTheEnd {
+    fn redact_text(&self, text: &str) -> String {
+        text.to_owned()
+    }
+
+    fn stream(&self) -> Box<dyn StreamRedactor> {
+        Box::new(LateStream { is_known: false })
+    }
+}
+
+struct LateStream {
+    is_known: bool,
+}
+
+impl StreamRedactor for LateStream {
+    fn push(&mut self, bytes: &[u8]) -> Vec<u8> {
+        let text = String::from_utf8_lossy(bytes);
+        if self.is_known {
+            return text.replace("L000.", "[secret A]").into_bytes();
+        }
+        self.is_known = text.contains("DONE");
+        bytes.to_vec()
+    }
+
+    fn finish(&mut self) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_value_saved_during_the_run_is_not_in_the_kept_output() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let runtime = runtime.with_redactor(std::sync::Arc::new(LearnsAtTheEnd));
+    let agent = AgentId::generate();
+    let key = spawn_fixture(&runtime, agent, &["counter", "20", "1"]);
+    wait_until("the exit", || sink.has_exited());
+
+    let attachment = runtime
+        .attach(
+            agent,
+            Some(&key),
+            size(80, 24),
+            std::sync::Arc::new(support_null()),
+        )
+        .expect("attach saved output");
+
+    let text = String::from_utf8_lossy(&attachment.snapshot);
+    assert!(
+        text.contains("[secret A]") && text.contains("L019."),
+        "{text}"
+    );
+    assert!(!text.contains("L000."), "{text}");
 }
 
 /// `ConPTY` writes screen or cursor sequences when the child exits, and that

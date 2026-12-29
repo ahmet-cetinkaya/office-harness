@@ -446,6 +446,24 @@
   ];
   const VIEW_HEADING = "h1[tabindex='-1']";
   let main = $state<HTMLElement | null>(null);
+  let scrollArea = $state<HTMLElement | null>(null);
+
+  // All views share one scroll area, so each one starts at its top. It moves
+  // before the new view shows, which can then scroll to a place of its own.
+  const shownPageKey = $derived(
+    shownFileTab === null ? shownView : fileTabKey(shownFileTab),
+  );
+  $effect.pre(() => {
+    void shownPageKey;
+    const area = untrack(() => scrollArea);
+    if (area === null) return;
+    // While an agent shows alone the area is hidden, and a hidden area keeps
+    // its old place. It has a box for this step only and is never painted. Only
+    // an area with its overflow class scrolls, so that class stays on it.
+    area.style.display = "flex";
+    area.scrollTo(0, 0);
+    area.style.removeProperty("display");
+  });
   let topBar = $state<HTMLElement | null>(null);
 
   // A view chosen in the drawer closes it, and focus goes to the view's
@@ -607,12 +625,13 @@
       </section>
     {/if}
     <div
+      bind:this={scrollArea}
       data-scroll-area
-      class="row-start-2 min-w-0 flex-col {isOneRegion
+      class="row-start-2 min-w-0 flex-col overflow-y-auto {isOneRegion
         ? isAgentShownAlone || isCardFull
           ? 'hidden'
-          : 'flex flex-1 overflow-y-auto bg-s1'
-        : 'flex overflow-y-auto rounded-[10px] border border-hair bg-card'}"
+          : 'flex flex-1 bg-s1'
+        : 'flex rounded-[10px] border border-hair bg-card'}"
     >
       {@render banner?.()}
       <main

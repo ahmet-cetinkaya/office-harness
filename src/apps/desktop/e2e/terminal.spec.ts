@@ -201,6 +201,39 @@ test("a stopped agent that never ran says so instead of a terminal problem", asy
   await expect(page.getByText("The terminal has a problem.")).toHaveCount(0);
 });
 
+test("an agent whose first start failed says so with the reason and offers a start", async ({
+  page,
+}) => {
+  const reason = 'the program "ghost" was not found';
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office: {
+      agents: [{ ...runningAgent(), status: "failed" }],
+      neverRunAgentIds: [AGENT_ID],
+      actions: [
+        {
+          id: 1,
+          actor: "user",
+          agent_id: AGENT_ID,
+          action: "start",
+          result: reason,
+          at: 1,
+          detail: null,
+        },
+      ],
+    },
+  });
+  await page.goto("/");
+  await openView(page, "Organization");
+  await agentTreeRowWithStatus(page, "Ada", "failed").click();
+
+  await expect(
+    page.getByText(`The last start failed: ${reason}`),
+  ).toBeVisible();
+  await expect(page.getByText("The agent has not run yet.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start agent" })).toBeVisible();
+});
+
 test("the terminal of an agent that never ran has a Start button that starts it", async ({
   page,
 }) => {

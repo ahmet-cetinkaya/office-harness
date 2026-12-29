@@ -88,6 +88,9 @@ struct Texts {
     text: Mutex<String>,
     fails: AtomicBool,
     locks: Mutex<Option<Arc<FakeKeyring>>>,
+    /// A text that arrives while the stored texts change, and the redactor
+    /// that it passes on its way into the store.
+    arriving: Mutex<Option<(String, Arc<SecretRedactor>)>>,
 }
 
 impl SecretTexts for Texts {
@@ -105,6 +108,9 @@ impl HeldSecretTexts for &Texts {
         let replaced = redactor.redact_text(&text);
         let changed = usize::from(*text != replaced);
         *text = replaced;
+        if let Some((arrived, live)) = &*self.arriving.lock().expect("lock") {
+            text.push_str(&live.redact_text(arrived));
+        }
         if let Some(keyring) = &*self.locks.lock().expect("lock") {
             keyring.locked.store(true, Ordering::SeqCst);
         }
@@ -792,6 +798,17 @@ fn each_change_of_a_secret_replaces_its_values_in_the_texts_first() {
 }
 
 #[test]
+fn a_text_that_arrives_while_the_texts_change_loses_the_new_value_too() {
+    let office = office();
+    *office.texts.arriving.lock().expect("lock") =
+        Some((MARKER.to_owned(), office.redactor.clone()));
+
+    save(&office, "API_KEY", MARKER);
+
+    assert_eq!(text_of(&office), "[secret API_KEY]");
+}
+
+#[test]
 fn texts_that_cannot_change_refuse_the_change_of_the_secret() {
     let office = office();
     save(&office, "API_KEY", MARKER);
@@ -814,6 +831,7 @@ fn texts_that_cannot_change_refuse_the_change_of_the_secret() {
     }
     assert_eq!(office.repository.list().expect("list"), before);
     assert_eq!(office.redactor.redact_text(MARKER), "[secret API_KEY]");
+    assert_eq!(office.redactor.redact_text(NEW_MARKER), NEW_MARKER);
 }
 
 #[test]
@@ -852,6 +870,7 @@ fn a_secret_that_fails_after_the_texts_changed_says_so() {
     }
     assert_eq!(text_of(&office), "[secret API_KEY]");
     assert_eq!(office.redactor.redact_text(MARKER), "[secret API_KEY]");
+    assert_eq!(office.redactor.redact_text(NEW_MARKER), NEW_MARKER);
 }
 
 #[test]

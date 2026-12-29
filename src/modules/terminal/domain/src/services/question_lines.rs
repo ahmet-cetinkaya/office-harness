@@ -44,7 +44,8 @@ pub fn question_lines(screen: &ScreenView) -> Vec<String> {
         .collect()
 }
 
-fn may_be_text_of_the_person(framed_row: &str) -> bool {
+/// Whether a CLI draws the mark of this row before the person's own text.
+pub(super) fn may_be_text_of_the_person(framed_row: &str) -> bool {
     framed_row.starts_with(PROMPT_MARK_AT_FIRST_COLUMN)
         || without_frame(framed_row).starts_with(PROMPT_MARKS)
 }

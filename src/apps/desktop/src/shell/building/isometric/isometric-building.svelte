@@ -57,6 +57,7 @@
   import { furnitureTextOf } from "./prop-placement";
   import type { OfficeScene } from "./scene";
   import { sceneColorsOf } from "./scene-colors";
+  import { createScrollEndWatch } from "./scroll-end-watch";
   import type { SceneFailure } from "./scene-state";
   import type { ActionEntry } from "../../../modules/audit";
   import ProjectFrames from "./project-frames.svelte";
@@ -216,6 +217,9 @@
     clearTimer: (timer) => window.clearTimeout(timer),
   };
   const motionTick = createMotionTick(pageClock, requestFrame);
+  // Without a graphics device the page can show the canvas one drawing late,
+  // so the end of a scroll draws the floors once more at their last place.
+  const scrollEndWatch = createScrollEndWatch(pageClock, requestFrame);
   const lookClock: LookClock = { ...pageClock, localTime: () => new Date() };
   const lookWatch = createLookWatch(lookClock, drawOnLookChange);
 
@@ -424,8 +428,8 @@
   });
 
   // A hidden window draws nothing; a scroll of the area that holds the
-  // building, a change of the motion setting, or of the view size draws once
-  // and sets the motion tick again.
+  // building draws, and once more at its end; a change of the motion setting
+  // or of the view size draws once. Each drawing sets the motion tick again.
   $effect(() => {
     const building = root;
     if (building === null) return;
@@ -433,6 +437,7 @@
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && event.target.contains(building)) {
         requestFrame();
+        scrollEndWatch.scrolled();
       }
     };
     // Some web views send no change event when the system setting turns off
@@ -471,6 +476,7 @@
     return () => {
       resizeObserver.disconnect();
       window.removeEventListener("scroll", onScroll, listening);
+      scrollEndWatch.stop();
       window.removeEventListener("focus", onFocus);
       query.removeEventListener("change", requestFrame);
       densityQuery.removeEventListener("change", onDensityChange);
@@ -479,13 +485,20 @@
   });
 </script>
 
-<!-- A long name gives way to the counts of the caption; a short one stays whole. -->
+<!--
+  A short name stays whole. A long one starts with room for its first letters
+  and shares the free width by its length, so the counts beside it are whole
+  until no width is left for them, whatever the font.
+-->
 {#snippet captionName(name: string)}
-  <span
-    class={name.length > SHORT_NAME_LETTERS
-      ? "min-w-[4em] truncate"
-      : "shrink-0"}>{name}</span
-  >
+  {#if name.length > SHORT_NAME_LETTERS}
+    <span
+      class="max-w-max shrink-0 basis-[4em] truncate"
+      style:flex-grow={name.length}>{name}</span
+    >
+  {:else}
+    <span class="shrink-0">{name}</span>
+  {/if}
 {/snippet}
 
 {#snippet floorGroup(placed: IsometricFloor, offset: number)}
@@ -559,15 +572,19 @@
       </p>
     {/if}
     {#if floor.kind !== "no-team" && floor.note !== null}
-      <p
-        data-floor-note
-        class="absolute rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
-        style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
-        style:left="{placed.backLeft + NOTE_INSET_PX}px"
-        style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
-      >
-        {floorNoteText(floor.note)}
-      </p>
+      <!-- Made again for each text: WebKitGTK on KDE can leave the end of a
+        longer text on the screen when the element only shrinks. -->
+      {#key floor.note}
+        <p
+          data-floor-note
+          class="absolute rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
+          style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
+          style:left="{placed.backLeft + NOTE_INSET_PX}px"
+          style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
+        >
+          {floorNoteText(floor.note)}
+        </p>
+      {/key}
     {/if}
     <p
       class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-[17px] font-semibold whitespace-nowrap text-mut"
@@ -584,7 +601,7 @@
         {@render captionName(caption.project)}
       {/if}
       <span aria-hidden="true">·</span>
-      <span class="shrink-0">{caption.agents}</span>
+      <span class="truncate">{caption.agents}</span>
       {#if caption.needsYou !== null}
         <span aria-hidden="true">·</span>
         <span class="shrink-0 text-fg" data-floor-needs-you
