@@ -73,6 +73,14 @@ function isSubsequence(wanted: string[], actual: string[]): boolean {
   return next === wanted.length;
 }
 
+/** Each run of letters of the text is in the kept text, in order. */
+function expectLetterRunsKept(text: string, kept: string): void {
+  expect(
+    isSubsequence(letterRuns(text), letterRuns(kept)),
+    `the kept text is ${JSON.stringify(kept)}`,
+  ).toBe(true);
+}
+
 type SyntaxNode = ReturnType<typeof fromMarkdown>;
 
 function htmlNodeCount(markdown: string): number {
@@ -330,14 +338,16 @@ for (const [index, text] of roundTripTexts.entries()) {
     ).toBeVisible();
 
     await editor.click();
-    await page.keyboard.press("Control+Home");
-    await page.keyboard.press("End");
+    // Not the end of the first line: a long line wraps, and its end is then
+    // right before the next word. The editor also takes a caret that jumps to
+    // the start just after the focus back to where it was.
+    await page.keyboard.press("Control+End");
     await page.keyboard.type(` ${ADDED_WORD}`);
     await save(card);
 
     const kept = await keptNote(page);
     expect(kept).toContain(ADDED_WORD);
-    expect(isSubsequence(letterRuns(text), letterRuns(kept))).toBe(true);
+    expectLetterRunsKept(text, kept);
   });
 }
 
@@ -358,7 +368,7 @@ for (const [index, text] of hostileTexts.entries()) {
     await save(card);
     const kept = await keptNote(page);
     expect(htmlNodeCount(kept)).toBe(0);
-    expect(isSubsequence(letterRuns(text), letterRuns(kept))).toBe(true);
+    expectLetterRunsKept(text, kept);
     expect(outside).toEqual([]);
   });
 }
@@ -431,7 +441,7 @@ for (const { name, plain } of HTML_PASTES) {
 
     const kept = await keptNote(page);
     expect(htmlNodeCount(kept)).toBe(0);
-    expect(isSubsequence(letterRuns(plain), letterRuns(kept))).toBe(true);
+    expectLetterRunsKept(plain, kept);
   });
 }
 
@@ -447,7 +457,7 @@ test("a clipboard with HTML and a plain text that holds HTML keeps no HTML node 
 
   const kept = await keptNote(page);
   expect(htmlNodeCount(kept)).toBe(0);
-  expect(isSubsequence(letterRuns(plain), letterRuns(kept))).toBe(true);
+  expectLetterRunsKept(plain, kept);
   expect(await page.evaluate((flag) => flag in window, HOSTILE_FLAG)).toBe(
     false,
   );
@@ -481,7 +491,7 @@ test("a drop of HTML text keeps no HTML node and every letter (0090/FR-005)", as
 
   const kept = await keptNote(page);
   expect(htmlNodeCount(kept)).toBe(0);
-  expect(isSubsequence(letterRuns(html), letterRuns(kept))).toBe(true);
+  expectLetterRunsKept(html, kept);
 });
 
 test("tag-like text that is copied in the editor and pasted again stays as it was (0090/FR-005)", async ({
