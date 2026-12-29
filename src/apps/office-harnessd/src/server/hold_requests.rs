@@ -174,6 +174,20 @@ impl HoldGateway {
         }
     }
 
+    /// Ends the hold that the office put on a CEO that the person started, and
+    /// tells the clients (0118/FR-001). A hold that the person set stays.
+    pub fn release_after_start(&self, ceo: AgentId) {
+        match self.holds.release_hold_of_office(ceo) {
+            Ok(Some(view)) => self
+                .events
+                .publish(&hold_changed_event(&self.visible_holds(view))),
+            Ok(None) => {}
+            Err(error) => self.report(&format!(
+                "the hold of a CEO that the person started was not released: {error}"
+            )),
+        }
+    }
+
     /// Drops the holds of agents that were deleted and tells the clients
     /// when any went (0007 D10). The user's `agent.delete` calls this after
     /// it succeeded, for one agent or a whole subtree.
