@@ -120,6 +120,7 @@ fn facts_named(name: &str) -> BriefingFacts {
         system_prompt: SystemPromptFacts::default(),
         persona: None,
         lead: BriefingLead::Person,
+        teams: Vec::new(),
         members: Vec::new(),
         may_direct: false,
         helper: CallHelperFacts {

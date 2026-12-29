@@ -507,3 +507,117 @@ async fn a_changed_pin_queues_nothing_and_comes_with_the_next_change() {
         office.serving.stop().await;
     }
 }
+
+/// 0068/FR-004 as 0117 changes it, 0117/SC-004: a running CEO hears of each
+/// change of a team in a note about the teams alone, and of a project only with
+/// a team in it.
+#[tokio::test]
+async fn a_running_ceo_hears_of_a_team_that_is_made_renamed_moved_and_deleted() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office.clis.add("claude", &submitting_cli(&records, "ceo"));
+    let mut client = office.client().await;
+    let ceo = client.create_agent(&office, "Boss", "claude", None).await;
+    place(&office, &ceo, Role::Ceo, None);
+    let id_of = |made: &serde_json::Value| made["id"].as_str().expect("id").to_owned();
+    let folder = office.work_path().to_owned();
+    // The first project of an office brings the memory part with it (0100).
+    let first = json!({"name": "Storefront", "folder": folder});
+    let project = id_of(&ok(&mut client, "project.create", first).await);
+    client.start(&ceo).await;
+    client.wait_for_status(&ceo, "waiting_for_input").await;
+    let at_start = client.wait_for_given_briefing(&ceo).await;
+    assert!(!at_start.to_string().contains("Your teams"), "{at_start}");
+
+    let second = json!({"name": "Docs", "folder": folder});
+    ok(&mut client, "project.create", second).await;
+    tokio::time::sleep(QUIET_SPAN).await;
+    assert!(
+        !typed(&records, "ceo").contains(UPDATE_START),
+        "a project without a team is no news for the CEO"
+    );
+
+    let team = id_of(&ok(&mut client, "team.create", json!({"name": "Web"})).await);
+    let made = "Your teams (1): Web (no project, no lead).";
+    typed_within(&records, "ceo", made, Instant::now()).await;
+    let changes = [
+        (
+            "team.rename",
+            json!({"team_id": team, "name": "Shop", "expected_name": "Web"}),
+            "Your teams (1): Shop (no project, no lead).",
+        ),
+        (
+            "team.move",
+            json!({"team_id": team, "project_id": project, "expected_project_id": null}),
+            "Your teams (1): Shop (project Storefront, no lead).",
+        ),
+        (
+            "project.rename",
+            json!({"project_id": project, "name": "Store", "expected_name": "Storefront"}),
+            "Your teams (1): Shop (project Store, no lead).",
+        ),
+        (
+            "team.delete",
+            json!({"team_id": team}),
+            "teams: none any more.",
+        ),
+    ];
+    for (request, fields, words) in changes {
+        tokio::time::sleep(SETTLE_AFTER_TYPING).await;
+        ok(&mut client, request, fields).await;
+        typed_within(&records, "ceo", words, Instant::now()).await;
+    }
+
+    let notes = typed(&records, "ceo");
+    assert_eq!(notes.matches(UPDATE_START).count(), 5, "{notes}");
+    assert_eq!(
+        notes.matches("what you were told (teams).").count(),
+        5,
+        "{notes}"
+    );
+    office.serving.stop().await;
+}
+
+/// 0117/FR-001: a new lead shows with its team, in one note with the new
+/// direct member.
+#[tokio::test]
+async fn a_team_that_gets_a_lead_shows_it_to_a_running_ceo_in_one_note() {
+    let office = Office::open().await;
+    let records = office.records_path().to_path_buf();
+    office.clis.add("claude", &submitting_cli(&records, "ceo"));
+    let mut client = office.client().await;
+    let ceo = client.create_agent(&office, "Boss", "claude", None).await;
+    place(&office, &ceo, Role::Ceo, None);
+    let team = ok(&mut client, "team.create", json!({"name": "Web"})).await;
+    client.start(&ceo).await;
+    client.wait_for_status(&ceo, "waiting_for_input").await;
+    let at_start = client.wait_for_given_briefing(&ceo).await;
+    assert!(
+        at_start
+            .to_string()
+            .contains("Your teams (1): Web (no project, no lead)."),
+        "{at_start}"
+    );
+
+    ok(
+        &mut client,
+        "agent.create",
+        json!({
+            "name": "Ivy",
+            "command": "bash",
+            "working_folder": office.work_path(),
+            "role": {"kind": "lead", "team_id": team["id"]},
+        }),
+    )
+    .await;
+
+    let words = "Your teams (1): Web (no project, lead Ivy).";
+    typed_within(&records, "ceo", words, Instant::now()).await;
+    let notes = typed(&records, "ceo");
+    assert_eq!(notes.matches(UPDATE_START).count(), 1, "{notes}");
+    assert!(
+        notes.contains("Your direct members (1): Ivy (team lead"),
+        "{notes}"
+    );
+    office.serving.stop().await;
+}
