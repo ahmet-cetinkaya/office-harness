@@ -362,7 +362,7 @@ for (const width of [360, 700, 1200]) {
     );
     await expect(caption).toHaveAttribute(
       "title",
-      `Floor 1 · ${team} · ${project} · 3 agents · 1 need you`,
+      `Floor 1 · ${team} · ${project} · 3 agents · 1 needs you`,
     );
     await expect(caption).toContainText(team);
     const box = (await caption.boundingBox())!;

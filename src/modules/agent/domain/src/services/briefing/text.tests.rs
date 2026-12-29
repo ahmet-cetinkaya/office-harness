@@ -42,6 +42,7 @@ fn lead_agent() -> BriefingFacts {
             name: "Boss".to_owned(),
             role: BriefingRole::Ceo,
         },
+        teams: Vec::new(),
         members: vec![member(1, "Bo"), member(2, "Cy")],
         may_direct: true,
         helper: helper(),
@@ -281,6 +282,7 @@ fn longest_names(name_character: char) -> BriefingFacts {
             name: name('l'),
             role: BriefingRole::Ceo,
         },
+        teams: Vec::new(),
         members: (1..=50)
             .map(|number| BriefingMember {
                 id: AgentId::from_u128(number),
@@ -701,4 +703,153 @@ fn a_change_of_the_pins_alone_never_changes_the_compared_text() {
             assert_ne!(with_pins, text);
         }
     }
+}
+
+fn team(name: &str, project: Option<&str>, lead: Option<&str>) -> BriefingTeam {
+    BriefingTeam {
+        name: name.to_owned(),
+        project: project.map(str::to_owned),
+        lead: lead.map(|name| BriefingTeamLead {
+            id: AgentId::from_u128(700),
+            name: name.to_owned(),
+        }),
+    }
+}
+
+fn ceo_with(teams: Vec<BriefingTeam>) -> BriefingFacts {
+    BriefingFacts {
+        role: BriefingRole::Ceo,
+        team: None,
+        lead: BriefingLead::Person,
+        teams,
+        ..lead_agent()
+    }
+}
+
+fn teams_line(briefing: &Briefing) -> Option<&str> {
+    let mut parts = briefing.parts.iter();
+    parts
+        .find(|part| part.name == PartName::Teams)
+        .map(|part| part.text.as_str())
+}
+
+/// 0117/FR-001, SC-001.
+#[test]
+fn a_ceo_reads_its_teams_with_their_projects_and_leads_before_its_direct_members() {
+    let briefing = build(&ceo_with(vec![
+        team("Web", Some("Storefront"), Some("Ivy")),
+        team("Helpers", None, None),
+    ]));
+
+    assert!(
+        briefing.contains(
+            "Your reports go to the person.\nYour teams (2): Web (project Storefront, lead Ivy); Helpers (no project, no lead).\nYour direct members (2):"
+        ),
+        "{briefing}"
+    );
+}
+
+/// 0117/PB-1.
+#[test]
+fn without_a_team_the_briefing_has_no_word_of_teams() {
+    for facts in [lead_agent(), ceo_with(Vec::new())] {
+        let briefing = build_briefing(&facts, &NoRedaction);
+
+        assert_eq!(teams_line(&briefing), None);
+        assert!(!briefing.text.contains("Your teams"), "{}", briefing.text);
+    }
+}
+
+/// 0117/FR-001, SC-002: no part is cut here, only the longest list ends.
+#[test]
+fn a_ceo_with_32_teams_reads_20_of_them_how_many_more_and_where_the_rest_is() {
+    let teams = (1..=32).map(|number| team(&format!("T{number}"), None, None));
+
+    let briefing = build_briefing(&ceo_with(teams.collect()), &NoRedaction);
+
+    let line = teams_line(&briefing).expect("a line of teams");
+    assert!(line.starts_with("Your teams (32): T1 (no project, no lead); T2 "));
+    assert!(
+        line.ends_with(
+            "T20 (no project, no lead); and 12 more. Ask the office who you are for the rest."
+        ),
+        "{line}"
+    );
+    assert_eq!(briefing.cut_parts, []);
+}
+
+#[test]
+fn a_team_name_shows_in_visible_form_and_with_each_secret_value_replaced() {
+    let facts = ceo_with(vec![team(
+        "Web\u{1b}[31m",
+        Some("Shop hunter2"),
+        Some("Ivy\nhunter2"),
+    )]);
+
+    let briefing = build_briefing(&facts, &ReplacingRedactor(vec![("hunter2", "KEY")]));
+
+    let line = teams_line(&briefing).expect("a line of teams");
+    assert!(!line.contains(['\u{1b}', '\n']), "{line}");
+    assert!(!line.contains("hunter2"), "{line}");
+    assert!(line.contains("project Shop [secret KEY]"), "{line}");
+}
+
+/// 0117/SC-003: the usual office, with the default guide, loses nothing.
+#[test]
+fn a_ceo_with_the_default_guide_five_teams_and_their_leads_gets_every_part_whole() {
+    let mut facts = ceo_with(
+        ["Web", "Payments", "Support", "Research", "Release"]
+            .map(|name| team(name, Some("Storefront"), Some("Marlene")))
+            .to_vec(),
+    );
+    facts.members = (1..=5).map(|number| member(number, "Marlene")).collect();
+    facts.system_prompt.default_text = Some(super::super::DEFAULT_CEO_GUIDE.to_owned());
+    facts.memory = Some(pins(3));
+
+    let briefing = build_briefing(&facts, &NoRedaction);
+
+    assert_eq!(
+        briefing.cut_parts,
+        [],
+        "{} characters",
+        briefing.text.chars().count()
+    );
+}
+
+/// 0117/PB-3: only the line of the teams goes to a session that runs.
+#[test]
+fn a_renamed_team_and_a_deleted_last_team_are_each_a_short_note() {
+    let first = build_briefing(
+        &ceo_with(vec![team("Web", None, Some("Ivy"))]),
+        &NoRedaction,
+    );
+    let renamed = build_briefing(
+        &ceo_with(vec![team("Shop", None, Some("Ivy"))]),
+        &NoRedaction,
+    );
+    let without = build_briefing(&ceo_with(Vec::new()), &NoRedaction);
+    let note = |current: &Briefing, given: &Briefing| {
+        super::super::telling(
+            current,
+            super::super::Holding::Given {
+                text: &given.text,
+                parts: &given.parts,
+            },
+        )
+    };
+
+    assert_eq!(
+        note(&renamed, &first),
+        super::super::Telling::Note(
+            "The office changed what you were told (teams). What follows replaces what you were told before about these.\nYour teams (1): Shop (no project, lead Ivy)."
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        note(&without, &renamed),
+        super::super::Telling::Note(
+            "The office changed what you were told (teams). What follows replaces what you were told before about these.\nteams: none any more."
+                .to_owned()
+        )
+    );
 }

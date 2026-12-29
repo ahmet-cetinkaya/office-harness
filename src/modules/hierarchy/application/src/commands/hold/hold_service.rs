@@ -314,12 +314,46 @@ impl HoldService {
                     .to_owned(),
                 ));
             }
-            self.store.delete_hold(scope)?;
-            state.holds.retain(|hold| hold.scope != scope);
-            HoldsView::from_holds(&state.holds)
+            self.lift(&mut state, scope)?
         };
         self.journal.released(scope);
         Ok(view)
+    }
+
+    /// Lifts the hold that the office put on `agent`, as `release_hold` does
+    /// for the user. Returns `None` when there is no such hold: a hold that
+    /// the user set stays.
+    ///
+    /// # Errors
+    /// `Storage` when the write fails, in which case the hold stays.
+    pub fn release_hold_of_office(
+        &self,
+        agent: AgentId,
+    ) -> Result<Option<HoldsView>, HierarchyApplicationError> {
+        let scope = HoldScope::Agent(agent);
+        let view = {
+            let mut state = self.locked();
+            let is_set_by_office = state
+                .holds
+                .iter()
+                .any(|hold| hold.scope == scope && hold.set_by == HoldSetter::Office);
+            if !is_set_by_office {
+                return Ok(None);
+            }
+            self.lift(&mut state, scope)?
+        };
+        self.journal.released(scope);
+        Ok(Some(view))
+    }
+
+    fn lift(
+        &self,
+        state: &mut HoldState,
+        scope: HoldScope,
+    ) -> Result<HoldsView, HierarchyApplicationError> {
+        self.store.delete_hold(scope)?;
+        state.holds.retain(|hold| hold.scope != scope);
+        Ok(HoldsView::from_holds(&state.holds))
     }
 
     /// Checks one agent action in the order of spec A10, after the caller

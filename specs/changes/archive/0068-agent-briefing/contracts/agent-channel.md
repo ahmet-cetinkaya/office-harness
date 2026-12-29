@@ -18,8 +18,11 @@ Answer:
 | `persona`    | text or `null`                          | Its persona, with its line breaks.                                                              |
 | `lead`       | `person` or object                      | `person`, or `{agent_id, name, role}` of its lead; `role` takes the same words as above.        |
 | `members`    | list                                    | All direct members that are not archived, in tree order, each `{agent_id, name, role, status}`. |
+| `teams`      | list, for a CEO only                    | All teams of the office that are not archived, each `{name, project, lead}` (0117).             |
 | `may_direct` | boolean                                 | Whether the caller may send directives: whether it has at least one member.                     |
 | `briefing`   | text                                    | The briefing that the office would give the caller now, as it is built, cut to its limit.       |
+
+In `teams`, `project` is the name of the project, or `null`, and `lead` is `{agent_id, name}`, or `null`; an answer to any other agent has no `teams` field.
 
 Every text of the answer has each stored secret value replaced by `[secret NAME]` and each control character shown as a visible symbol, the persona one line at a time so that its line breaks stay. The answer holds no agent outside the caller's lead, the caller, and its own subtree.
 

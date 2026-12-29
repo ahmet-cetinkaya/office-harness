@@ -5,16 +5,21 @@ use kernel::{AgentId, TextRedactor, visible_lines, visible_text};
 use crate::enums::AgentStatus;
 use crate::value_objects::AgentLanguage;
 
-use super::fit::{Briefing, BriefingParts, MembersPart, MemoryPart, RequestPart, fit};
+use super::fit::{Briefing, BriefingParts, MembersPart, MemoryPart, RequestPart, TeamsPart, fit};
 
 /// The most direct members that a briefing names (0068/FR-001).
 pub const MAX_LISTED_MEMBERS: usize = 20;
+
+/// The most teams that the briefing of a CEO names (0117/FR-001).
+pub const MAX_LISTED_TEAMS: usize = 20;
 
 /// The most pinned titles that a briefing can name: more never fit into the
 /// memory part, because each stands with its id.
 const MAX_LISTED_TITLES: usize = 20;
 
 const NO_TEAM: &str = "no team";
+const NO_PROJECT: &str = "no project";
+const NO_LEAD: &str = "no lead";
 const NO_MEMBERS: &str = "You have no members and cannot send directives.";
 const CANNOT_DIRECT: &str = "You cannot send directives.";
 const MEMORY_HEADING: &str =
@@ -73,6 +78,20 @@ pub struct BriefingMember {
     pub status: AgentStatus,
 }
 
+/// A team as the briefing of a CEO names it (0117/FR-001).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefingTeam {
+    pub name: String,
+    pub project: Option<String>,
+    pub lead: Option<BriefingTeamLead>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BriefingTeamLead {
+    pub id: AgentId,
+    pub name: String,
+}
+
 /// How the agent runs the call helper, and the names of the environment
 /// variables that the helper reads. Names only: the briefing has no way to
 /// carry a value of the office.
@@ -120,6 +139,9 @@ pub struct BriefingFacts {
     pub system_prompt: SystemPromptFacts,
     pub persona: Option<String>,
     pub lead: BriefingLead,
+    /// For a CEO all teams of the office that are not archived, the oldest
+    /// first; empty for any other role, which has no team below it.
+    pub teams: Vec<BriefingTeam>,
     /// The direct members that are not archived, in tree order.
     pub members: Vec<BriefingMember>,
     pub may_direct: bool,
@@ -152,6 +174,7 @@ pub fn build_briefing(facts: &BriefingFacts, redactor: &dyn TextRedactor) -> Bri
             .as_deref()
             .and_then(|text| shown_lines(text, redactor)),
         lead: lead_line(&facts.lead, &shown),
+        teams: teams_part(&facts.teams, &shown),
         members: members_part(facts, &shown),
         rules: rule_lines(facts),
         language: facts.language.map(language_line),
@@ -203,6 +226,34 @@ fn lead_line(lead: &BriefingLead, shown: &dyn Fn(&str) -> String) -> String {
             role.label()
         ),
     }
+}
+
+/// `None` without a team, so the briefing says nothing new then.
+fn teams_part(teams: &[BriefingTeam], shown: &dyn Fn(&str) -> String) -> Option<TeamsPart> {
+    if teams.is_empty() {
+        return None;
+    }
+    Some(TeamsPart {
+        heading: format!("Your teams ({}):", teams.len()),
+        names: teams
+            .iter()
+            .take(MAX_LISTED_TEAMS)
+            .map(|team| team_item(team, shown))
+            .collect(),
+        unlisted: teams.len().saturating_sub(MAX_LISTED_TEAMS),
+    })
+}
+
+fn team_item(team: &BriefingTeam, shown: &dyn Fn(&str) -> String) -> String {
+    let project = team.project.as_deref().map_or_else(
+        || NO_PROJECT.to_owned(),
+        |name| format!("project {}", shown(name)),
+    );
+    let lead = team.lead.as_ref().map_or_else(
+        || NO_LEAD.to_owned(),
+        |lead| format!("lead {}", shown(&lead.name)),
+    );
+    format!("{} ({project}, {lead})", shown(&team.name))
 }
 
 fn members_part(facts: &BriefingFacts, shown: &dyn Fn(&str) -> String) -> MembersPart {

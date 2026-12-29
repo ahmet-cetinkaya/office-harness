@@ -395,6 +395,31 @@ async fn three_short_runs_get_three_starts_and_then_a_hold_with_one_notice() {
     assert_eq!(fixture.hold_notices(GAVE_UP).await, 1);
 }
 
+/// 0118 SC-003: after the give-up the person's start ends the hold, and the
+/// next end by itself leads to a keep-awake start again.
+#[tokio::test]
+async fn after_the_give_up_the_persons_start_keeps_the_ceo_awake_again() {
+    let mut fixture = Fixture::open(RUNS_SHORT).await;
+    let mut watcher = fixture.office.client().await;
+    fixture.client.start(&fixture.ceo).await;
+    next_state_event(&mut watcher, &fixture.ceo, Some("gave_up")).await;
+    let deadline = Instant::now() + STATUS_WAIT;
+    while fixture.holds_of_ceo().await.is_empty() {
+        assert!(Instant::now() < deadline, "the office never held the CEO");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    fixture.client.start(&fixture.ceo).await;
+
+    assert_eq!(fixture.holds_of_ceo().await, Vec::<Value>::new());
+    assert_eq!(
+        fixture
+            .wait_for_kept_awake_entries(ENDED_BY_ITSELF, 4)
+            .await,
+        4
+    );
+}
+
 /// SC-004: under the office hold the start waits; after the release it runs
 /// within 10 seconds.
 #[tokio::test]

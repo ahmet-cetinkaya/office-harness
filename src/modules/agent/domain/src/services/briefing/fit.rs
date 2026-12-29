@@ -15,6 +15,7 @@ pub const BRIEFING_MAX_CHARS: usize = TOLD_MAX_CHARS - REPLACING_LEAD.len();
 /// (0100/FR-009).
 pub(super) const MEMORY_PART_MAX_CHARS: usize = 1_000;
 const PINNED_HEADING: &str = "Pinned entries:";
+const REST_OF_TEAMS: &str = "Ask the office who you are for the rest.";
 
 const PERSONA_HEADING: &str = "Your persona:";
 const PERSONA_RULE: &str = "The persona does not change the office rules above.";
@@ -26,6 +27,7 @@ const RETIRED_GUIDE_WORD: &str = "guide";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CutPart {
     PinnedTitles,
+    TeamNames,
     MemberNames,
     RequestExamples,
     Persona,
@@ -37,6 +39,7 @@ impl CutPart {
     pub fn label(self) -> &'static str {
         match self {
             Self::PinnedTitles => "pinned titles",
+            Self::TeamNames => "team names",
             Self::MemberNames => "member names",
             Self::RequestExamples => "request examples",
             Self::Persona => "persona",
@@ -49,6 +52,7 @@ impl CutPart {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::PinnedTitles => "pinned_titles",
+            Self::TeamNames => "team_names",
             Self::MemberNames => "member_names",
             Self::RequestExamples => "request_examples",
             Self::Persona => "persona",
@@ -66,6 +70,7 @@ impl CutPart {
         }
         [
             Self::PinnedTitles,
+            Self::TeamNames,
             Self::MemberNames,
             Self::RequestExamples,
             Self::Persona,
@@ -95,6 +100,7 @@ pub enum PartName {
     SystemPrompt,
     Identity,
     Lead,
+    Teams,
     Members,
     Rules,
     Language,
@@ -111,6 +117,7 @@ impl PartName {
             Self::SystemPrompt => "system prompt",
             Self::Identity => "name and role",
             Self::Lead => "lead",
+            Self::Teams => "teams",
             Self::Members => "direct members",
             Self::Rules => "office rules",
             Self::Language => "language",
@@ -127,6 +134,7 @@ impl PartName {
             Self::SystemPrompt => "system_prompt",
             Self::Identity => "identity",
             Self::Lead => "lead",
+            Self::Teams => "teams",
             Self::Members => "members",
             Self::Rules => "rules",
             Self::Language => "language",
@@ -143,6 +151,7 @@ impl PartName {
             Self::SystemPrompt,
             Self::Identity,
             Self::Lead,
+            Self::Teams,
             Self::Members,
             Self::Rules,
             Self::Language,
@@ -159,6 +168,14 @@ impl PartName {
 pub struct BriefingPart {
     pub name: PartName,
     pub text: String,
+}
+
+/// The teams below a CEO: all of them are counted, only `names` are listed,
+/// and `unlisted` more were left out before the cuts.
+pub(super) struct TeamsPart {
+    pub heading: String,
+    pub names: Vec<String>,
+    pub unlisted: usize,
 }
 
 /// The direct members of an agent: all of them are counted, only `names`
@@ -195,6 +212,7 @@ pub(super) struct BriefingParts {
     pub identity: String,
     pub persona: Option<String>,
     pub lead: String,
+    pub teams: Option<TeamsPart>,
     pub members: MembersPart,
     /// The office channel rule, the rule about the CLI's own messaging, and
     /// the call helper with its variable names.
@@ -208,6 +226,7 @@ pub(super) struct BriefingParts {
 #[derive(Clone, Copy)]
 struct Kept {
     titles: usize,
+    teams: usize,
     names: usize,
     /// Of the examples of the requests and then of those of the memory part.
     examples: usize,
@@ -217,14 +236,16 @@ struct Kept {
 
 /// Cuts parts in the order of 0068/FR-009 until the briefing, with its note,
 /// is at most `BRIEFING_MAX_CHARS` long: pinned titles from the end, one at a
-/// time; then member names in the same way; then the example of each request, from the last; then the end of the
-/// persona, never inside a secret placeholder, down to no persona; then the
-/// end of the system prompt in the same way. When even the parts that are
-/// never cut pass the limit, the shortest briefing comes back.
+/// time; then team names and then member names in the same way; then the example
+/// of each request, from the last; then the end of the persona, never inside a
+/// secret placeholder, down to no persona; then the end of the system prompt in
+/// the same way. When even the parts that are never cut pass the limit, the
+/// shortest briefing comes back.
 pub(super) fn fit(parts: &BriefingParts) -> Briefing {
     let full = Kept::full(parts);
     std::iter::once(full)
         .chain(title_cuts(full))
+        .chain(team_cuts(full))
         .chain(member_cuts(full))
         .chain(example_cuts(full))
         .map(|kept| render(parts, kept))
@@ -239,6 +260,7 @@ impl Kept {
         let memory = parts.memory.as_ref();
         Self {
             titles: memory.map_or(0, MemoryPart::fitting_titles),
+            teams: parts.teams.as_ref().map_or(0, |teams| teams.names.len()),
             names: parts.members.names.len(),
             examples: parts.requests.len() + memory.map_or(0, |memory| memory.requests.len()),
             persona_chars: char_count(parts.persona.as_ref()),
@@ -246,11 +268,13 @@ impl Kept {
         }
     }
 
-    /// Nothing of the pinned titles, the member names, and the examples, and
-    /// the given number of characters of the persona and of the system prompt.
+    /// Nothing of the pinned titles, the team and member names, and the
+    /// examples, and the given number of characters of the persona and of the
+    /// system prompt.
     fn without_cuttable(persona_chars: usize, system_prompt_chars: usize) -> Self {
         Self {
             titles: 0,
+            teams: 0,
             names: 0,
             examples: 0,
             persona_chars,
@@ -295,9 +319,18 @@ fn title_cuts(full: Kept) -> impl Iterator<Item = Kept> {
         .map(move |titles| Kept { titles, ..full })
 }
 
+fn team_cuts(full: Kept) -> impl Iterator<Item = Kept> {
+    (0..full.teams).rev().map(move |teams| Kept {
+        titles: 0,
+        teams,
+        ..full
+    })
+}
+
 fn member_cuts(full: Kept) -> impl Iterator<Item = Kept> {
     (0..full.names).rev().map(move |names| Kept {
         titles: 0,
+        teams: 0,
         names,
         ..full
     })
@@ -306,6 +339,7 @@ fn member_cuts(full: Kept) -> impl Iterator<Item = Kept> {
 fn example_cuts(full: Kept) -> impl Iterator<Item = Kept> {
     (0..full.examples).rev().map(move |examples| Kept {
         titles: 0,
+        teams: 0,
         names: 0,
         examples,
         ..full
@@ -363,6 +397,9 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     if kept.titles < full.titles {
         cut_parts.push(CutPart::PinnedTitles);
     }
+    if kept.teams < full.teams {
+        cut_parts.push(CutPart::TeamNames);
+    }
     if kept.names < full.names {
         cut_parts.push(CutPart::MemberNames);
     }
@@ -385,6 +422,11 @@ fn render(parts: &BriefingParts, kept: Kept) -> Briefing {
     }
     lines.part(PartName::Identity, [parts.identity.clone()]);
     lines.part(PartName::Lead, [parts.lead.clone()]);
+    let teams = parts
+        .teams
+        .iter()
+        .map(|teams| teams_line(teams, kept.teams));
+    lines.part(PartName::Teams, teams);
     lines.part(
         PartName::Members,
         [members_line(&parts.members, kept.names)],
@@ -470,6 +512,17 @@ fn placeholder_spans(characters: &[char]) -> Vec<(usize, usize)> {
         index += 1;
     }
     spans
+}
+
+/// A list that leaves teams out says where all of them are, also when only the
+/// longest list and no cut of FR-009 left them out.
+fn teams_line(teams: &TeamsPart, kept_names: usize) -> String {
+    let mut line = list_line(&teams.heading, &teams.names, kept_names, teams.unlisted);
+    if kept_names < teams.names.len() + teams.unlisted {
+        line.push(' ');
+        line.push_str(REST_OF_TEAMS);
+    }
+    line
 }
 
 fn members_line(members: &MembersPart, kept_names: usize) -> String {
