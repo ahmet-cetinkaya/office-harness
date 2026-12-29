@@ -496,7 +496,7 @@ test.describe("hostile text", () => {
 test.describe("reflow", () => {
   const diff = (page: Page) => page.getByRole("region", { name: "Diff" });
 
-  /** Scrolling up and down is fine; a line that is cut at its side is not. */
+  /** The line may need a scroll up or down, and it fits between the sides of the diff. */
   async function expectReadableDiff(page: Page): Promise<void> {
     const text = diff(page).getByText("second line changed");
     await text.scrollIntoViewIfNeeded();
@@ -529,6 +529,46 @@ test.describe("reflow", () => {
         .click();
 
       await expectReadableDiff(page);
+    });
+  }
+
+  for (const { name, list } of [
+    { name: SINCE_LAST_COMMIT, list: "Changed files" },
+    { name: AGAINST_BASE, list: "Files changed against the base" },
+  ]) {
+    test(`keeps the lines of the diff in place when the agent changes more files: ${name}`, async ({
+      page,
+    }) => {
+      const changeFiles = (paths: string[]) =>
+        page.evaluate(
+          ([agentId, names]) => {
+            const files = names.map((path) => ({
+              path,
+              kind: "modified" as const,
+              old_path: null,
+              secret: false,
+            }));
+            window.__mockCore.setChanges(files);
+            window.__mockCore.setComparedFiles(agentId, files);
+          },
+          [AGENT_COMPARE, paths] as const,
+        );
+      const openPath = "src/main.txt";
+      await openFileView(page, AGENT_COMPARE);
+      await page.setViewportSize(FIRST_SIZE);
+      await changeFiles([openPath]);
+      await partTab(page, "Changes").click();
+      await choice(page, name).click();
+      const rows = page.getByRole("list", { name: list }).getByRole("button");
+      await rows.click();
+      const line = diff(page).getByText("first line");
+      await expect(line).toBeVisible();
+      const place = await line.boundingBox();
+
+      await changeFiles(["src/first.txt", openPath, "src/second.txt"]);
+
+      await expect(rows).toHaveCount(3);
+      expect(await line.boundingBox()).toEqual(place);
     });
   }
 
