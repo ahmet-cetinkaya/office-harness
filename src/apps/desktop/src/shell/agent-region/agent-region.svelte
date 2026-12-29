@@ -148,7 +148,7 @@
   );
 </script>
 
-<div bind:this={root} class="h-full min-h-0">
+<div bind:this={root} class="flex h-full min-h-0 flex-1 flex-col">
   {#if windowStore.state.selectedPlace !== null}
     {@const place = windowStore.state.selectedPlace}
     {#key `${place.kind}:${place.id}`}

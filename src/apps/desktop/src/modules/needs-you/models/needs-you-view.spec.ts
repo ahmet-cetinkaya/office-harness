@@ -27,6 +27,7 @@ const item = (agentId: string, changes: Partial<NeedsYouRow> = {}) => ({
     event: "sent a report",
     wait: "waiting 1 min",
     document: null,
+    reportLine: null,
     answer: { state: "none", stateText: null },
     ...changes,
   } as NeedsYouRow,
@@ -165,6 +166,19 @@ describe("entryName", () => {
 
     expect(entryName(entry)).toBe(
       "A, project Pay, Reports, sent a report, waiting 1 min, has a document",
+    );
+  });
+
+  test("ends with the report that the item holds, also after the end of the turn", () => {
+    const [entry] = entriesOf(
+      item("a", {
+        event: "finished its turn",
+        reportLine: { kind: "done", text: "All tests pass" },
+      }),
+    );
+
+    expect(entryName(entry)).toBe(
+      "A, project Pay, Reports, finished its turn, waiting 1 min, done: All tests pass",
     );
   });
 });

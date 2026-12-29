@@ -374,6 +374,89 @@ test("a deleted agent closes the terminal with a message", async ({ page }) => {
     .toBe(true);
 });
 
+const ONE_COLUMN_HEIGHT = 600;
+const ONE_COLUMN_WIDTH = 900;
+/** More than the pause after which the terminal fits its rows to the window. */
+const REFIT_MS = 250;
+
+const rowCount = (page: Page): Promise<number> =>
+  page.locator(`${RENDERED_ROWS} > div`).count();
+
+async function lastSentRows(page: Page): Promise<number> {
+  const sizes = (await terminalRequests(page)).filter(({ kind }) =>
+    ["terminal.attach", "terminal.resize"].includes(kind),
+  );
+  return Number(sizes.at(-1)?.fields.rows);
+}
+
+/** How far the last row of the terminal ends above what hides it: the edge of
+ * the terminal or the status bar of the window. Negative when it is cut. */
+function roomBelowLastRow(page: Page): Promise<number> {
+  return page.evaluate((rows) => {
+    const bottomOf = (selector: string) =>
+      document.querySelector(selector)!.getBoundingClientRect().bottom;
+    const edge = Math.min(
+      bottomOf("[aria-label^='Live terminal of']"),
+      document
+        .querySelector("footer[data-region='status']")!
+        .getBoundingClientRect().top,
+    );
+    return Math.round(edge - bottomOf(`${rows} > div:last-child`));
+  }, RENDERED_ROWS);
+}
+
+test("a window that gets lower and goes to one column keeps the input line in view, and one that grows gives the rows back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await openTerminal(page);
+  await expect.poll(() => lastSentRows(page)).toBeGreaterThan(0);
+  const rowsBefore = await rowCount(page);
+
+  await page.setViewportSize({
+    width: ONE_COLUMN_WIDTH,
+    height: ONE_COLUMN_HEIGHT,
+  });
+  await expect.poll(() => rowCount(page)).toBeLessThan(rowsBefore);
+  expect(await roomBelowLastRow(page)).toBeGreaterThanOrEqual(0);
+  const rowsWhenLow = await rowCount(page);
+  await expect.poll(() => lastSentRows(page)).toBe(rowsWhenLow);
+
+  await page.setViewportSize({ width: ONE_COLUMN_WIDTH, height: 1000 });
+  await expect.poll(() => rowCount(page)).toBeGreaterThan(rowsBefore);
+  expect(await roomBelowLastRow(page)).toBeGreaterThanOrEqual(0);
+  const rowsWhenHigh = await rowCount(page);
+  await expect.poll(() => lastSentRows(page)).toBe(rowsWhenHigh);
+
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await expect.poll(() => rowCount(page)).toBe(rowsBefore);
+  await expect.poll(() => lastSentRows(page)).toBe(rowsBefore);
+});
+
+for (const { layout, width, height } of [
+  { layout: "one column", width: ONE_COLUMN_WIDTH, height: ONE_COLUMN_HEIGHT },
+  { layout: "two columns", width: 1100, height: 720 },
+]) {
+  test(`no height of the window cuts the last row of the terminal, ${layout}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openTerminal(page);
+
+    // The heights of more than one row, so each rest of a row comes once.
+    for (let taller = 0; taller <= 24; taller += 4) {
+      await page.setViewportSize({ width, height: height + taller });
+      // The terminal waits for the end of the size change before it fits, so
+      // an earlier look would see the rows of the size before.
+      await page.waitForTimeout(REFIT_MS);
+      expect(
+        await roomBelowLastRow(page),
+        `${taller} px taller`,
+      ).toBeGreaterThanOrEqual(0);
+    }
+  });
+}
+
 const MEDIUM_WINDOW = { width: 960, height: 600 };
 const TALL_WINDOW = { width: 1280, height: 1100 };
 

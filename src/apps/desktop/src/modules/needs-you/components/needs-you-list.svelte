@@ -196,6 +196,16 @@
                   <span class="ml-auto text-xs text-mut"
                     >{shortWait(entry.row.wait)}</span
                   >
+                  {#if entry.type === "item" && entry.row.reportLine !== null}
+                    <!-- The text is a block of its own, so that a text written
+                      from right to left is cut at its end too. -->
+                    <span class="flex w-full gap-1 text-xs" data-report-line>
+                      <span class="shrink-0">{entry.row.reportLine.kind}:</span>
+                      <span dir="auto" class="min-w-0 truncate"
+                        >{entry.row.reportLine.text}</span
+                      >
+                    </span>
+                  {/if}
                   <span class="w-full text-xs text-mut">
                     {kindName(entry)}{entry.row.document === null
                       ? ""

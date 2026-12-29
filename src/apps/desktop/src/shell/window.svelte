@@ -738,14 +738,14 @@
         class={isDetailCovering
           ? "hidden"
           : isOneRegion
-            ? "p-4"
+            ? "flex min-h-full flex-col p-4"
             : "min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-hair bg-card"}
       >
         {#if isOneRegion}
           <button
             type="button"
             onclick={() => void returnToMiddleRegion(windowStore)}
-            class="mb-3 min-h-6 rounded-md border border-line px-2.5 text-[12.5px] text-fg hover:bg-s2"
+            class="mb-3 min-h-6 self-start rounded-md border border-line px-2.5 text-[12.5px] text-fg hover:bg-s2"
           >
             Back
           </button>

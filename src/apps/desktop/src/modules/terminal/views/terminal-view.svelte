@@ -457,11 +457,15 @@
     <FailureMessage lead="The terminal has a problem." message={problem} />
   {/if}
   <div
-    bind:this={host}
     role="group"
     aria-label={`Live terminal of ${agentName}`}
-    class="min-h-96 flex-1 overflow-hidden bg-term px-3 py-2.5"
-  ></div>
+    class="relative min-h-96 flex-1 overflow-hidden bg-term"
+  >
+    <!-- The fit counts the rows from the height of the host, padding included.
+      So the host fills the box out of the flow, where its rows cannot hold the
+      box at an old height, and keeps no padding above or below them. -->
+    <div bind:this={host} class="absolute inset-x-0 inset-y-2.5 px-3"></div>
+  </div>
   <!-- One muted line under the terminal, so the terminal gets the height. -->
   <p
     id={HELP_ID}
