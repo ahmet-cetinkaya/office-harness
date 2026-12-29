@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use agent_application::common::interfaces::{InstructionsStart, Presence, PresenceQuery};
 use serde_json::Value;
 
+use super::home_folder::home_folder;
 use super::session_presence::{MAX_FIRST_LINE_BYTES, REASON_NO_HOME, REASON_TIMED_OUT};
 
 const AGENT_DIR_OPTION: &str = "--agent-dir";
@@ -35,8 +36,6 @@ const FOLDER_NAME_EDGE: &str = "--";
 const HOME_MARK: &str = "~";
 const FILE_URL_PREFIX: &str = "file://";
 const WINDOWS_SHELL_DRIVE_PREFIXES: [&str; 3] = ["/mnt/", "/cygdrive/", "/"];
-const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
-const WINDOWS_HOME_VARIABLES: [&str; 2] = ["USERPROFILE", "HOME"];
 const REASON_UNSUPPORTED_FORM: &str = "the folder value has a form that the office does not read";
 /// How long a start waits to learn whether the person has a file of added
 /// instructions.
@@ -319,20 +318,6 @@ pub(super) fn physical_folder(folder: &Path) -> Outcome<PathBuf> {
     std::path::absolute(folder)
         .map(|absolute| absolute.components().collect())
         .map_err(|error| format!("{REASON_WORKING_FOLDER_UNKNOWN}: {error}"))
-}
-
-/// The home folder as node's `os.homedir()` reads it: `USERPROFILE` first on
-/// Windows, `HOME` first elsewhere.
-fn home_folder(environment: &[(String, String)]) -> Option<PathBuf> {
-    let names = if cfg!(windows) {
-        WINDOWS_HOME_VARIABLES
-    } else {
-        HOME_VARIABLES
-    };
-    names
-        .iter()
-        .find_map(|name| variable_text(environment, name))
-        .map(PathBuf::from)
 }
 
 /// The value after the last occurrence of `option`, read as `pi` reads it:

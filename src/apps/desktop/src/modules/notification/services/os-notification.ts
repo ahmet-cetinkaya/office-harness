@@ -7,6 +7,7 @@ import {
   requestPermission,
   sendNotification,
 } from "@tauri-apps/plugin-notification";
+import { toCoreRequestError } from "../../../core/api";
 import {
   showClickNotification,
   watchNotificationClicks,
@@ -21,8 +22,16 @@ import { dataFolderPlatform } from "../../../core/connection/data-folder-place";
 export interface OsNotificationService {
   /** True when the OS may show one. Asks once, at the first use. */
   isAllowed(): Promise<boolean>;
-  /** Shows one notification, tagged with the agent it came from, if any. */
-  show(agentId: string | null, title: string, body: string): void;
+  /**
+   * Shows one notification, tagged with the agent it came from, if any. Gives
+   * the reason when the system cannot show it, and null otherwise; only Linux
+   * says so (0111/FR-004).
+   */
+  show(
+    agentId: string | null,
+    title: string,
+    body: string,
+  ): Promise<string | null>;
   /** Calls back with the agent id of a tapped notification. */
   onTap(onTapAgent: (agentId: string) => void): Promise<void>;
 }
@@ -62,11 +71,20 @@ export function createOsNotificationService(): OsNotificationService {
   return {
     isAllowed,
 
-    show(agentId: string | null, title: string, body: string): void {
-      if (!allowed) return;
+    async show(
+      agentId: string | null,
+      title: string,
+      body: string,
+    ): Promise<string | null> {
+      if (!allowed) return null;
       if (usesOwnNotifications) {
-        showClickNotification(agentId, title, body).catch(warnNotShown);
-        return;
+        try {
+          await showClickNotification(agentId, title, body);
+          return null;
+        } catch (failure) {
+          warnNotShown(failure);
+          return toCoreRequestError(failure).message;
+        }
       }
       try {
         sendNotification({
@@ -77,6 +95,7 @@ export function createOsNotificationService(): OsNotificationService {
       } catch (failure) {
         warnNotShown(failure);
       }
+      return null;
     },
 
     async onTap(onTapAgent: (agentId: string) => void): Promise<void> {

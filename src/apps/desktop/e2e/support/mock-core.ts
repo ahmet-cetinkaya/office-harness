@@ -541,6 +541,8 @@ export interface MockCoreOptions {
    * that the webview sends shows in `calls` as `plugin:notification|notify`.
    * Left out, the browser's own notification object stays, as before. */
   osNotifications?: boolean;
+  /** Why the desktop shows no notification, on the way of the Linux app (0111). */
+  notificationFailure?: string | null;
   /** True makes the clipboard plugin refuse to read and write, as a system
    * without a clipboard does (0038). It works when left out. */
   clipboardRefused?: boolean;
@@ -943,6 +945,8 @@ declare global {
       };
       /** Taps an OS notification of the agent, as the notification plugin reports it. */
       pushNotificationTap(agentId: string): void;
+      /** Makes the desktop refuse each notification with this reason, or show them again. */
+      setNotificationFailure(reason: string | null): void;
       /** Creates one notification, as the bridge does, with its event. */
       notify(
         agentName: string,
@@ -5280,7 +5284,10 @@ export async function installMockCore(
             });
           }
           pushTemplatesChanged();
-          return { templates: structuredClone(office.templates) };
+          // As the real server: only the new ones; the event holds the whole list.
+          return {
+            templates: structuredClone(office.templates.slice(-entries.length)),
+          };
         }
         case "agent.worktree_info": {
           const repository = repositoryOf(fields);
@@ -6962,6 +6969,8 @@ export async function installMockCore(
           // The way of the Linux app (0111): one call shows a notification, and
           // a channel gives the agent of each click.
           case "show_click_notification":
+            if (mock.notificationFailure != null)
+              throw mock.notificationFailure;
             calls.push({ command: "plugin:notification|notify", args });
             return undefined;
           case "watch_notification_clicks": {
@@ -7282,6 +7291,9 @@ export async function installMockCore(
           release: () => {
             for (const resolve of heldLists.splice(0)) resolve();
           },
+        },
+        setNotificationFailure: (reason: string | null) => {
+          mock.notificationFailure = reason;
         },
         pushNotificationTap: (agentId: string) => {
           notificationClickChannels.forEach((id) => send(id, agentId));

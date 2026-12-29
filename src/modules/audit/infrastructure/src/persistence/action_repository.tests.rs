@@ -314,3 +314,32 @@ fn a_board_card_delete_keeps_its_title_and_shows_for_the_agent_that_made_it() {
         Some("Fix the login test")
     );
 }
+
+#[test]
+fn replaced_words_change_nothing_else_of_an_entry() {
+    let repository = repository();
+    let agent_id = AgentId::generate();
+    let mut refused = record(
+        agent_id,
+        ActionKind::Directive,
+        ActionResult::Failed("no agent marker-1".to_owned()),
+    );
+    refused.detail = Some("use marker-1 and marker-1".to_owned());
+    refused.actor_label = Some("nightly marker-1".to_owned());
+    let refused = repository.append(&refused).expect("append");
+    let plain = record(agent_id, ActionKind::Start, ActionResult::Ok);
+    let plain = repository.append(&plain).expect("append");
+    let replace = |text: &str| text.replace("marker-1", "[secret A]");
+
+    assert_eq!(repository.replace_words(&replace).expect("replace"), 1);
+
+    let mut expected = refused;
+    expected.record.result = ActionResult::Failed("no agent [secret A]".to_owned());
+    expected.record.detail = Some("use [secret A] and [secret A]".to_owned());
+    expected.record.actor_label = Some("nightly [secret A]".to_owned());
+    assert_eq!(
+        repository.list_for_agent(agent_id).expect("list"),
+        [expected, plain]
+    );
+    assert_eq!(repository.replace_words(&replace).expect("replace"), 0);
+}

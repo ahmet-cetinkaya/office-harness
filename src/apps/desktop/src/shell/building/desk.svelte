@@ -65,6 +65,11 @@
       : "border-plate-line bg-plate text-fg",
   );
   // The ring lies outside the plate, so that the plate keeps its 34 px.
+  // The bold status of a desk that needs the person is the widest one: up to
+  // 114 px in a wide system font. The plate has room for it, and with its ring
+  // it stays in the 144 px of a desk column.
+  const plateInset = $derived(desk.hasNeedsYou ? "px-0.5" : "px-2");
+  const glyphGap = $derived(desk.hasNeedsYou ? "gap-0.5" : "gap-1");
   const ringTone = $derived(
     desk.hasNeedsYou
       ? "outline-2 outline-offset-2 outline-acc-ring outline-dashed"
@@ -154,7 +159,7 @@
     tabindex={isTabStop ? 0 : -1}
     aria-label={accessibleName(facts)}
     aria-current={isSelected ? "true" : undefined}
-    class="flex w-max max-w-35 min-w-24 scroll-mt-(--pinned-height,0px) flex-col items-center gap-0.5 rounded-md p-1 text-xs text-fg hover:bg-glass"
+    class="flex w-max max-w-35 min-w-24 scroll-mt-(--pinned-height,0px) flex-col items-center gap-0.5 rounded-md px-[3px] py-1 text-xs text-fg hover:bg-glass"
     onfocus={() => {
       isFocused = true;
       onfocusdesk(desk.agentId);
@@ -193,7 +198,7 @@
       </span>
     {/if}
     <span
-      class="flex h-[34px] w-max max-w-full min-w-[91px] flex-col rounded-[5px] border px-2 text-left leading-4 {plateTone} {ringTone}"
+      class="flex h-[34px] w-max max-w-full min-w-[91px] flex-col rounded-[5px] border {plateInset} text-left leading-4 {plateTone} {ringTone}"
       data-sign={desk.hasNeedsYou ? "ring" : undefined}
     >
       <span class="flex min-w-0 items-center gap-1 font-mono font-semibold">
@@ -213,7 +218,7 @@
           <span class="shrink-0">{desk.tag}</span>
         {/if}
       </span>
-      <span class="flex items-center gap-1 whitespace-nowrap {statusTone}">
+      <span class="flex items-center {glyphGap} whitespace-nowrap {statusTone}">
         <svg
           class="shrink-0"
           width={GLYPH_SIZE}
@@ -226,7 +231,7 @@
         >
           <path d={statusGlyphPath(desk.agent.status)} />
         </svg>
-        <span data-plate-status>{desk.status}</span>
+        <span class="min-w-0 truncate" data-plate-status>{desk.status}</span>
       </span>
     </span>
   </button>
