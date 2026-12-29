@@ -20,7 +20,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - An agent whose persona or briefing holds the sign-in words of its CLI is not ended as "not signed in".
 - An agent program that leaves a helper process running does not block the start of agents.
 - A Model and a Thinking level field in every form that sets the command of an agent or a template, for Claude Code, Codex, Antigravity CLI, OpenCode, and Pi. The Model list shows what the installed CLI offers, or, for Claude Code, the names that the app knows and those that your office uses. A pick writes the option into the command, so each start uses it.
-- An exact status for Claude Code and Codex agents, read from the status hooks of the CLI when you turn on the status hook setting. When a Codex agent cannot use the hooks, its details show the reason. For other CLIs the office reads the status from the terminal.
+- An exact status for Claude Code and Codex agents, read from the status hooks of the CLI. This is on by default, and you can turn it off in the settings. When a Codex agent cannot use the hooks, its details show the reason. For other CLIs the office reads the status from the terminal.
 - An OpenCode agent works on a server of its own, inside its session. This needs OpenCode 2.2.5 or newer.
 - Sleep for idle agents, with one key to wake them. An asleep agent also wakes when a directive or a report comes to it.
 - A CEO that stays awake: the office starts it again after a restart of the server or when its CLI ends by itself, and puts it on hold with a notice after three short runs. You can turn this off for each CEO.
@@ -44,7 +44,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 
 - A "Needs you" list for agents that wait for input, ask for permission, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
 - An agent can explain a question or a request in Needs you with a Markdown or HTML document, and offer up to four short answers to pick from. Needs you shows the list and the chosen item on one screen, grouped by project, with filters, and shows a document over the whole window when you want to read it. The document is drawn without scripts and without network.
-- A question of an agent stays in Needs you until you answer it.
+- A question that an agent sends you stays in Needs you when you open the agent, until you answer or dismiss it.
 - On Linux, a click on a notification opens the agent and brings the window to the front when your desktop permits it; otherwise the desktop marks the window. When a notification cannot be shown there, Needs you says so with the reason.
 - A report with several lines shows its lines in Needs you.
 - Directives from you or from a parent agent to a running agent. The office types them only when no question shows on the screen and no text of yours waits at the input line. You can see, withdraw, and edit waiting directives, and they survive a restart.
@@ -52,7 +52,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - Reports from agents to you or to their parent, and a task line on each agent row that shows the last task it was given. Each task goes into its own CLI session.
 - Rename the current session of an agent in its session list. CEO and team lead agents can rename the sessions of the agents below them, also while those work, unless you chose the name. Claude Code, Codex, OpenCode, and Pi show the new name in their own session lists. Claude Code tells its model when a name comes from you, not when it comes from an agent.
 - When you rename the session of a Claude Code agent, Claude Code gets the name as soon as the agent is free, and the line of the session says when a name comes.
-- A CEO or team lead agent can run its part of the office: it creates and moves agents and teams, and asks you in Needs you before it archives, deletes, or grants anything or changes the folder of a project. One switch turns this off.
+- A CEO agent can run the office: it creates and moves agents and teams. CEO and team lead agents ask you in Needs you before they archive, delete, or grant anything, and a CEO also before it changes the folder of a project. One switch turns this off. A team lead agent creates agents only in its own team.
 - The action record names the agent that moved an agent or a team, not you.
 - A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, for a CEO also the teams of the office, and how to use the office channel. Write a persona for an agent, and read the briefing that it got in its Details tab. A custom command gets no briefing, except `gemini`, which the office knows.
 - When a persona, a lead, or a team changes, a running agent gets a short note with only what changed, not its whole briefing again.
