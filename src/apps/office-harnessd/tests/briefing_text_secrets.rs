@@ -280,6 +280,47 @@ async fn a_store_that_opens_after_a_locked_start_counts_at_the_first_save() {
     office.serving.stop().await;
 }
 
+/// Every stored line of the action record, without its words.
+fn record_lines(office: &Office) -> Vec<(i64, String, i64)> {
+    let connection = database(office);
+    let mut statement = connection
+        .prepare("SELECT id, action, at FROM audit_actions ORDER BY id")
+        .expect("statement");
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+#[tokio::test]
+async fn a_saved_secret_leaves_the_lines_of_the_record_written_before_it() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let agent_id = expert(&mut client, &office, "Ana").await;
+    database(&office)
+        .execute(
+            "INSERT INTO audit_actions (actor, target_agent_id, action, result, at, detail) \
+             VALUES ('user', ?1, 'directive', ?2, 5, ?2), ('office', NULL, 'hold', 'ok', 6, ?2)",
+            params![agent_id, text_with_value()],
+        )
+        .expect("earlier lines");
+    let earlier = record_lines(&office);
+
+    assert_eq!(save(&mut client, NAME, VALUE).await["ok"], true);
+
+    let mut later = record_lines(&office);
+    let (_, change, _) = later.pop().expect("the change of the secret");
+    assert_eq!(change, "secret_change");
+    assert_eq!(later, earlier);
+    let details = recorded_details(&office);
+    assert_eq!(details.matches(&replaced_text()).count(), 2, "{details}");
+    assert!(details.contains("2 texts changed"), "{details}");
+    let bytes = data_folder_bytes(&office.serving.office.config.data_folder);
+    assert!(!contains(&bytes, VALUE));
+    office.serving.stop().await;
+}
+
 /// The result that the action record shows for the last change of a secret.
 fn last_secret_change_result(office: &Office) -> String {
     database(office)

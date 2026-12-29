@@ -1,0 +1,36 @@
+
+
+  ┃
+  ┃  1. blue
+  ┃  2. green
+  ┃
+
+     OK
+
+     Build · model · 141ms · 83.3 tok/s
+
+  ┃
+  ┃  Make the file /work/x-opencode
+  ┃
+
+  ┃
+  ┃  ⠋ touch /work/x-opencode
+  ┃
+
+     Press ctrl+b to move running work to the background
+
+
+
+
+
+
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  $ touch /work/x-opencode
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject             ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃
+

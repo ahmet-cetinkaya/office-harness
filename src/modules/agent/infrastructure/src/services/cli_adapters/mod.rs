@@ -12,6 +12,7 @@ mod codex_sessions;
 mod command_builder;
 mod gemini;
 mod generic;
+mod home_folder;
 mod opencode;
 mod opencode_model;
 mod opencode_server;

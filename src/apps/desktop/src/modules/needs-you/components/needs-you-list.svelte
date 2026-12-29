@@ -26,6 +26,8 @@
     screen: NeedsYouScreen;
     /** Why the jump has no keys, while another shortcut holds them. */
     jumpOffText: string | null;
+    /** What the person must know about the system notifications, one line each. */
+    notificationNotices: readonly string[];
     /** The agents of the office, for the character before each name. */
     agents: readonly Agent[];
     character: Snippet<[Agent]>;
@@ -39,6 +41,7 @@
     entries,
     screen,
     jumpOffText,
+    notificationNotices,
     agents,
     character,
     shortWait,
@@ -103,6 +106,9 @@
     {#if jumpOffText !== null}
       <p class="px-3 pt-2 text-ui text-fg">{jumpOffText}</p>
     {/if}
+    {#each notificationNotices as notice (notice)}
+      <p class="px-3 pt-2 text-ui break-words text-fg">{notice}</p>
+    {/each}
     {#if entries.length === 0}
       <p class="px-3 pt-2 text-ui text-mut">{EMPTY_TEXT}</p>
     {:else}

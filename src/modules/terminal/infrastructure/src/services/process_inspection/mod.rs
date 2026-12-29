@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use terminal_application::common::interfaces::{ProcessHandle, ProcessInspector, ReadError};
 
+mod outside_programs;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod pid_handle;
 #[cfg(target_os = "linux")]
@@ -25,6 +26,8 @@ mod proc_reader;
 mod sysinfo_reader;
 #[cfg(windows)]
 mod windows_handle;
+
+pub use outside_programs::runs_outside_this_program;
 
 /// Most processes one walk reports, so a runaway fork tree or a huge process
 /// table cannot make a read slow or the list unbounded.

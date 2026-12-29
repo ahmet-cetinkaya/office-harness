@@ -1,0 +1,36 @@
+
+
+
+
+
+
+❯ 1. blue
+  2. green
+
+● OK
+
+✻ Cooked for 0s · done 5:02 PM
+
+❯ Make the file /work/x
+
+  Did not run 1 call
+  ⎿  $ touch /work/x
+  ⎿  Interrupted · What should Claude do instead?
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+
+  ❯ 1. Default (recommended) ✔  Use the default model (currently Model) · $4/$20 per Mtok
+    2. Model                     Model · For complex work and everyday tasks · $4/$20 per Mtok
+    3. Model                    Model · For your toughest challenges · $8/$40 per Mtok
+    4. Model                   Model · Most efficient for simpler tasks · $2/$10 per Mtok
+    5. Model                    Model · Fastest for quick answers · $0.10/$0.50 per Mtok
+                                ($0.50/$2.50 for prompts over 100k)
+
+  ◐ Medium effort (default) ←/→ to adjust
+
+  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel

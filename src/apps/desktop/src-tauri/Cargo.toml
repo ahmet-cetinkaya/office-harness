@@ -54,6 +54,10 @@ sysinfo.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 
+# A bus of its own for the tests of the session bus.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", features = ["p2p"] }
+
 # The Dock icon on macOS needs one AppKit call that is unsafe (0071), so this
 # crate may use unsafe code where it says why. The other workspace lints
 # apply unchanged.

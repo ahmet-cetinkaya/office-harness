@@ -5,6 +5,12 @@ use terminal_domain::value_objects::{ScreenView, TerminalSize};
 
 const LINE_BREAK: &str = "\r\n";
 const ENTER_ALTERNATE_SCREEN: &str = "\x1b[?1049h";
+const LEAVE_ALTERNATE_SCREEN: &str = "\x1b[?1049l";
+const ESCAPE: char = '\x1b';
+const DEFAULT_LOOK: &str = "\x1b[m";
+/// A row that scrolled away keeps the width that the terminal had then, so it
+/// is read to its own end and not to the width of now.
+const WHOLE_ROW: u16 = u16::MAX;
 /// The longest last line the agent list receives; the full text stays in the
 /// terminal.
 const LAST_LINE_CHARS: usize = 200;
@@ -164,10 +170,51 @@ impl ScreenEmulator {
         text.into_bytes()
     }
 
+    /// The whole output as finished lines, for a run that is over: the rows
+    /// that scrolled away, then the screen, with no cursor move in them. So
+    /// they read right at any width, while the output itself is drawn for the
+    /// width that the terminal had. The screen of a full-screen program comes
+    /// after the lines from before that program. Nothing can follow in this
+    /// emulator, because it leaves the full-screen program.
+    pub fn finished_lines(&mut self) -> Vec<u8> {
+        let mut program_screen = String::new();
+        if self.parser.screen().alternate_screen() {
+            program_screen = self.screen_lines();
+            self.parser.process(LEAVE_ALTERNATE_SCREEN.as_bytes());
+        }
+        let mut lines = self.scrolled_rows(finished_rows);
+        lines.push_str(&self.screen_lines());
+        lines.push_str(&program_screen);
+        lines.into_bytes()
+    }
+
+    /// The rows of the screen down to the last one that shows anything.
+    fn screen_lines(&self) -> String {
+        let screen = self.parser.screen();
+        let shown_rows = screen
+            .rows(0, screen.size().1.get())
+            .enumerate()
+            .filter(|(_, text)| !text.trim().is_empty())
+            .last()
+            .map_or(0, |(row, _)| row + 1);
+        finished_rows(screen, shown_rows)
+    }
+
     /// The rows above the screen, oldest first, each ended by a line break so
     /// the client's own scrollback receives them.
     fn scrollback_text(&mut self) -> String {
-        let width = self.size.columns().get();
+        self.scrolled_rows(|screen, count| {
+            screen
+                .rows_formatted(0, WHOLE_ROW)
+                .take(count)
+                .flat_map(|row| [row, LINE_BREAK.to_owned()])
+                .collect()
+        })
+    }
+
+    /// The text of the rows above the screen, oldest first. `text_of` gives
+    /// it for the first rows of a screen whose view stands on them.
+    fn scrolled_rows(&mut self, text_of: impl Fn(&vt100::Screen, usize) -> String) -> String {
         let page = usize::from(self.size.rows().get());
         let screen = self.parser.screen_mut();
         let mut remaining = screen.scrollback_len();
@@ -177,15 +224,29 @@ impl ScreenEmulator {
             // of the view are the oldest rows not yet collected.
             screen.set_scrollback(remaining);
             let take = remaining.min(page);
-            for row in screen.rows_formatted(0, width).take(take) {
-                text.push_str(&row);
-                text.push_str(LINE_BREAK);
-            }
+            text.push_str(&text_of(screen, take));
             remaining -= take;
         }
         screen.set_scrollback(0);
         text
     }
+}
+
+/// The first `count` rows in view as lines of their own look. A line that the
+/// width had broken into rows is one line again.
+fn finished_rows(screen: &vt100::Screen, count: usize) -> String {
+    let mut text = String::new();
+    for (index, row) in (0..).zip(screen.rows_formatted(0, WHOLE_ROW).take(count)) {
+        text.push_str(&row);
+        // The next row starts from the default look.
+        if row.contains(ESCAPE) {
+            text.push_str(DEFAULT_LOOK);
+        }
+        if !screen.row_wrapped(index) {
+            text.push_str(LINE_BREAK);
+        }
+    }
+    text
 }
 
 #[cfg(test)]
