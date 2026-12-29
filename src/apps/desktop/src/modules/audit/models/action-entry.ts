@@ -24,6 +24,20 @@ const ACTION_TEXT: Record<string, string> = {
   stop: "Stopped",
   delete: "Deleted",
   new_task: "Started a new task",
+  team_create: "Created a team",
+  team_delete: "Deleted a team",
+  directive: "Got a directive",
+  refused: "Refused a request",
+  dismiss: "Dismissed from Needs you",
+  references: "Got file references",
+  briefing_given: "Got its briefing",
+  briefing_update_given: "Got a change of its briefing",
+  persona_change: "Changed the persona",
+  system_prompt_change: "Changed the system prompt",
+  system_prompt_restore: "Restored the default system prompt",
+  expert_mode_on: "Turned on Expert mode",
+  expert_mode_off: "Turned off Expert mode",
+  guide_change: "Changed the CEO guide",
   continue: "Continued a session",
   task_text: "Changed the task text",
   hold: "Put on hold",
@@ -182,6 +196,29 @@ export function actorText(actor: string, label?: string | null): string {
 
 export function resultText(result: string): string {
   return result === ACTION_OK ? "Succeeded" : `Failed: ${result}`;
+}
+
+/** The actions that start the program of an agent. */
+const START_ACTIONS: readonly string[] = [
+  "start",
+  "new_task",
+  "continue",
+  "wake",
+];
+
+/**
+ * Why the last start of an agent failed; null when it succeeded or when the
+ * agent was never started. The entries are oldest first.
+ */
+export function failedStartReason(
+  entries: readonly ActionEntry[],
+): string | null {
+  const lastStart = entries
+    .filter(({ action }) => START_ACTIONS.includes(action))
+    .at(-1);
+  return lastStart === undefined || lastStart.result === ACTION_OK
+    ? null
+    : visibleDetail(lastStart.result);
 }
 
 /** Adds an entry that is not in the list yet, newest last. */

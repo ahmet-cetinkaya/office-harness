@@ -725,6 +725,9 @@ async function confirmByKeys(
     name: button,
     exact: typeof button === "string",
   });
+  // The button waits for the count of the memory notes. Before that it takes no
+  // focus, and Enter would press Cancel.
+  await expect(confirm).toBeEnabled();
   await confirm.focus();
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);

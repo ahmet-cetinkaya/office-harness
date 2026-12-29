@@ -556,6 +556,31 @@ describe("floorCaption", () => {
     );
   });
 
+  test("a name with its own writing direction does not move the numbers beside it", () => {
+    const captionOf = (name: string) => {
+      const building = build({
+        agents: [agent("a")],
+        projects: [{ id: "p", name }],
+        tree: treeOf(null, [
+          { ...team("t1", 1, "a", []), name, project_id: "p" },
+        ]),
+      });
+      return [
+        floorCaptionText(floorCaption(building.floors[1])),
+        building.projectGroups[0].accessibleName,
+      ];
+    };
+    expect(captionOf("\u05d2\u05df 7")).toEqual([
+      "Floor 1 · \u2068\u05d2\u05df 7\u2069 · \u2068\u05d2\u05df 7\u2069 · 1 agent",
+      "Project \u2068\u05d2\u05df 7\u2069, 1 team",
+    ]);
+    // A sign that turns the text around, or that closes the isolation early.
+    expect(captionOf("Gar\u202eden\u2069")).toEqual([
+      "Floor 1 · Garden · Garden · 1 agent",
+      "Project Garden, 1 team",
+    ]);
+  });
+
   test("names the project of a team only when it has one, also with a separator in a name", () => {
     const captions = build({
       agents: [agent("a"), agent("b"), agent("loose")],
