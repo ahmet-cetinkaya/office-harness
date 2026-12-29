@@ -42,6 +42,7 @@ const IDLE_TICK: Duration = Duration::from_millis(50);
 /// The stop grace time of a sleep, which is no setting (0018/SC-002).
 const STOP_GRACE: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(25);
+const WAIT_LIMIT: Duration = Duration::from_secs(45);
 
 /// The HTTP status of a report that the office took.
 const REPORT_TAKEN: u16 = 200;
@@ -51,6 +52,8 @@ const UP: &str = "\x1b[A";
 const ENTER: &str = "\r";
 const CLEAR_LINE: &str = "\x15";
 const HALF_A_LINE: &str = "half a line";
+/// The wait reason of a directive that only the line of the person holds.
+const UNSENT_LINE: &str = "unsent_person_text";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Session {
@@ -269,6 +272,25 @@ impl Row {
         reasons
     }
 
+    /// Waits until the office names the line of the person as what holds each
+    /// directive. A slow machine ends the turn and the question late, so a
+    /// fixed time would measure the machine.
+    async fn wait_until_only_the_line_holds(&mut self) {
+        let deadline = Instant::now() + WAIT_LIMIT;
+        loop {
+            let reasons = self.wait_reasons().await;
+            let is_question_gone = !self
+                .members
+                .iter()
+                .any(|member| self.question_stands(member));
+            if is_question_gone && reasons.iter().all(|reason| reason == UNSENT_LINE) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "{reasons:?}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     async fn count_asleep(&mut self) -> usize {
         let listed = self.client.ask("agent.list", json!({})).await;
         let agents = listed["result"].as_array().expect("agents");
@@ -352,17 +374,12 @@ async fn assert_text_holds_directives(session: Session, typed: Typed, release: &
         row.send_directives(&lead).await;
     }
 
-    // With no report the turn seems to go on until the quiet period.
-    let ends_like = if typed.unreported_end {
-        Session::Estimated
-    } else {
-        session
-    };
-    let deadline = nothing_else_holds_after(ends_like) + DELIVERY_LIMIT;
-    assert_eq!(row.delivered_by(deadline).await, 0);
+    row.wait_until_only_the_line_holds().await;
+    tokio::time::sleep(DELIVERY_LIMIT).await;
+    assert_eq!(row.delivered(), 0);
     let reasons = row.wait_reasons().await;
     assert!(
-        reasons.iter().all(|reason| reason == "unsent_person_text"),
+        reasons.iter().all(|reason| reason == UNSENT_LINE),
         "{reasons:?}"
     );
 
