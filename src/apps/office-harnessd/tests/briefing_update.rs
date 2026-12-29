@@ -558,7 +558,7 @@ async fn a_running_ceo_hears_of_a_team_that_is_made_renamed_moved_and_deleted() 
         ),
         (
             "team.delete",
-            json!({"team_id": team}),
+            json!({"team_id": team, "confirm": true}),
             "teams: none any more.",
         ),
     ];
