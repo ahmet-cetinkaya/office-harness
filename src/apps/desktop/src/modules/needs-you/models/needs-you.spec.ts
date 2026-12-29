@@ -178,12 +178,28 @@ describe("reports", () => {
       1_000,
     );
 
-    expect(row.reportText).toBe("done: All tests pass");
+    expect(row.reportLine).toEqual({ kind: "done", text: "All tests pass" });
     expect(row.label).toBe("Ada, sent a report: done, waiting 0 s");
   });
 
-  test("a row without a report has no report text", () => {
-    expect(rowOf(item(), "Ada", null, 1_000).reportText).toBeNull();
+  test("a row without a report has no report line", () => {
+    expect(rowOf(item(), "Ada", null, 1_000).reportLine).toBeNull();
+  });
+
+  test("a long report of several lines is one shortened line with its breaks as spaces", () => {
+    const text = `Both parts are done.\n\n${"The program runs. ".repeat(40)}`;
+    const row = rowOf(
+      item({ kind: "waiting_for_input", report: { ...report, text } }),
+      "Ada",
+      null,
+      1_000,
+    );
+
+    expect(row.reportLine?.text).toStartWith(
+      "Both parts are done. The program runs. ",
+    );
+    expect(row.reportLine?.text).toEndWith("…");
+    expect(row.reportLine!.text.length).toBeLessThan(text.length);
   });
 
   test("the report stays on the row when a later event changes the kind", () => {
@@ -195,7 +211,7 @@ describe("reports", () => {
     );
 
     expect(row.event).toBe("failed: exit 2");
-    expect(row.reportText).toBe("done: All tests pass");
+    expect(row.reportLine).toEqual({ kind: "done", text: "All tests pass" });
   });
 });
 
