@@ -16,6 +16,8 @@ const DESKTOP = { width: 1280, height: 720 };
 // Longer than the hold of 300 ms, so the press becomes a drag.
 const HOLD_WAIT_MS = 450;
 const MOVE_STEPS = 6;
+// A clock pauses only at a time that is still to come.
+const CLOCK_LEAD_MS = 10_000;
 const WRITE_BUDGET_MS = 3_000;
 // Far enough below the strip that the pointer is outside it.
 const OUTSIDE_STRIP_PX = 200;
@@ -278,10 +280,15 @@ test.describe("view tab reorder (0082)", () => {
     page,
   }) => {
     const { x, y } = await centerOf(viewTab(page, "Tasks"));
+    // The time of the page stands still, so a slow machine does not hold the
+    // press at its place for longer than the hold time.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + CLOCK_LEAD_MS);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + PAST_SLOP_PX, y, { steps: MOVE_STEPS });
-    await page.waitForTimeout(HOLD_WAIT_MS);
+    await page.clock.runFor(HOLD_WAIT_MS);
+    await page.clock.resume();
     await expect(draggedTabs(page)).toHaveCount(0);
     await aimAt(page, viewTab(page, "Office"), "before");
     await expect(dropIndicator(page)).toHaveCount(0);
