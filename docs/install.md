@@ -17,7 +17,7 @@ Each release also has the file `SHA256SUMS`. To check a download on Linux, put t
 The installers are not signed. Your OS can warn you when you open them. Use an installer only if you built it yourself or got it from a source that you trust.
 
 - **Linux, deb:** run `sudo apt install ./<file>.deb`.
-- **Linux, AppImage:** run `chmod +x <file>.AppImage`, then start the file.
+- **Linux, AppImage:** run `chmod +x <file>.AppImage`, then start the file. An AppImage adds nothing to the application menu, so the desktop can show a plain icon for the app and its notifications. To add the menu entry, run `./<file>.AppImage --appimage-extract 'usr/share/*'`, copy the folders `applications` and `icons` from `squashfs-root/usr/share/` into `~/.local/share/`, and set `Exec=` in `office-harness.desktop` to the full path of the AppImage.
 - **macOS:** open the `.dmg` and move the app to the Applications folder. macOS can refuse to open an app that is not signed. If it does, open System Settings, go to Privacy & Security, and choose the option to open the app anyway.
 - **Windows:** start the `.exe`. Windows SmartScreen can show a "Windows protected your PC" notice for an unsigned installer. Choose "More info", then "Run anyway".
 
