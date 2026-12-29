@@ -19,7 +19,7 @@ Why this priority: it is one of the first questions of a new user, and the answe
 Independent test: make a team, read the briefing of the CEO; rename the team while the CEO runs, read what the CEO gets.
 
 - **S1:** Given two teams, one with a project and a lead, When the CEO starts, Then its briefing names both, the project, and the lead.
-- **S2:** Given a running CEO, When the person makes, renames, moves, or deletes a team, Then the CEO gets a note about its teams alone.
+- **S2:** Given a running CEO in an office with a project, When the person makes, renames, moves, or deletes a team, Then the CEO gets a note about its teams alone.
 - **S3:** Given 32 teams, When the CEO starts, Then its briefing names 20, says how many more there are, and says where all of them are.
 
 ## Requirements
@@ -54,12 +54,13 @@ No new view and no new state. The Briefing section of the Details tab shows the 
 - **SC-001:** The briefing of a CEO with 2 teams names 2 of 2 teams, 1 of 1 project, and 1 of 1 lead in the exact line of FR-001.
 - **SC-002:** With 32 teams it names 20, says "and 12 more", and the answer to "who am I" holds 32 of 32.
 - **SC-003:** With the default CEO guide, 5 teams, and their 5 leads, 0 parts are cut.
-- **SC-004:** For a running CEO, each of 5 changes (a team made, renamed, moved, its project renamed, deleted) gives 1 note that holds the line of the teams and no other part.
+- **SC-004:** For a running CEO in an office with a project, each of 5 changes (a team made, renamed, moved, its project renamed, deleted) gives 1 note that holds the line of the teams and no other part.
 
 ## Edge cases
 
 - The last team is deleted or archived: the note says "teams: none any more.".
 - A project without a team is not named. The CEO reads all projects with the request that reads the structure.
+- In an office without a project, the first team brings the memory part too (0100), and deleting the last one takes it away: the note then holds both parts.
 - A team gets a lead: the teams and the direct members change together, in one note.
 - A team whose lead is archived is archived itself (0044) and is not named.
 - An update of the app: a CEO whose session is continued gets the line at its next start, as any change of its briefing.
