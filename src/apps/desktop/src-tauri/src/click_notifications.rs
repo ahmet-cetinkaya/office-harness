@@ -17,11 +17,13 @@ use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::{Message, Type};
 use zbus::zvariant::Value;
 
+use crate::desktop_entry::DESKTOP_ENTRY;
 use crate::session_bus;
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
-const APP_NAME: &str = "office-harness-desktop";
+/// The packages name the icon after the program file.
+const APP_ICON: &str = "office-harness-desktop";
 const WINDOW_LABEL: &str = "main";
 /// The action of a click on the notification itself, and its unused label.
 const CLICK_ACTION: [&str; 2] = ["default", ""];
@@ -115,13 +117,13 @@ impl ClickNotifications {
             Some(SERVICE),
             "Notify",
             &(
-                APP_NAME,
+                DESKTOP_ENTRY,
                 0_u32,
-                APP_NAME,
+                APP_ICON,
                 title,
                 body,
                 CLICK_ACTION.as_slice(),
-                HashMap::<&str, Value<'_>>::new(),
+                HashMap::from([("desktop-entry", Value::from(DESKTOP_ENTRY))]),
                 DEFAULT_TIME,
             ),
         )?;

@@ -52,6 +52,7 @@
     },
     "linux": {
       "deb": {
+        "desktopTemplate": "packaging/office-harness.desktop.hbs",
         "files": {
           "/usr/share/office-harness/apparmor/office-harnessd": "packaging/apparmor/office-harnessd"
         },
