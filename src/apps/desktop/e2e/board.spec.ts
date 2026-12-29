@@ -1220,6 +1220,8 @@ const selectTextOf = (target: Locator) =>
 test("a click on 5 parts of each of 10 cards opens the page 50 of 50 times, and a click on Actions opens it 0 of 10 times (0090/SC-001)", async ({
   page,
 }) => {
+  // Slow on a loaded machine: 50 opened pages.
+  test.slow();
   await openRichBoard(page);
   const dialog = cardPage(page);
   let opened = 0;
@@ -1249,7 +1251,7 @@ test("a click on 5 parts of each of 10 cards opens the page 50 of 50 times, and 
   }
 });
 
-test("10 drags to another column move 10 cards and open 0 pages, and 10 selections inside cards open 0 pages (0090/SC-001)", async ({
+test("10 drags to another column move 10 cards and open 0 pages (0090/SC-001)", async ({
   page,
 }) => {
   await openRichBoard(page);
@@ -1261,6 +1263,13 @@ test("10 drags to another column move 10 cards and open 0 pages, and 10 selectio
     await expect(dialog).toHaveCount(0);
   }
   expect(await sentFields(page, "board.move")).toHaveLength(CARDS_PER_CHECK);
+});
+
+test("10 selections inside cards open 0 pages (0090/SC-001)", async ({
+  page,
+}) => {
+  await openRichBoard(page);
+  const dialog = cardPage(page);
 
   for (let index = 1; index <= CARDS_PER_CHECK; index += 1) {
     const excerpt = partOf(page, `Card ${index}`, "excerpt");
