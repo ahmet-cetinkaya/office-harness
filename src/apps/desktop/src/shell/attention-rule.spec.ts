@@ -53,7 +53,10 @@ async function attentionEvent(state: WindowState, isFocused: boolean) {
   const shown: string[] = [];
   const os: OsNotificationService = {
     isAllowed: async () => true,
-    show: (_agentId, _title, body) => shown.push(body),
+    show: async (_agentId, _title, body) => {
+      shown.push(body);
+      return null;
+    },
     onTap: async () => {},
   };
   const needsYou = createNeedsYouController(client);
