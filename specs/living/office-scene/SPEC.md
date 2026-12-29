@@ -389,7 +389,7 @@ The Office view orders its floors by the age of the teams, so the teams of one p
 | Project group | The floors of the teams of one project. A team without a project is in no group.                            |
 | Project frame | The softly tinted ground with round corners under a project group, with the project label at its top.       |
 | Project label | The name of the project.                                                                                    |
-| Caption       | The line of text under a floor, for example "Floor 4 · Payments · Garden Planner · 3 agents · 1 need you".  |
+| Caption       | The line of text under a floor, for example "Floor 4 · Payments · Garden Planner · 3 agents · 1 needs you". |
 | Name board    | The board on the back wall of a team floor that shows the team and its project as if written with a marker. |
 
 ### User stories
