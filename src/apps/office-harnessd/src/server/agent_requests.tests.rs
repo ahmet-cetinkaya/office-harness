@@ -50,6 +50,39 @@ fn a_stop_or_a_delete_still_runs_while_the_server_stops() {
     assert!(!refused_while_stopping("agent.delete", true));
 }
 
+fn request_of(kind: &str) -> Request {
+    Request {
+        id: 1,
+        kind: kind.to_owned(),
+        fields: serde_json::Map::new(),
+    }
+}
+
+/// 0118/FR-001: only these end the hold that the office put on a CEO.
+#[test]
+fn only_an_accepted_start_of_the_person_counts_as_one() {
+    let accepted = Response::success(1, json!({}));
+    let refused = Response::failure(1, ErrorCode::Conflict, "the agent runs already");
+    let agent = AgentId::from_uuid_text("00000000-0000-4000-8000-000000000001").expect("agent id");
+
+    for kind in STARTING_REQUESTS {
+        let start = request_of(kind);
+        assert!(
+            is_accepted_start_by_person(&start, &accepted, Actor::User),
+            "{kind}"
+        );
+        assert!(!is_accepted_start_by_person(&start, &refused, Actor::User));
+        for other in [Actor::Office, Actor::Agent(agent)] {
+            assert!(
+                !is_accepted_start_by_person(&start, &accepted, other),
+                "{kind}"
+            );
+        }
+    }
+    let stop = request_of("agent.stop");
+    assert!(!is_accepted_start_by_person(&stop, &accepted, Actor::User));
+}
+
 fn set_setting(key: &str, value: &str) -> (Request, Response) {
     let request = Request {
         id: 1,

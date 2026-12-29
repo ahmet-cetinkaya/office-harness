@@ -22,6 +22,7 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
+| 0007/FR-006 | 0118 | Change 0007, Requirements |
 | 0007/FR-007 | 0026, 0030, 0035, 0037, 0074, 0090, 0100, 0102, 0107 | Change 0007, Requirements |
 | 0007/FR-009 | 0026, 0030, 0035, 0037, 0074, 0100 | Change 0007, Requirements |
 | 0007/FR-010 | 0025 | Change 0007, Requirements |
@@ -30,7 +31,7 @@ Modified requirements:
 Changes of other capabilities that this file names:
 
 - 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
-- 0088: [CEO keep-awake](../ceo-keep-awake/SPEC.md)
+- 0088, 0118: [CEO keep-awake](../ceo-keep-awake/SPEC.md)
 - 0074, 0102: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0003: [Agent panel](../agent-panel/SPEC.md)
 - 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
@@ -53,7 +54,7 @@ With 0002, agents create agents, start and stop them, start new tasks, and send 
 - **0007/FR-003** (US2): THE SYSTEM SHALL let the user hold and release one agent from the desktop app.
 - **0007/FR-004** (US2): WHILE an agent is on hold, THE SYSTEM SHALL refuse every agent-made action taken by that agent or one of its descendants, and every agent-made action whose target is that agent or one of its descendants, with the reason that the agent is on hold.
 - **0007/FR-005** (US1, US2): WHILE the office or an agent is on hold, THE SYSTEM SHALL keep every agent's terminal and CLI running, deliver the user's typing, and carry out the user's own actions from the desktop app as without a hold.
-- **0007/FR-006** (US1, US2): THE SYSTEM SHALL keep the office hold and every agent hold across server and machine restarts until the user releases it.
+- **0007/FR-006** (US1, US2): THE SYSTEM SHALL keep the office hold and every agent hold across server and machine restarts until the user releases it or, for a hold that the office set on a CEO, starts that CEO (0118/FR-001). (modified by 0118)
 - **0007/FR-007** (US3): IF an agent's agent-made action would exceed one of the rate limits in the table under Assumption A3, with the row added by 0015, the row added by 0026, the row added by 0030, the row added by 0035, the row added by 0074, and the row added by 0100, THEN THE SYSTEM SHALL refuse the action with a reason that names the limit and its value, counting each kept board change by an agent, each kept comment, each kept attachment, and each copy of an attachment that an agent gets from a card (0090), each kept schedule change by an agent, each kept definition change of an agent by an agent (0037), and each kept structure change by an agent, each kept rename of a session by an agent (0102), each kept change of CLI settings by an agent, each request for a confirmed action (0074), and each memory write (0100) as one action, except one that 0107/FR-002 refuses, and a read of the board, of a card, of schedules, of the structure, or of the memory as none. (modified by 0026, 0030, 0035, 0037, 0074, 0090, 0100, 0102, 0107)
 - **0007/FR-008** (US3): WHEN an agent is refused by a rate limit for the third time within 60 seconds, THE SYSTEM SHALL put that agent on hold and notify the user once, naming the agent.
 - **0007/FR-009** (US3): THE SYSTEM SHALL let the user change each rate limit in the office settings, the limit of reads of secrets by one agent (`limit_secret_reads_per_agent`) and the limit of board changes by one agent (`limit_board_changes_per_agent`), the limit of schedule changes by one agent (`limit_schedule_changes_per_agent`), the limit of structure changes by one agent (`limit_structure_changes_per_agent`, 1 to 100), the limit of memory writes by one agent (1 to 100), and the cap of agent-made schedules per agent (`limit_schedules_per_agent`, 1 to 50) included, and SHALL apply a changed value to the next agent-made action, the limit of creates by one agent included, which also counts each kept definition change of an agent by an agent (0037). (modified by 0026, 0030, 0035, 0037, 0074, 0100)
@@ -120,4 +121,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0102-session-rename - 2026-12-23 - modified 0007/FR-007; the change itself is folded into [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0107-needs-you-documents - 2026-12-27 - modified 0007/FR-007; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0100-project-team-memory - 2026-12-27 - modified 0007/FR-007 and 0007/FR-009 (one row added to the rate limits); its own requirements are in [Memory of projects and teams](../project-team-memory/SPEC.md)
+- 0118-start-ends-office-hold - 2026-12-29 - modified 0007/FR-006; its own requirements are in [CEO keep-awake](../ceo-keep-awake/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
