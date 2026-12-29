@@ -724,6 +724,8 @@ declare global {
        * writes would change them; `diffs` sets the text of a diff by path.
        */
       setChanges(files: ChangedFile[], diffs?: Record<string, string>): void;
+      /** The files that the comparison of this agent with its base answers from now on. */
+      setComparedFiles(agentId: string, files: ChangedFile[]): void;
       /** The last commit of the changes answer is now this id (0091/D15). */
       setHead(commitId: string): void;
       /** The faked first-run setup of 0078. */
@@ -7194,6 +7196,10 @@ export async function installMockCore(
               content_base64: btoa(String.fromCharCode(...bytes)),
             };
           }
+        },
+        setComparedFiles: (agentId: string, files: ChangedFile[]) => {
+          const answer = mock.files.comparisons[agentId];
+          if (typeof answer !== "string") answer.files = files;
         },
         setHead: (commitId: string) => {
           mock.files.commits[0] = { ...mock.files.commits[0], id: commitId };

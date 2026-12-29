@@ -238,7 +238,7 @@
 
 <!-- The header and the terminal sit flush with the card's edges, as in the
   mockup; the other tabs keep a padding of their own. -->
-<div class="flex h-full min-h-0 flex-col">
+<div class="flex min-h-0 flex-1 flex-col">
   <AgentHeader
     {agent}
     isStopping={office.stoppingAgentIds.has(agent.id)}

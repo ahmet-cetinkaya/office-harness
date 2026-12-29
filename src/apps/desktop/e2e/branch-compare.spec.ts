@@ -26,6 +26,9 @@ import { agentTreeRow } from "./support/window-fixtures";
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
 const ZOOMED_200_PERCENT = { width: 640, height: 720 };
+/** The size that the app opens with; the agent region stands beside the parts. */
+const FIRST_SIZE = { width: 1100, height: 720 };
+const WIDE = { width: 1600, height: 900 };
 const FILE_VIEW_PARTS = "File view parts";
 const SINCE_LAST_COMMIT = "Since last commit";
 const AGAINST_BASE = "Against base";
@@ -491,6 +494,121 @@ test.describe("hostile text", () => {
 });
 
 test.describe("reflow", () => {
+  const diff = (page: Page) => page.getByRole("region", { name: "Diff" });
+
+  /** The line may need a scroll up or down, and it fits between the sides of the diff. */
+  async function expectReadableDiff(page: Page): Promise<void> {
+    const text = diff(page).getByText("second line changed");
+    await text.scrollIntoViewIfNeeded();
+    await expect(text).toBeInViewport();
+    const [textBox, diffBox] = await Promise.all([
+      text.boundingBox(),
+      diff(page).boundingBox(),
+    ]);
+    expect(textBox!.x).toBeGreaterThanOrEqual(diffBox!.x);
+    expect(textBox!.x + textBox!.width).toBeLessThanOrEqual(
+      diffBox!.x + diffBox!.width,
+    );
+  }
+
+  for (const { name, list } of [
+    { name: SINCE_LAST_COMMIT, list: "Changed files" },
+    { name: AGAINST_BASE, list: "Files changed against the base" },
+  ]) {
+    test(`shows the text of a change beside an agent at the first size of the window: ${name}`, async ({
+      page,
+    }) => {
+      await openFileView(page, AGENT_COMPARE);
+      await page.setViewportSize(FIRST_SIZE);
+      await partTab(page, "Changes").click();
+      await choice(page, name).click();
+
+      await page
+        .getByRole("list", { name: list })
+        .getByRole("button", { name: /src\/main\.txt/ })
+        .click();
+
+      await expectReadableDiff(page);
+    });
+  }
+
+  for (const { name, list } of [
+    { name: SINCE_LAST_COMMIT, list: "Changed files" },
+    { name: AGAINST_BASE, list: "Files changed against the base" },
+  ]) {
+    test(`keeps the lines of the diff in place when the agent changes more files: ${name}`, async ({
+      page,
+    }) => {
+      const changeFiles = (paths: string[]) =>
+        page.evaluate(
+          ([agentId, names]) => {
+            const files = names.map((path) => ({
+              path,
+              kind: "modified" as const,
+              old_path: null,
+              secret: false,
+            }));
+            window.__mockCore.setChanges(files);
+            window.__mockCore.setComparedFiles(agentId, files);
+          },
+          [AGENT_COMPARE, paths] as const,
+        );
+      const openPath = "src/main.txt";
+      await openFileView(page, AGENT_COMPARE);
+      await page.setViewportSize(FIRST_SIZE);
+      await changeFiles([openPath]);
+      await partTab(page, "Changes").click();
+      await choice(page, name).click();
+      const rows = page.getByRole("list", { name: list }).getByRole("button");
+      await rows.click();
+      const line = diff(page).getByText("first line");
+      await expect(line).toBeVisible();
+      const place = await line.boundingBox();
+
+      await changeFiles(["src/first.txt", openPath, "src/second.txt"]);
+
+      await expect(rows).toHaveCount(3);
+      expect(await line.boundingBox()).toEqual(place);
+    });
+  }
+
+  test("shows the text of a commit beside an agent at the first size of the window", async ({
+    page,
+  }) => {
+    await openFileView(page, AGENT_COMPARE);
+    await page.setViewportSize(FIRST_SIZE);
+    await partTab(page, "History").click();
+    await page
+      .getByRole("list", { name: "Commits" })
+      .getByRole("button")
+      .nth(1)
+      .click();
+    await page
+      .getByRole("region", { name: "Commit details" })
+      .getByRole("button", { name: /src\/main\.txt/ })
+      .click();
+
+    await expectReadableDiff(page);
+  });
+
+  test("keeps the list beside the diff where the part is wide", async ({
+    page,
+  }) => {
+    await openFileView(page, AGENT_COMPARE);
+    await page.setViewportSize(WIDE);
+    await partTab(page, "Changes").click();
+    const list = page.getByRole("list", { name: "Changed files" });
+    await list.getByRole("button", { name: /src\/main\.txt/ }).click();
+    await expect(diff(page)).toBeVisible();
+
+    const [listBox, diffBox] = await Promise.all([
+      list.boundingBox(),
+      diff(page).boundingBox(),
+    ]);
+    expect(diffBox!.x).toBeGreaterThan(listBox!.x + listBox!.width);
+    expect(diffBox!.width).toBeGreaterThan(listBox!.width);
+  });
+
   test("hides no text of the header or the list at 200 percent zoom", async ({
     page,
   }) => {

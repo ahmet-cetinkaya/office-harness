@@ -98,9 +98,6 @@
         {formatLoadedAt(readAt)}
       </p>
     {/if}
-    {#if liveStatus !== null}
-      <p class="shrink-0 text-mut">{liveStatus}</p>
-    {/if}
     <Button size="compact" variant="secondary" onclick={fileView.refresh}
       >Refresh</Button
     >
@@ -109,6 +106,10 @@
       launch={launchEditor}
       folder={editorFolderOf(projectFolder, view.root)}
     />
+    <!-- The line has its place without a text too: a press in the diff pauses
+      the updates, and the text of the pause must not move the lines. It stays in
+      every part, so that the names of the parts below keep their place. -->
+    <p class="min-h-lh w-full text-mut">{liveStatus}</p>
   </div>
 
   <div
@@ -134,11 +135,13 @@
     {/each}
   </div>
 
+  <!-- A list and its detail stand side by side by the width of this panel: the
+    agent region takes a part of the window. In a low window the view scrolls. -->
   <div
     role="tabpanel"
     id={`${uid}-panel`}
     aria-labelledby={`${uid}-tab-${view.tab}`}
-    class="flex min-h-0 flex-1 flex-col"
+    class="@container flex min-h-112 flex-1 flex-col"
   >
     {#if view.tab === "files"}
       <!-- Stacked at every width: the 500 px agent card has no room for two columns. -->

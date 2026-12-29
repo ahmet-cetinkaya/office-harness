@@ -106,7 +106,7 @@
 <div
   role="group"
   aria-label={`Archived agent ${agent.name}`}
-  class="flex h-full min-h-0 flex-col"
+  class="flex min-h-0 flex-1 flex-col"
 >
   <ArchivedHeader {agent} {placeText} />
   {#if failure !== null}

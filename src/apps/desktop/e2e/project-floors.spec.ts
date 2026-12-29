@@ -263,12 +263,67 @@ test("the Floors list sets a project apart by a ground without a line, and by a 
   await expect(group).toHaveCSS("border-top-width", "1px");
 });
 
-const expectAgentsCountWhole = async (caption: Locator) =>
-  expect(
-    await caption
-      .getByText("3 agents", { exact: true })
-      .evaluate((element) => element.scrollWidth <= element.clientWidth),
-  ).toBe(true);
+/** The room that a caption keeps for a cut name: three wide letters and the ellipsis. */
+const SMALLEST_NAME_EM = 4;
+/** The letters of the font of this machine, and those of a wide system font. */
+const LETTER_SPACINGS = ["normal", "1.5px"];
+
+/** Checks what holds for the caption with every font, as each has other widths. */
+async function expectCaptionFits(
+  caption: Locator,
+  names: string[],
+): Promise<void> {
+  const fit = await caption.evaluate(
+    (element, { names, smallestNameEm }) => {
+      const partOf = (text: string) =>
+        [...element.children].find((part) => part.textContent === text)!;
+      const widthOf = (part: Element) => part.getBoundingClientRect().width;
+      const wholeWidthOf = (part: Element) => {
+        const text = document.createRange();
+        text.selectNodeContents(part);
+        return text.getBoundingClientRect().width;
+      };
+      // A part of a pixel is rounding, not a cut.
+      const isCut = (part: Element) => wholeWidthOf(part) - widthOf(part) >= 1;
+      const context = document.createElement("canvas").getContext("2d")!;
+      const floorEnd = element.getBoundingClientRect().right;
+      return {
+        floorEnd,
+        roomEnd: floorEnd - parseFloat(getComputedStyle(element).paddingRight),
+        captionEnd: element
+          .querySelector("[data-floor-needs-you]")!
+          .getBoundingClientRect().right,
+        isAgentsCountCut: isCut(partOf("3 agents")),
+        names: names.map((name) => {
+          const part = partOf(name);
+          const style = getComputedStyle(part);
+          context.font = style.font;
+          context.letterSpacing = style.letterSpacing;
+          return {
+            isCut: isCut(part),
+            shownWidth: widthOf(part),
+            readableWidth: context.measureText(`${name.slice(0, 3)}…`).width,
+            smallestWidth: smallestNameEm * parseFloat(style.fontSize),
+          };
+        }),
+      };
+    },
+    { names, smallestNameEm: SMALLEST_NAME_EM },
+  );
+
+  expect(fit.captionEnd).toBeLessThanOrEqual(fit.floorEnd);
+  // Nothing is cut while there is room beside it.
+  if (fit.isAgentsCountCut || fit.names.some(({ isCut }) => isCut)) {
+    expect(fit.captionEnd).toBeGreaterThanOrEqual(fit.roomEnd - 1);
+  }
+  for (const { shownWidth, readableWidth, smallestWidth } of fit.names) {
+    expect(shownWidth).toBeGreaterThanOrEqual(readableWidth);
+    // The names give way first: a cut count leaves them only the least room.
+    if (fit.isAgentsCountCut) {
+      expect(shownWidth).toBeCloseTo(smallestWidth, 0);
+    }
+  }
+}
 
 for (const width of [360, 700, 1200]) {
   test(`SC-003: at ${width} px the caption cuts only two long names and keeps a part of both`, async ({
@@ -314,35 +369,12 @@ for (const width of [360, 700, 1200]) {
     const needsYou = (await caption
       .locator("[data-floor-needs-you]")
       .boundingBox())!;
-    expect(needsYou.x + needsYou.width).toBeLessThanOrEqual(box.x + box.width);
     expect(needsYou.height).toBeLessThanOrEqual(box.height);
-    await expectAgentsCountWhole(caption);
-    // The width of the first 3 letters and the ellipsis of each name.
-    for (const name of [team, project]) {
-      const { shown, readable } = await caption
-        .getByText(name, { exact: true })
-        .evaluate((element) => {
-          const context = document.createElement("canvas").getContext("2d")!;
-          context.font = getComputedStyle(element).font;
-          const start = `${element.textContent!.slice(0, 3)}…`;
-          return {
-            shown: element.getBoundingClientRect().width,
-            readable: context.measureText(start).width,
-          };
-        });
-      expect(shown).toBeGreaterThanOrEqual(readable);
+    for (const letterSpacing of LETTER_SPACINGS) {
+      await page.addStyleTag({
+        content: `[data-floor-caption] { letter-spacing: ${letterSpacing} }`,
+      });
+      await expectCaptionFits(caption, [team, project]);
     }
-
-    // The letters of a wide system font: the caption stays in its width.
-    await page.addStyleTag({
-      content: "[data-floor-caption] { letter-spacing: 1.5px }",
-    });
-    const wide = await caption.evaluate((element) => ({
-      end: element.getBoundingClientRect().right,
-      needsYouEnd: element
-        .querySelector("[data-floor-needs-you]")!
-        .getBoundingClientRect().right,
-    }));
-    expect(wide.needsYouEnd).toBeLessThanOrEqual(wide.end);
   });
 }

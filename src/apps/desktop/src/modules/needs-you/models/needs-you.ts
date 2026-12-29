@@ -81,6 +81,13 @@ export const NEEDS_YOU_GROUPS: readonly {
   { id: "exited", name: "Exited" },
 ];
 
+/** What a row of the list shows of the report that its item holds. */
+export interface ReportLine {
+  kind: string;
+  /** The text on one shortened line, in visible form. */
+  text: string;
+}
+
 /** One row of the section: the item with the words the desktop writes. */
 export interface NeedsYouRow {
   agentId: string;
@@ -88,8 +95,8 @@ export interface NeedsYouRow {
   agentName: string;
   projectName: string | null;
   event: string;
-  /** "<report kind>: <report text>" when the item holds a report. */
-  reportText: string | null;
+  /** Stays while a later event, as the end of the turn, changes `event`. */
+  reportLine: ReportLine | null;
   wait: string;
   viewKind: ViewKind;
   /** The report that the detail shows whole; null for an office-made item. */
@@ -419,6 +426,14 @@ function wakeTextOf(answer: ItemAnswer): string | null {
   return `${WAKE_TEXT_PREFIX}${text}`;
 }
 
+/** A line break shows as a space in the list (0015/FR-003). */
+function reportLineOf(report: ItemReport): ReportLine {
+  return {
+    kind: visibleText(report.kind),
+    text: taskLine(report.text.trim().replace(/\s+/gu, " ")),
+  };
+}
+
 function fieldDescriptionOf(report: ItemReport | null, now: number): string {
   if (report === null) return NO_QUOTE_DESCRIPTION;
   return `Answers the ${visibleText(report.kind)} report of ${quotedTimeText(report.at, now)}: ${taskLine(report.text)}`;
@@ -470,7 +485,7 @@ export function rowOf(
     agentName,
     projectName,
     event,
-    reportText: report === null ? null : `${report.kind}: ${report.text}`,
+    reportLine: report === null ? null : reportLineOf(report),
     wait,
     viewKind: viewKindOf({
       kind: item.kind,
