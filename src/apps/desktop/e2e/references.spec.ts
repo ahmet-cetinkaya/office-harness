@@ -16,6 +16,8 @@ import {
 } from "./support/window-fixtures";
 
 const DESKTOP = { width: 1440, height: 900 };
+/** A small desktop window: a long file that is still at its top fills only a part of it. */
+const SMALL_DESKTOP = { width: 1100, height: 720 };
 const PHONE = { width: 360, height: 800 };
 const ADA = "11111111-2222-4333-8444-555555555555";
 const TAB_NAME = "Ada files, no project";
@@ -136,6 +138,35 @@ const numberCell = (region: Locator, row: number): Locator =>
   region.locator(`tr[data-row-index="${row}"] [data-number]`).first();
 const addReferenceButton = (page: Page): Locator =>
   page.getByRole("button", { name: "Add reference" });
+const cursorRow = (region: Locator): Locator =>
+  region.locator('tr[data-cursor="true"]');
+
+async function expectCursorAboveBar(
+  page: Page,
+  region: Locator,
+): Promise<void> {
+  const barTop = (await addReferenceButton(page).boundingBox())?.y ?? 0;
+  await expect
+    .poll(async () => {
+      const box = await cursorRow(region).boundingBox();
+      return (box?.y ?? Infinity) + (box?.height ?? 0);
+    })
+    .toBeLessThanOrEqual(barTop);
+}
+
+/** The last whole row whose number the mouse reaches: neither cut nor under the bar. */
+const lastRowUnderPointer = (region: Locator): Promise<number> =>
+  region.evaluate((element) => {
+    const edge = element.getBoundingClientRect().top + element.clientHeight;
+    return [...element.querySelectorAll("tr")].findLastIndex((row) => {
+      const { bottom } = row.getBoundingClientRect();
+      const number = row.querySelector("[data-number]");
+      if (number === null || bottom > edge) return false;
+      const { x, y, width, height } = number.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return hit?.closest("tr") === row;
+    });
+  });
 
 async function middleOf(locator: Locator): Promise<{ x: number; y: number }> {
   const box = await locator.boundingBox();
@@ -182,6 +213,25 @@ async function openDiff(
     .getByRole("button", { name: new RegExp(path.replace(".", "\\.")) })
     .click();
   await expect(diffRegion(page)).toBeVisible();
+}
+
+/** Opens a diff with more lines than its region shows. */
+async function openLongDiff(page: Page): Promise<void> {
+  const path = "src/main.txt";
+  await openWorkspace(page);
+  await openDiff(page, path, {
+    files: [{ path, kind: "modified", old_path: null, secret: false }],
+    diffs: {
+      [path]: [
+        `@@ -1,${LONG_FILE_LINES} +1,${LONG_FILE_LINES} @@`,
+        ...Array.from(
+          { length: LONG_FILE_LINES },
+          (_, index) => ` line ${index + 1}`,
+        ),
+        "",
+      ].join("\n"),
+    },
+  });
 }
 
 /** Shows another diff and this one again, which ends the line cursor of the table. */
@@ -509,16 +559,94 @@ test.describe("US3 and SC-004: take line references", () => {
       for (let press = 0; press < SCREEN_OF_LINES; press += 1) {
         await page.keyboard.press("Shift+ArrowDown");
       }
-      const cursorBottom = async () => {
-        const box = await region
-          .locator('tr[data-cursor="true"]')
-          .boundingBox();
-        return (box?.y ?? Infinity) + (box?.height ?? 0);
-      };
-      const barTop = (await addReferenceButton(page).boundingBox())?.y ?? 0;
-      await expect.poll(cursorBottom).toBeLessThanOrEqual(barTop);
+      await expectCursorAboveBar(page, region);
     });
   }
+
+  for (const size of [SMALL_DESKTOP, PHONE]) {
+    test(`a press and Add reference move no line of a long file at its top, ${size.width} by ${size.height}`, async ({
+      page,
+    }) => {
+      await openWorkspace(page);
+      await page.evaluate(
+        (text) => window.__mockCore.writeFile("notes.txt", text),
+        numberedLines("note", LONG_FILE_LINES),
+      );
+      await openFileTab(page, "notes.txt");
+      await page.setViewportSize(size);
+      const cell = numberCell(fileContent(page), 4);
+      await expect(cell).toBeInViewport({ ratio: 1 });
+      const start = await middleOf(cell);
+
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await expect(addReferenceButton(page)).toBeInViewport({ ratio: 1 });
+      expect(await middleOf(cell)).toEqual(start);
+      await page.mouse.up();
+
+      await addReferenceButton(page).click();
+      await expect(addReferenceButton(page)).toHaveCount(0);
+      await expect(fileContent(page)).toBeFocused();
+      expect(await middleOf(cell)).toEqual(start);
+    });
+
+    test(`a drag to the last line in view of a long diff ends at that line, ${size.width} by ${size.height}`, async ({
+      page,
+    }) => {
+      await openLongDiff(page);
+      await page.setViewportSize(size);
+      const region = diffRegion(page);
+      await region.scrollIntoViewIfNeeded();
+      const lastRow = await lastRowUnderPointer(region);
+      const start = await middleOf(numberCell(region, Math.floor(lastRow / 2)));
+      const end = await middleOf(numberCell(region, lastRow));
+
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(end.x, end.y, { steps: 5 });
+      for (let move = 1; move <= 5; move += 1) {
+        await page.mouse.move(end.x + move, end.y);
+      }
+      await page.mouse.up();
+
+      await expect(cursorRow(region)).toHaveAttribute(
+        "data-row-index",
+        String(lastRow),
+      );
+    });
+
+    test(`the bar covers no line that the keys reach in a long diff, ${size.width} by ${size.height}`, async ({
+      page,
+    }) => {
+      await openLongDiff(page);
+      await page.setViewportSize(size);
+      const region = diffRegion(page);
+      await numberCell(region, 1).click();
+
+      for (let press = 0; press < SCREEN_OF_LINES; press += 1) {
+        await page.keyboard.press("Shift+ArrowDown");
+      }
+
+      await expectCursorAboveBar(page, region);
+    });
+  }
+
+  test("the names of the parts stay in place from one part to the next", async ({
+    page,
+  }) => {
+    await openWorkspace(page);
+    await workspaceTab(page).click();
+    const parts = page.getByRole("tablist", { name: "File view parts" });
+    await expect(treeItem(page, "notes.txt")).toBeVisible();
+    const place = await parts.boundingBox();
+
+    for (const name of ["Changes", "History", "Files"]) {
+      const part = parts.getByRole("tab", { name, exact: true });
+      await part.click();
+      await expect(part).toHaveAttribute("aria-selected", "true");
+      expect(await parts.boundingBox()).toEqual(place);
+    }
+  });
 
   test("S4: the tray moves, notes, and removes references", async ({
     page,

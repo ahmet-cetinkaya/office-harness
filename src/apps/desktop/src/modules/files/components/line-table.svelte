@@ -105,11 +105,16 @@
     );
   }
 
+  // A list that is taller than the view would jump to its edge on focus.
+  function focusInPlace(): void {
+    region?.focus({ preventScroll: true });
+  }
+
   function add(references: LineReference[]): void {
     if (references.length === 0) return;
     onadd(references);
     held = { cursor: current.cursor, selection: null };
-    region?.focus();
+    focusInPlace();
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -132,7 +137,9 @@
   }
 
   // A press on a number starts the selection; the default action would start a
-  // text selection and move the focus off the region.
+  // text selection and move the focus off the region. From the press to the end
+  // of the drag nothing scrolls: the pointer is on the row, and a list that
+  // moves would put another row under it.
   function onPointerdown(event: PointerEvent): void {
     const isNumber =
       event.target instanceof Element &&
@@ -141,17 +148,15 @@
     if (!isSelectable || !isNumber || index === null) return;
     if (event.button !== PRIMARY_BUTTON) return;
     event.preventDefault();
-    region?.focus();
+    focusInPlace();
     isDragging = true;
-    // The pointer is on the row, so nothing scrolls: a list that moves here
-    // would put another row under the pointer before the drag begins.
     held = pressRow(rows, current, index, event.shiftKey);
   }
 
   function onPointermove(event: PointerEvent): void {
     const index = rowIndexOf(event.target);
     if (!isDragging || index === null || index === current.cursor) return;
-    update(dragTo(rows, current, index));
+    held = dragTo(rows, current, index);
   }
 
   // The pause of a live read lasts as long as the selection does.
@@ -256,19 +261,23 @@
     </table>
   </div>
   {#if isSelectable}
-    <!-- The bar has its place before the first press, so that a selection moves
-      no line, and it sticks to the edge of the view while a long file scrolls
-      behind it. -->
+    <!-- The bar has its place before the first press and stays one line high in a
+      narrow column, so that a selection moves no line. It sticks to the edge of
+      the view while a long file scrolls behind it. -->
     <div
-      class="sticky bottom-0 flex min-h-9 shrink-0 items-center gap-3 rounded-b-md border border-t-0 border-hair bg-card px-2"
+      class="sticky bottom-0 flex h-9 shrink-0 items-center gap-3 rounded-b-md border border-t-0 border-hair bg-card px-2"
     >
       {#if selection !== null}
-        <Button
-          size="compact"
-          onclick={() => add(referencesOf(rows, selection))}
-          >Add reference</Button
+        <span class="shrink-0 whitespace-nowrap">
+          <Button
+            size="compact"
+            onclick={() => add(referencesOf(rows, selection))}
+            >Add reference</Button
+          >
+        </span>
+        <span aria-hidden="true" class="min-w-0 truncate text-ui text-mut"
+          >{announcement}</span
         >
-        <span aria-hidden="true" class="text-ui text-mut">{announcement}</span>
       {/if}
     </div>
   {/if}
