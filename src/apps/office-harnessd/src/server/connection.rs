@@ -326,6 +326,16 @@ async fn answer_request(
             response: state.protection.handle(&request),
             snapshot_frame: None,
         },
+        Some(request) if ProtectionGateway::looks_for_a_service(&request.kind) => {
+            let protection = state.protection.clone();
+            let responses = responses.clone();
+            tokio::spawn(async move {
+                let answer = protection.shared_service(request).await.encode();
+                // The connection may be gone by now.
+                let _ = responses.send(answer).await;
+            });
+            return Ok(());
+        }
         Some(request) if HoldGateway::accepts(&request.kind) => {
             let holds = state.holds.clone();
             let responses = responses.clone();
