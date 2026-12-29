@@ -549,10 +549,13 @@ describe("floorCaption", () => {
       name: "CEO office",
       project: null,
       agents: "1 agent",
-      needsYou: "1 need you",
+      needsYou: "1 needs you",
     });
     expect(floorCaptionText(caption)).toBe(
-      "Floor 1 · CEO office · 1 agent · 1 need you",
+      "Floor 1 · CEO office · 1 agent · 1 needs you",
+    );
+    expect(floorCaption({ ...ceoFloor, needsYouCount: 2 }).needsYou).toBe(
+      "2 need you",
     );
   });
 

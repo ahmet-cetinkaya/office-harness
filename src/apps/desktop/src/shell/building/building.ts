@@ -253,7 +253,7 @@ export interface FloorCaption {
   project: string | null;
   /** "10 agents". */
   agents: string;
-  /** "2 need you", or null while nobody on the floor needs you. */
+  /** "1 needs you", "2 need you", or null while nobody on the floor needs you. */
   needsYou: string | null;
 }
 
@@ -266,7 +266,9 @@ export function floorCaption(floor: Floor): FloorCaption {
     project: floor.projectName,
     agents: `${agentCount} ${agentCount === 1 ? "agent" : "agents"}`,
     needsYou:
-      floor.needsYouCount > 0 ? `${floor.needsYouCount} need you` : null,
+      floor.needsYouCount > 0
+        ? `${floor.needsYouCount} ${floor.needsYouCount === 1 ? "needs" : "need"} you`
+        : null,
   };
 }
 
