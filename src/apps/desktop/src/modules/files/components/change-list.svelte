@@ -31,7 +31,7 @@
     <ComparisonView {fileView} {onaddreferences} />
   {:else if changes.phase === "ready"}
     <div
-      class="grid min-h-0 flex-1 grid-rows-[minmax(8rem,40%)_minmax(0,1fr)] gap-4 md:grid-cols-[minmax(14rem,22rem)_minmax(0,1fr)] md:grid-rows-1"
+      class="grid min-h-0 flex-1 grid-rows-[fit-content(40%)_minmax(0,1fr)] gap-4 @3xl:grid-cols-[minmax(14rem,22rem)_minmax(0,1fr)] @3xl:grid-rows-1"
     >
       <div class="flex min-h-0 flex-col gap-2">
         <ul

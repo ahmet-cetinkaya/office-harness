@@ -135,11 +135,13 @@
     {/each}
   </div>
 
+  <!-- A list and its detail stand side by side by the width of this panel: the
+    agent region takes a part of the window. In a low window the view scrolls. -->
   <div
     role="tabpanel"
     id={`${uid}-panel`}
     aria-labelledby={`${uid}-tab-${view.tab}`}
-    class="flex min-h-0 flex-1 flex-col"
+    class="@container flex min-h-112 flex-1 flex-col"
   >
     {#if view.tab === "files"}
       <!-- Stacked at every width: the 500 px agent card has no room for two columns. -->
