@@ -8,12 +8,13 @@
 | Specs | 0001, 0002, 0003, and 0005, all archived under [`specs/changes/archive/`](../specs/changes/archive/) |
 | New evidence | Three PASS rows rest on tests added after the specs shipped: 0002 SC-002 and SC-003 (#201), and 0002 SC-004 |
 | Windows update | 2026-12-16: one hands-on run on a Windows 10 virtual machine, `main` at `eb4c29a`. See the [Windows hands-on QA report](qa/windows-hands-on.md). It closes the Windows part of PRD D-12, 0001 SC-004, and AC-03, with one FAIL (the 60 second limit) |
+| Four-CLI update | 2026-12-29: both product faults of the [four-CLI run](qa/four-cli-task.md) of 2026-12-15 are repaired (#296, #299), each with a test that uses a stand-in CLI. The full run with the real CLIs was not repeated, so 0001 SC-002 and AC-01 are NO-EVIDENCE now |
 
 ## 1. Verdict
 
 **The MVP is shipped. The PRD section 9 acceptance is not met yet.** Section 9 asks for the success criteria of 0001, 0002, 0003, and 0005 to pass on Linux, macOS, and Windows. The evidence is:
 
-- **Linux:** 25 of the 29 success criteria are PASS, 3 are NO-EVIDENCE, 1 is FAIL (0001 SC-002, the four-CLI task).
+- **Linux:** 25 of the 29 success criteria are PASS and 4 are NO-EVIDENCE. One of the 4 is 0001 SC-002, the four-CLI task: its run of 2026-12-15 found two product faults, both are repaired since, and the full run was not repeated.
 - **Windows:** one hands-on run exists (2026-12-16, a virtual machine, a stub CLI): install, first start, agent, terminal, window close, login start, restart, and data all pass, but the server was ready 110 s and 171 s after the login, not within 60 s ([report](qa/windows-hands-on.md)). It covers 0001 SC-004 and AC-03 only.
 - **macOS, and Windows (other rows):** no hands-on run exists. The owner waived those runs (0001 on 2026-11-16, 0003 and 0005 on 2026-11-20, 0031 to 0033 on 2026-11-28) and accepted CI instead. CI runs only the Rust tests on these two systems (section 4). So the webview criteria (0003, 0005, the hierarchy view) have no run on macOS or Windows, and 9 Rust-tested criteria have a run on macOS and 4 on Windows.
 
@@ -21,7 +22,7 @@ How to read the evidence:
 
 - **PASS** means a citable artifact proves the criterion as it is written: an automated test that runs in CI, or a measured run that the QA report of the spec records.
 - **NO-EVIDENCE** means no such artifact exists. This includes a criterion that is proven only in part, by a mock, or with a smaller count or a shorter time than the criterion names. The note says what is proven.
-- **FAIL** means a run showed wrong behavior. Two are open: 0001 SC-002 (the `codex` session id is lost when the first prompt comes more than 15 s after the start, and `agy` cannot continue a session; see the [four-CLI run](qa/four-cli-task.md)), and 0001 SC-004 on Windows (the server was ready after 110 s and 171 s, the limit is 60 s). An earlier FAIL of SC-002 (`opencode` session id) is fixed and re-run.
+- **FAIL** means a run showed wrong behavior. One is open: 0001 SC-004 on Windows (the server was ready after 110 s and 171 s, the limit is 60 s). The earlier faults of 0001 SC-002 are fixed: the `opencode` session id (re-run), and the late first prompt of `codex` (#296) and the continue of `agy` (#299) (tested with stand-in CLIs, not re-run with the real ones; see the [four-CLI run](qa/four-cli-task.md)).
 - "Real run" is a run of the built desktop app and server on Linux (KDE Wayland, or a private virtual display). "Agent-run" means an automated agent drove that run. Both used fake CLIs (shell scripts) unless the row says "real CLI". The raw files (logs, screenshots, timings) of these runs are kept outside the repository. The QA report row is the artifact that a reader can open.
 - `D` is `src/apps/desktop`, `H` is `src/apps/office-harnessd`.
 
@@ -33,7 +34,7 @@ How to read the evidence:
 | R2 | Deep hierarchy, 12 or more agents | PASS for 15 agents | NO-EVIDENCE | A 15-agent, 3-level company built by keyboard in the real app ([0002 qa-report](../specs/changes/archive/0002-agent-hierarchy/qa-report.md), SC-001 agent run). Placement rules without a cap: `src/modules/hierarchy/domain/src/services/tree_rules.tests.rs:282`. Over the wire: `H/tests/agent_call.rs:272`, `:558`, `H/tests/agent_subtree.rs:178`. 30 live agents over the wire: `H/tests/agent_subtree.rs:408` (0002 SC-002). |
 | R3 | Always on | PASS, with fake CLIs | Windows: FAIL (60 s limit, VM run). macOS: NO-EVIDENCE | 5 of 5 agents ran with the app closed for 2 h 53 min ([0001 qa-report](../specs/changes/archive/0001-office-server-and-terminal/qa-report.md), SC-003). `src/modules/terminal/infrastructure/tests/terminal_runtime.rs:108`. The start after a machine restart and login is NO-EVIDENCE on Linux (0001 SC-004, AC-03). On a Windows virtual machine the server started by itself after two restarts and all data was present, but it was ready 110 s and 171 s after the login ([Windows report](qa/windows-hands-on.md)). |
 | R4 | Self-host, no data out | PASS | PASS for the token and loopback tests, NO-EVIDENCE for the rest | 0 outside connections in 2 h 56 min, `strace` plus 363 `ss` samples (0001 SC-007). 0 files changed in CLI configuration: `H/tests/sessions_portable.rs:197`. Token and loopback refusals: `H/tests/access_gate.rs:61`, `:180`, `:190`. No test from a second machine ran. |
-| R6 | Real terminal | PASS | NO-EVIDENCE | Typed characters p95 58 ms in the real app (0001 SC-001). A real `claude` ran start, prompt, keyboard approval, Ctrl+C, and continue; a real `opencode` ran 4 of 5 steps (0001 SC-002). `H/tests/terminal_protocol.rs:73`. `D/e2e/terminal.spec.ts:68`, `:92`. The four-CLI task (AC-01) is FAIL on Linux ([four-CLI run](qa/four-cli-task.md)). |
+| R6 | Real terminal | PASS | NO-EVIDENCE | Typed characters p95 58 ms in the real app (0001 SC-001). A real `claude` ran start, prompt, keyboard approval, Ctrl+C, and continue; a real `opencode` ran 4 of 5 steps (0001 SC-002). `H/tests/terminal_protocol.rs:73`. `D/e2e/terminal.spec.ts:68`, `:92`. The four-CLI task (AC-01) is NO-EVIDENCE on Linux: both faults that its run found are repaired, and it was not repeated ([four-CLI run](qa/four-cli-task.md)). |
 | R7 | Office scene | PASS | NO-EVIDENCE | The scene is now the office building of 0032, which modified the 0005 criteria. Real run of all seven 0005 criteria ([0031 to 0033 qa-report](../specs/changes/archive/0031-window-regions/qa-report.md), "0032 modified success criteria"). `D/e2e/office-building-timed.spec.ts:40`, `:55`, `:116`, `:160`, `:195`. Living spec: [`specs/living/office-scene/SPEC.md`](../specs/living/office-scene/SPEC.md). |
 | R9.1 | Open a terminal with one click or key | PASS | NO-EVIDENCE | 30 agents, 20 of 20 opens, slowest 0.295 s (0031 qa-report, SC-002). `D/e2e/window-opening.spec.ts:80`. Shortcuts 1 to 9 and the switcher: `D/e2e/panel.spec.ts:367`, `:552`. |
 | R9.2 | One list with status and last output | PASS | NO-EVIDENCE | 0003 SC-001 row above. `D/e2e/panel.spec.ts:273`. Server last line: `src/modules/terminal/infrastructure/tests/terminal_runtime.rs:393`. |
@@ -49,7 +50,7 @@ The "macOS and Windows" column says what CI proves on those systems. "None" mean
 | SC | Criterion (short) | Linux | macOS and Windows | Evidence and note |
 | --- | --- | --- | --- | --- |
 | SC-001 | 95% of typed characters shown within 100 ms | PASS | None | Real run, debug build, keys sent through WebDriver: p95 58 ms, 1000 of 1000 matched. OS input latency is not in the number. |
-| SC-002 | A full task in each of the four CLIs | FAIL | None | Run 2026-12-15 with the real, signed-in `claude` 2.1.341, `codex` 0.166.0, `opencode` 2.2.5, and `agy` 1.4.8 (`agy` replaces `gemini`): [four-CLI run](qa/four-cli-task.md). `claude` 5 of 5. `codex` 5 of 5 with a first prompt within 15 s of the start; with a later first prompt the session id is lost and continue is refused (`codex_sessions.rs:29`, `:185`). `opencode` 4 of 5; no approval question shown. `agy`: start and Ctrl+C pass; prompt and approval blocked by an account quota; continue refused, the server has no `agy` adapter (0066 A1). |
+| SC-002 | A full task in each of the four CLIs | NO-EVIDENCE | None | Run 2026-12-15 with the real, signed-in `claude` 2.1.341, `codex` 0.166.0, `opencode` 2.2.5, and `agy` 1.4.8 (`agy` replaces `gemini`): [four-CLI run](qa/four-cli-task.md). `claude` 5 of 5. `codex` 5 of 5 with a first prompt within 15 s of the start; with a later first prompt the session id was lost. This is repaired (#296): `H/tests/sessions.rs:288` sends the first line after that time and continues the session, with a stand-in `codex`. `opencode` 4 of 5; no approval question shown. `agy`: start and Ctrl+C pass; prompt and approval blocked by an account quota; continue was refused, because the server had no `agy` adapter. This is repaired (#299): `H/tests/sessions.rs:391` continues a conversation with a stand-in `agy`. The full run was not repeated. |
 | SC-003 | 100% of agents still run after 60 minutes with the app closed | PASS | None | 2 h 53 min, 5 of 5 agents, fake CLIs. Not run with real CLIs. |
 | SC-004 | Server runs within 60 s after restart and login, with all data | NO-EVIDENCE | Windows: FAIL (VM run). macOS: None | The headless part passes: a server started on an existing data folder answers an authenticated request within 60 s of the process start, with the agent, a setting, and the saved output of its last session all present (`H/tests/startup.rs:192`, `a_server_started_on_an_office_folder_answers_an_authenticated_client_within_a_minute_with_all_data`). Not proven on Linux: the start at login and a real machine restart. Waived by the owner on 2026-11-22. On Windows (2026-12-16, virtual machine, stub CLI, two restarts): the login item registered itself at the first app start, the server started by itself, and the agent and its saved output were present. It was ready 110.0 s and 171.4 s after the login event (the server itself 20.5 s and 23.1 s; Windows started the Run-key program 89.6 s and 148.3 s after the login). The limit is missed ([Windows report](qa/windows-hands-on.md)). |
 | SC-005 | 0 files changed in CLI configuration | PASS | Rust CI on both | `H/tests/sessions_portable.rs:197`, fake CLIs that write nothing. |
@@ -99,17 +100,17 @@ All seven rows ran in the real app on Linux at `2dbfabd`, `3e84626`, or `0171bf2
 
 | Spec | SC | PASS (Linux) | NO-EVIDENCE (Linux) | FAIL |
 | --- | --- | --- | --- | --- |
-| 0001 | 9 | 6 | 2 | 1 |
+| 0001 | 9 | 6 | 3 | 0 |
 | 0002 | 6 | 6 | 0 | 0 |
 | 0003 | 7 | 6 | 1 | 0 |
 | 0005 | 7 | 7 | 0 | 0 |
-| Total | 29 | 25 | 3 | 1 |
+| Total | 29 | 25 | 4 | 0 |
 
 ## 4. MVP acceptance rows (PRD section 9)
 
 | ID | Linux | macOS and Windows | Reason |
 | --- | --- | --- | --- |
-| AC-01 | FAIL | NO-EVIDENCE | 2026-12-15 run of `claude`, `codex`, `opencode`, and `agy` ([four-CLI run](qa/four-cli-task.md)): `claude` passes 5 of 5; `codex` passes 5 of 5 only when the first prompt comes within 15 s of the start; `opencode` passes 4 of 5 (no approval question shown); `agy` is blocked at the prompt by an account quota and cannot continue (no adapter). |
+| AC-01 | NO-EVIDENCE | NO-EVIDENCE | 2026-12-15 run of `claude`, `codex`, `opencode`, and `agy` ([four-CLI run](qa/four-cli-task.md)): `claude` passes 5 of 5; `codex` passes 5 of 5, in that run only when the first prompt came within 15 s of the start (repaired, #296); `opencode` passes 4 of 5 (no approval question shown); `agy` was blocked at the prompt by an account quota and could not continue (repaired, #299). The full run was not repeated. |
 | AC-02 | PASS (fake CLIs) | NO-EVIDENCE | 2 h 53 min with the app closed (0001 SC-003). |
 | AC-03 | NO-EVIDENCE | Windows: FAIL (VM run). macOS: NO-EVIDENCE | No restart and login run on Linux (0001 SC-004). On Windows the run was made and the 60 s limit was missed (110 s and 171 s after the login), with all data present ([report](qa/windows-hands-on.md)). The headless start in under 60 s with all data passes (`H/tests/startup.rs:192`). |
 | AC-04 | PASS | PASS (Rust CI) | `H/tests/sessions_portable.rs:197`. |
@@ -164,7 +165,7 @@ A "small headless test" here means a test of at most one file that runs in the e
 
 | Item | Can a headless test close it? | Where it would go |
 | --- | --- | --- |
-| 0001 SC-002 (AC-01), real CLIs | No. It needs real signed-in CLIs. Run by hand on 2026-12-15; two open findings and one re-run of `agy` after its quota resets. | [four-CLI run](qa/four-cli-task.md) |
+| 0001 SC-002 (AC-01), real CLIs | No. It needs real signed-in CLIs. Run by hand on 2026-12-15. Its two product faults are repaired (#296, #299) and tested with stand-in CLIs; a re-run of `codex` and `agy` is open. | [four-CLI run](qa/four-cli-task.md) |
 | 0001 SC-004 (AC-03), restart and login in 60 s | Done in part. `a_server_started_on_an_office_folder_answers_an_authenticated_client_within_a_minute_with_all_data` starts `office-harnessd` on a filled data folder and asserts an answer within 60 s with every record present. The login-start registration and a machine restart stay owner-only on Linux and macOS. On Windows they were run by hand on 2026-12-16 ([report](qa/windows-hands-on.md)). | `H/tests/startup.rs:192` |
 | 0001 SC-008, first use in 2 minutes | No. It needs a person. | None |
 | 0002 SC-002, 30 live agents under correct parents | Done. `thirty_live_agents_in_three_levels_all_show_under_their_correct_parents` creates 1 CEO, 3 leads, and 26 members with fake CLIs, starts them, reads `hierarchy.tree`, and compares every parent. | `H/tests/agent_subtree.rs:408` (Linux and macOS only) |
@@ -187,7 +188,7 @@ None of these is a PASS today. Rows 1 to 7 follow the "Owner hands-on rows" of t
 6. **Light terminal and look.** Read a light-theme terminal with the 16 ANSI colors, judge the building against the design, and check the character art for any vendor likeness (0032 SC-007).
 7. **A real `claude` permission prompt and `/compact`.** Check that the row and the desk show "asks permission" and "compacting" (0032 PB-2).
 8. **Real key presses.** Press the default app shortcuts (Alt+0 to Alt+9, Ctrl+Shift+K, Ctrl+Shift+J, Ctrl+Shift+H; Cmd on macOS) on the physical keyboard on KDE, GNOME, Windows, and macOS, with a screen reader on. The runs sent keys through WebDriver, which skips the compositor.
-9. **AC-01.** The Linux run of 2026-12-15 is in the [four-CLI run](qa/four-cli-task.md). Left: the `agy` prompt and approval steps after its quota resets, a re-run of `codex` after the late-prompt finding is fixed, and `claude` on macOS and Windows.
+9. **AC-01.** The Linux run of 2026-12-15 is in the [four-CLI run](qa/four-cli-task.md). Left: the `agy` prompt and approval steps after its quota resets, a re-run of `codex` with a late first prompt and of `agy` with a continue, now that both are repaired, and `claude` on macOS and Windows.
 10. **AC-02 with real CLIs.** Keep the app closed for 60 minutes with real agents running, then reopen and compare the output. The 2 h 53 min run used fake CLIs.
 11. **AC-03.** Restart the machine, log in without opening the app, and time the server start (limit 60 seconds). Then list the office and compare the data. Done on Windows on 2026-12-16 with a result of FAIL on the time ([report](qa/windows-hands-on.md)); still open on Linux and macOS.
 12. **0001 SC-006, second machine.** Try to reach the server from another machine and see the attempt fail.
