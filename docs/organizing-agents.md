@@ -63,7 +63,7 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 
 **What a hold never refuses.** Your own actions in the app (create, start, stop, delete, new task) work as without a hold. Your typing reaches the terminals. The terminals and the CLIs keep running. To stop a CLI, use the stop action.
 
-**Holds survive restarts.** A hold stays until you release it, also after a server or machine restart. It never ends on a timer.
+**Holds survive restarts.** A hold stays until you release it, also after a server or machine restart. It never ends on a timer. One case ends without "Release": when you start, continue, or wake a CEO that the office put on hold, or give it a new task, your start ends that hold. A hold that you set yourself stays.
 
 **Limits.** An agent that acts too fast is refused. The office counts each limit over a rolling 60 seconds:
 
@@ -82,7 +82,7 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 
 A limit is a whole number from 1 to 1000, except structure changes and memory writes by one agent, from 1 to 100. The "Limits" section of the "Safety" group in the "Settings" view shows each limit with its default and lets you change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, `limit_board_changes_per_agent`, `limit_schedule_changes_per_agent`, `limit_structure_changes_per_agent`, and `limit_memory_writes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
 
-**Automatic hold.** When an agent is refused by a limit 3 times within 60 seconds, the office puts that agent on hold and sends you one notification. The notification names the agent and the limit. Refusals that come from a hold do not count. You release an automatic hold the same way as any other hold.
+**Automatic hold.** When an agent is refused by a limit 3 times within 60 seconds, the office puts that agent on hold and sends you one notification. The notification names the agent and the limit. Refusals that come from a hold do not count. You release an automatic hold the same way as any other hold; your start of a CEO ends one too.
 
 **Office record.** The "Office record" list in the "Safety" group of the "Settings" view, beside the office hold control, shows the entries that have no agent: each office hold and release. A hold or release of one agent shows in that agent's details. The user is the actor of a hold or release that you take. The office is the actor of an automatic hold.
 

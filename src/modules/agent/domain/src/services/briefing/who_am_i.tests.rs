@@ -3,7 +3,7 @@
 use kernel::{NoRedaction, StreamRedactor};
 use serde_json::{Value, json};
 
-use super::super::text::{BriefingMember, BriefingRole, CallHelperFacts, SystemPromptFacts};
+use super::super::text::{BriefingMember, BriefingTeamLead, CallHelperFacts, SystemPromptFacts};
 use super::*;
 
 /// Replaces each listed value by `[secret NAME]`, as the office does.
@@ -34,6 +34,7 @@ fn facts() -> BriefingFacts {
             name: "Boss".to_owned(),
             role: BriefingRole::Ceo,
         },
+        teams: Vec::new(),
         members: vec![BriefingMember {
             id: AgentId::from_u128(1),
             name: "Bo".to_owned(),
@@ -153,4 +154,46 @@ fn a_control_character_in_a_name_is_shown_and_not_sent() {
     let value = answer(&facts, &NoRedaction);
 
     assert!(!value["name"].as_str().expect("name").contains('\u{1b}'));
+}
+
+/// 0068/FR-008 as 0117 changes it, 0117/SC-002.
+#[test]
+fn a_ceo_answers_all_of_its_teams_and_another_role_has_no_such_field() {
+    let mut facts = facts();
+    assert_eq!(answer(&facts, &NoRedaction).get("teams"), None);
+    facts.role = BriefingRole::Ceo;
+    assert_eq!(answer(&facts, &NoRedaction)["teams"], json!([]));
+
+    facts.teams = vec![BriefingTeam {
+        name: "Helpers".to_owned(),
+        project: None,
+        lead: None,
+    }];
+    facts.teams.resize(
+        32,
+        BriefingTeam {
+            name: "Web hunter2".to_owned(),
+            project: Some("Shop hunter2".to_owned()),
+            lead: Some(BriefingTeamLead {
+                id: AgentId::from_u128(1),
+                name: "Bo hunter2".to_owned(),
+            }),
+        },
+    );
+
+    let teams = answer(&facts, &ReplacingRedactor(vec![("hunter2", "KEY")]))["teams"].clone();
+
+    assert_eq!(teams.as_array().map(Vec::len), Some(32));
+    assert_eq!(
+        teams[0],
+        json!({"name": "Helpers", "project": null, "lead": null})
+    );
+    assert_eq!(
+        teams[31],
+        json!({
+            "name": "Web [secret KEY]",
+            "project": "Shop [secret KEY]",
+            "lead": {"agent_id": AgentId::from_u128(1).to_string(), "name": "Bo [secret KEY]"},
+        })
+    );
 }

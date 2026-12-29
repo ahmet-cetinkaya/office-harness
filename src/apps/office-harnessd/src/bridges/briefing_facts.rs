@@ -9,14 +9,15 @@ use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     AgentStore, BriefingFactsSource, CeoGuideSource, FactsByAgent, ProjectStore, SettingsStore,
 };
-use agent_domain::entities::Agent;
+use agent_domain::entities::{Agent, Project};
 use agent_domain::services::{
-    BriefingFacts, BriefingKind, BriefingLead, BriefingMember, BriefingRole, CallHelperFacts,
-    PinnedTitle, SystemPromptFacts, briefing_kind, command_program_stem, default_text_of,
+    BriefingFacts, BriefingKind, BriefingLead, BriefingMember, BriefingRole, BriefingTeam,
+    BriefingTeamLead, CallHelperFacts, PinnedTitle, SystemPromptFacts, briefing_kind,
+    command_program_stem, default_text_of,
 };
 use agent_domain::value_objects::AgentLanguage;
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeSnapshot};
-use hierarchy_domain::{Role, TreeRow};
+use hierarchy_domain::{Role, Team, TreeRow};
 use kernel::{AgentId, ProjectId};
 use memory_application::common::interfaces::MemoryStore;
 use memory_domain::{MemoryEntry, Place};
@@ -146,7 +147,7 @@ impl BriefingFactsBridge {
         Ok(self.settings.load()?.language_in_use())
     }
 
-    fn pinned_now(&self) -> Result<PinnedNow, PortError> {
+    fn pinned_now(&self, projects: &[Project]) -> Result<PinnedNow, PortError> {
         let entries = self
             .memory
             .pinned_entries()
@@ -154,10 +155,9 @@ impl BriefingFactsBridge {
                 message: error.to_string(),
                 is_disk_failure: false,
             })?;
-        let projects = self.projects.list()?;
         Ok(PinnedNow {
             entries,
-            projects: projects.into_iter().map(|project| project.id).collect(),
+            projects: projects.iter().map(|project| project.id).collect(),
         })
     }
 
@@ -171,32 +171,12 @@ impl BriefingFactsBridge {
 
 impl BriefingFactsSource for BriefingFactsBridge {
     fn facts(&self, agent_id: AgentId) -> Result<Option<BriefingFacts>, PortError> {
-        let agents = self.all_agents()?;
-        let Some(agent) = agents.get(&agent_id) else {
-            return Ok(None);
-        };
-        let snapshot = self.snapshot()?;
-        let project = self.project_name(agent)?;
-        let guide = guide_for(&self.guide, std::iter::once(agent), &snapshot);
-        let facts = facts_of(
-            agent,
-            &snapshot,
-            &agents,
-            project,
-            guide.as_deref(),
-            self.language()?,
-            self.pinned_now()?.titles_for(agent, &snapshot),
-        );
-        Ok(Some(with_call_command(
-            agent,
-            facts,
-            self.call_folder.is_ready(),
-        )))
+        self.facts_many(&[agent_id])?.remove(&agent_id).transpose()
     }
 
-    /// One read of the agents, the tree, the settings, and the pinned entries
-    /// for all of `agent_ids`, so the cost of a pass of the briefing watch does not grow with the
-    /// number of agents that it builds for.
+    /// One read of the agents, the tree, the projects, the settings, and the
+    /// pinned entries for all of `agent_ids`, so the cost of a pass of the
+    /// briefing watch does not grow with the number of agents that it builds for.
     fn facts_many(&self, agent_ids: &[AgentId]) -> Result<FactsByAgent, PortError> {
         if agent_ids.is_empty() {
             return Ok(HashMap::new());
@@ -209,14 +189,15 @@ impl BriefingFactsSource for BriefingFactsBridge {
             &snapshot,
         );
         let language = self.language()?;
-        let pinned = self.pinned_now()?;
+        let projects = self.projects.list()?;
+        let pinned = self.pinned_now(&projects)?;
         let has_call_folder = self.call_folder.is_ready();
         Ok(agent_ids
             .iter()
             .filter_map(|agent_id| agents.get(agent_id))
             .map(|agent| {
                 let facts = self.project_name(agent).map(|project| {
-                    let facts = facts_of(
+                    let mut facts = facts_of(
                         agent,
                         &snapshot,
                         &agents,
@@ -225,6 +206,7 @@ impl BriefingFactsSource for BriefingFactsBridge {
                         language,
                         pinned.titles_for(agent, &snapshot),
                     );
+                    facts.teams = teams_below(facts.role, &snapshot.teams, &agents, &projects);
                     with_call_command(agent, facts, has_call_folder)
                 });
                 (agent.id, facts)
@@ -281,8 +263,9 @@ fn guide_for<'a>(
     is_guide_wanted.then(|| reader.read()).flatten()
 }
 
-/// The facts of `agent`. An agent outside the tree has no role, no team, the
-/// person as its lead, and no members. `ceo_guide` is the default text of a CEO.
+/// The facts of `agent` without the teams below it. An agent outside the tree
+/// has no role, no team, the person as its lead, and no members. `ceo_guide` is
+/// the default text of a CEO.
 pub(crate) fn facts_of(
     agent: &Agent,
     snapshot: &TreeSnapshot,
@@ -319,6 +302,7 @@ pub(crate) fn facts_of(
             .as_ref()
             .map(|persona| persona.as_str().to_owned()),
         lead: lead_of(row, &snapshot.rows, agents),
+        teams: Vec::new(),
         may_direct: !members.is_empty(),
         members,
         helper: CallHelperFacts {
@@ -372,6 +356,36 @@ fn lead_of(
         name: lead.name.as_str().to_owned(),
         role: role_of(lead, tree_role(lead.id, rows)),
     }
+}
+
+/// Every team of the office for its one CEO; no other role has a team below it
+/// (0117/FR-001).
+fn teams_below(
+    role: BriefingRole,
+    teams: &[Team],
+    agents: &HashMap<AgentId, Agent>,
+    projects: &[Project],
+) -> Vec<BriefingTeam> {
+    if role != BriefingRole::Ceo {
+        return Vec::new();
+    }
+    teams
+        .iter()
+        .map(|team| BriefingTeam {
+            name: team.name().display().to_owned(),
+            project: projects
+                .iter()
+                .find(|project| Some(project.id) == team.project_id())
+                .map(|project| project.name.as_str().to_owned()),
+            lead: team
+                .lead_agent_id()
+                .and_then(|lead_id| agents.get(&lead_id))
+                .map(|lead| BriefingTeamLead {
+                    id: lead.id,
+                    name: lead.name.as_str().to_owned(),
+                }),
+        })
+        .collect()
 }
 
 /// The direct members in tree order, an archived one left out.
