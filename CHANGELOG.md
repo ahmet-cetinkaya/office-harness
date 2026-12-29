@@ -32,7 +32,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 
 - An Office view that shows your agents at desks in an isometric office, with rooms, furniture, and a floor for each team. Its light follows the time of day, or stays at day or night. A pulse of light travels between two desks when one agent sends something to another. Agents and floors have a menu with their actions.
 - The teams of one project stand together in the Office view, on one softly tinted background with the name of the project, and in the same order in the Floors list. The line under a floor names its team and its project, and where there is room, a white board on the wall shows the same names. A team without a project stands on its own below them. Floors are numbered from the bottom up, so the numbers above a floor change when it is added, moved, or deleted.
-- A cork board on the wall of each team floor with one paper note for each task of the team, in the columns of the Tasks view, so a team with much work has a crowded board. A press opens the Tasks view.
+- A cork board on the wall of each team floor, where there is room, with a paper note for each open task and for the latest done tasks of the team, in the columns of the Tasks view, so a team with much work has a crowded board. A press opens the Tasks view.
 - An Organization view with a CEO, projects, teams, team leads, and members. Create a project, a team, and each agent one at a time; a team can start without a lead. Rename and move agents and teams, and edit the name, command, folder, and project of an agent from its Settings tab.
 - Another folder for a project, from its detail. The dialog names the agents that start there and says what changes for each of them.
 - Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
@@ -45,7 +45,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - A "Needs you" list for agents that wait for input, ask for permission, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
 - An agent can explain a question or a request in Needs you with a Markdown or HTML document, and offer up to four short answers to pick from. Needs you shows the list and the chosen item on one screen, grouped by project, with filters, and shows a document over the whole window when you want to read it. The document is drawn without scripts and without network.
 - A question of an agent stays in Needs you until you answer it.
-- On Linux, a click on a notification opens the agent and brings the window to the front when your desktop permits it; otherwise the desktop marks the window. When the desktop shows no notification, Needs you says so with the reason.
+- On Linux, a click on a notification opens the agent and brings the window to the front when your desktop permits it; otherwise the desktop marks the window. When a notification cannot be shown there, Needs you says so with the reason.
 - A report with several lines shows its lines in Needs you.
 - Directives from you or from a parent agent to a running agent. The office types them only when no question shows on the screen and no text of yours waits at the input line. You can see, withdraw, and edit waiting directives, and they survive a restart.
 - What you type while the office sends a text to an agent waits a moment and goes as its own message.
