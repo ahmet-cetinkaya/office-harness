@@ -859,6 +859,7 @@ impl AgentGateway {
         {
             self.events.publish(event);
         }
+        self.release_hold_of_started_ceo(request, &response);
         let start = self.after_temp_request(request, &response, &deleting);
         self.give_new_name(request, &mut response);
         Ran {
@@ -867,6 +868,38 @@ impl AgentGateway {
             changed,
             is_persona_changed,
         }
+    }
+
+    /// The person's start of a CEO also ends the hold that the office put on
+    /// it (0118/FR-001). Without this the CEO would run while every request of
+    /// it and of the agents below it is still refused.
+    fn release_hold_of_started_ceo(&self, request: &Request, response: &Response) {
+        if !is_accepted_start_by_person(request, response, ActorScope::current()) {
+            return;
+        }
+        let Some(agent) = self.started_agent(request) else {
+            return;
+        };
+        match self.is_ceo(agent) {
+            Ok(true) => self.holds.release_after_start(agent),
+            Ok(false) => {}
+            Err(message) => self.raise(Some(&message)),
+        }
+    }
+
+    /// Whether the tree gives `agent` the CEO role; the agent store has no
+    /// role.
+    ///
+    /// # Errors
+    /// The text of a failed read.
+    fn is_ceo(&self, agent: AgentId) -> Result<bool, String> {
+        let rows = self
+            .hierarchy
+            .store_snapshot()
+            .map_err(|error| error.to_string())?;
+        Ok(rows
+            .iter()
+            .any(|row| row.agent_id == agent && matches!(row.role, Some(Role::Ceo))))
     }
 
     /// The fields of the agents in an answer that no store of the agent module
@@ -972,25 +1005,22 @@ impl AgentGateway {
     }
 
     /// The refusal of a keep-awake switch for an agent that is no CEO of the
-    /// tree. The agent store has no role, so the role check sits here. An id
-    /// that is missing or not valid goes on to the handler, which names it.
+    /// tree. An id that is missing or not valid goes on to the handler, which
+    /// names it.
     fn keep_awake_refusal(&self, request: &Request) -> Option<Response> {
         let agent = AgentId::from_uuid_text(request.fields.get("agent_id")?.as_str()?)?;
-        let rows = match self.hierarchy.store_snapshot() {
-            Ok(rows) => rows,
-            Err(error) => {
-                self.raise(Some(&error.to_string()));
-                return Some(Response::failure(
-                    request.id,
-                    ErrorCode::Internal,
-                    error.to_string(),
-                ));
+        match self.is_ceo(agent) {
+            Ok(true) => None,
+            Ok(false) => Some(Response::failure(
+                request.id,
+                ErrorCode::Invalid,
+                NOT_A_CEO_REFUSAL,
+            )),
+            Err(message) => {
+                self.raise(Some(&message));
+                Some(Response::failure(request.id, ErrorCode::Internal, message))
             }
-        };
-        let is_ceo = rows
-            .iter()
-            .any(|row| row.agent_id == agent && matches!(row.role, Some(Role::Ceo)));
-        (!is_ceo).then(|| Response::failure(request.id, ErrorCode::Invalid, NOT_A_CEO_REFUSAL))
+        }
     }
 
     /// A temp create of the person that fails makes no agent, so the refusal
@@ -1439,6 +1469,14 @@ fn fills_in_status_events(kind: &str) -> bool {
 /// status lock is taken, which the interrupt holds while it sets the flag.
 fn refused_while_stopping(kind: &str, stopping: bool) -> bool {
     stopping && STARTING_REQUESTS.contains(&kind)
+}
+
+/// True for a start, a continue, a wake, or a new task that the person asked
+/// for and that the office accepted.
+fn is_accepted_start_by_person(request: &Request, response: &Response, actor: Actor) -> bool {
+    actor == Actor::User
+        && STARTING_REQUESTS.contains(&request.kind.as_str())
+        && matches!(response, Response::Success { .. })
 }
 
 /// The stored idle time of a kept `settings.set` of idle sleep, in minutes.

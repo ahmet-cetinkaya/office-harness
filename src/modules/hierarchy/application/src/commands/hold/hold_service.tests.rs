@@ -321,6 +321,67 @@ fn a_failed_write_of_an_office_hold_leaves_memory_and_the_ports_untouched() {
 }
 
 #[test]
+fn a_hold_of_the_office_is_released_and_journaled_once() {
+    let fixture = fixture();
+    fixture
+        .service
+        .hold_by_office(id(MEMBER), "reason")
+        .expect("hold");
+
+    let view = fixture
+        .service
+        .release_hold_of_office(id(MEMBER))
+        .expect("release");
+    let again = fixture
+        .service
+        .release_hold_of_office(id(MEMBER))
+        .expect("no error");
+
+    assert_eq!(view, Some(HoldsView::default()));
+    assert_eq!(again, None);
+    assert_eq!(*locked(&fixture.store.holds), []);
+    let released = Event::Released(HoldScope::Agent(id(MEMBER)));
+    let events = fixture.recorder.events();
+    assert_eq!(events.iter().filter(|event| **event == released).count(), 1);
+}
+
+#[test]
+fn a_hold_of_the_user_is_no_hold_of_the_office() {
+    let fixture = fixture();
+    for scope in [HoldScope::Agent(id(MEMBER)), HoldScope::Office] {
+        fixture.service.set_hold(scope).expect("user hold");
+    }
+    let before = fixture.service.list();
+
+    let view = fixture
+        .service
+        .release_hold_of_office(id(MEMBER))
+        .expect("no error");
+
+    assert_eq!(view, None);
+    assert_eq!(fixture.service.list(), before);
+}
+
+#[test]
+fn a_failed_delete_keeps_the_hold_of_the_office() {
+    let fixture = fixture();
+    fixture
+        .service
+        .hold_by_office(id(MEMBER), "reason")
+        .expect("hold");
+    let before = fixture.service.list();
+    fixture.fail_writes();
+
+    let error = fixture
+        .service
+        .release_hold_of_office(id(MEMBER))
+        .expect_err("storage failure");
+
+    assert!(matches!(error, HierarchyApplicationError::Storage(_)));
+    assert_eq!(fixture.service.list(), before);
+}
+
+#[test]
 fn setting_and_releasing_the_office_hold_journals_each_change() {
     let fixture = fixture();
     let view = fixture.service.set_hold(HoldScope::Office).expect("set");
