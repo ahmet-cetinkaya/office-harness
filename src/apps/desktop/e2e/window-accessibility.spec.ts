@@ -297,12 +297,20 @@ for (const scheme of SCHEMES) {
       });
     }
 
-    test("SC-005: axe finds no contrast violation with an open agent, and the focus mark is 2 px", async ({
+    test("SC-005: axe finds no contrast violation with an open agent and a tab for every view, and the focus mark is 2 px", async ({
       page,
     }) => {
       await openFresh(page);
+      for (const view of VIEWS) await openView(page, view);
+      await openView(page, "Office");
       await desk(page, "agent-ada").click();
       await expect(terminalInput(page, "Ada")).toBeFocused();
+      // The tabs need more room than the bar has, so the scan sees its buttons.
+      for (const side of ["left", "right"]) {
+        await expect(
+          page.getByRole("button", { name: `Scroll views ${side}` }),
+        ).toBeVisible();
+      }
       await expectNoViolations(page);
 
       // F6 is a key, so the focus mark shows as it does for a keyboard user.

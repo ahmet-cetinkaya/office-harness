@@ -449,6 +449,7 @@ test.describe("with agents", () => {
       page,
     }) => {
       await page.getByRole("button", { name: /^Ada,/ }).click();
+      await openAgentTab(page, "Settings");
       await navigationRow(page, name).click();
       await expect(shownView(page, name)).toBeVisible();
       await expectNoViolations(page);
