@@ -155,6 +155,16 @@ impl ActionRepository {
         })
     }
 
+    /// Replaces the words of each stored entry by what `replace` gives for
+    /// them, all in one transaction, and says how many entries changed. An
+    /// entry keeps its place, time, kind, actor, and target.
+    ///
+    /// # Errors
+    /// `Storage`; then no entry changed.
+    pub fn replace_words(&self, replace: &dyn Fn(&str) -> String) -> Result<usize, AuditError> {
+        replace_words(&mut self.connection(), replace).map_err(|error| storage_failure(&error))
+    }
+
     fn connection(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic in another call leaves SQLite consistent, so a poisoned
         // lock is safe to reuse.
@@ -162,6 +172,63 @@ impl ActionRepository {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The words of an entry, which can come from an agent or the person.
+#[derive(PartialEq)]
+struct StoredWords {
+    id: i64,
+    result: String,
+    detail: Option<String>,
+    actor_label: Option<String>,
+}
+
+impl StoredWords {
+    fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            result: row.get(1)?,
+            detail: row.get(2)?,
+            actor_label: row.get(3)?,
+        })
+    }
+
+    fn replaced(&self, replace: &dyn Fn(&str) -> String) -> Self {
+        Self {
+            id: self.id,
+            result: replace(&self.result),
+            detail: self.detail.as_deref().map(replace),
+            actor_label: self.actor_label.as_deref().map(replace),
+        }
+    }
+}
+
+fn replace_words(
+    connection: &mut Connection,
+    replace: &dyn Fn(&str) -> String,
+) -> rusqlite::Result<usize> {
+    let transaction = connection.transaction()?;
+    let changed = {
+        let mut select = transaction
+            .prepare("SELECT id, result, detail, actor_label FROM audit_actions ORDER BY id")?;
+        let mut changed = Vec::new();
+        for stored in select.query_map([], StoredWords::read)? {
+            let stored = stored?;
+            let replaced = stored.replaced(replace);
+            if replaced != stored {
+                changed.push(replaced);
+            }
+        }
+        changed
+    };
+    for words in &changed {
+        transaction.execute(
+            "UPDATE audit_actions SET result = ?2, detail = ?3, actor_label = ?4 WHERE id = ?1",
+            params![words.id, words.result, words.detail, words.actor_label],
+        )?;
+    }
+    transaction.commit()?;
+    Ok(changed.len())
 }
 
 impl ActionLog for ActionRepository {

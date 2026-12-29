@@ -1,0 +1,36 @@
+
+
+
+
+
+› 1. blue
+  2. green
+
+
+• OK
+
+  Worked for <1s • 17:08
+
+
+› Make the file /work/x-codex
+
+
+    ▸ Running touch /work/x-codex
+
+
+
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: May I make the file?
+
+  $ touch /work/x-codex
+
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `touch /work/x-codex` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

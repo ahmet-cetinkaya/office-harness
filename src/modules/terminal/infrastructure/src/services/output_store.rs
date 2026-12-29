@@ -75,13 +75,30 @@ impl OutputStore {
         })
     }
 
+    /// Puts `contents` in the place of the output, within the limits.
+    ///
+    /// # Errors
+    /// Returns the I/O error of the write; the earlier output then stays.
+    pub fn replace(&mut self, contents: &[u8]) -> io::Result<()> {
+        self.write_newest(contents, self.limits.max_lines(), self.limits.max_bytes())
+    }
+
     fn trim(&mut self) -> io::Result<()> {
         let contents = fs::read(&self.path)?;
-        let kept = newest_part(
+        self.write_newest(
             &contents,
             self.limits.max_lines() * KEEP_PERCENT / 100,
             self.limits.max_bytes() * KEEP_PERCENT / 100,
-        );
+        )
+    }
+
+    fn write_newest(
+        &mut self,
+        contents: &[u8],
+        max_lines: usize,
+        max_bytes: usize,
+    ) -> io::Result<()> {
+        let kept = newest_part(contents, max_lines, max_bytes);
         replace_private_file(&self.path, kept)?;
         // The replacement is a new file, so the open handle points at the old one.
         self.file = open_for_append(&self.path)?;

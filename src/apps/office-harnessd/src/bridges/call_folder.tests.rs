@@ -109,3 +109,54 @@ fn a_program_that_is_gone_leaves_the_path_as_it_is() {
     assert_eq!(path, person_path());
     assert!(!call_folder.is_ready());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_no_path_can_hold_is_not_ready() {
+    let place = Place::new();
+    let folder = place.config.call_folder_path().join("with:colon");
+    let log = crate::bootstrap::open_log(&place.config).expect("log");
+    let call_folder = CallFolder::open(folder, place.program.clone(), log);
+
+    assert_eq!(path_of_a_session(&call_folder), person_path());
+    assert!(!call_folder.is_ready());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_second_entry_goes_and_the_right_one_stays_in_place() {
+    use std::os::unix::fs::MetadataExt;
+
+    let place = Place::new();
+    let call_folder = place.open();
+    let inode = || {
+        let entry = fs::symlink_metadata(place.entry()).expect("entry");
+        entry.ino()
+    };
+    let earlier = inode();
+    fs::write(place.entry().with_file_name("git"), "planted").expect("planted");
+    fs::create_dir(place.entry().with_file_name("folder")).expect("planted");
+
+    path_of_a_session(&call_folder);
+
+    place.assert_holds_only_the_helper();
+    assert_eq!(inode(), earlier);
+}
+
+/// Windows does not remove the file of a running program, which the test
+/// program itself is here.
+#[cfg(windows)]
+#[test]
+fn a_second_entry_goes_while_the_program_runs() {
+    let mut place = Place::new();
+    place.program = env::current_exe().expect("test program");
+    let call_folder = place.open();
+    let planted = place.entry().with_file_name("git");
+    fs::write(&planted, "planted").expect("planted");
+
+    path_of_a_session(&call_folder);
+
+    assert!(call_folder.is_ready());
+    assert!(!planted.exists());
+    assert!(place.entry().exists());
+}

@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::agy_sessions::{conversation_id, conversations_folder};
 use super::codex_sessions::{is_session_file, sessions_folder};
+use super::home_folder::{home_folder, variable};
 use super::opencode_server::options_of;
 use super::pi_sessions;
 use crate::services::bounded_child::{
@@ -26,7 +27,6 @@ use crate::services::helper_launch::{HelperLaunch, NOT_STARTED_UNHIDDEN};
 /// How long one check may take.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
 pub(super) const PI_STEM: &str = "pi";
-const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 const CLAUDE_CONFIG_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
 const CLAUDE_FOLDER: &str = ".claude";
 const CLAUDE_PROJECTS_FOLDER: &str = "projects";
@@ -300,19 +300,6 @@ fn any_before(
 
 fn found_or(found: bool, reason: impl FnOnce() -> String) -> Result<(), String> {
     if found { Ok(()) } else { Err(reason()) }
-}
-
-fn variable(environment: &[(String, String)], name: &str) -> Option<PathBuf> {
-    environment
-        .iter()
-        .find(|(key, value)| key == name && !value.is_empty())
-        .map(|(_, value)| PathBuf::from(value))
-}
-
-pub(super) fn home_folder(environment: &[(String, String)]) -> Option<PathBuf> {
-    HOME_VARIABLES
-        .iter()
-        .find_map(|name| variable(environment, name))
 }
 
 fn file_name(path: &Path) -> Option<&str> {
