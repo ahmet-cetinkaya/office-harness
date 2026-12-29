@@ -212,17 +212,33 @@ impl InputLineOffice {
         [notes["result"].clone(), items["result"].clone()]
     }
 
-    /// As `told_the_person`, once both hold the first wait of the member, which
-    /// the office tells right after the status.
+    /// As `told_the_person`, once both hold the first wait of every agent. The
+    /// office tells each wait right after the status, in no fixed order.
     async fn told_of_the_start(&mut self) -> [Value; 2] {
+        let agent_ids = self.agent_ids().await;
         for _ in 0..200 {
             let told = self.told_the_person().await;
-            if told.iter().all(|it| it.to_string().contains(&self.member)) {
+            let is_complete = told.iter().map(Value::to_string).all(|list| {
+                agent_ids
+                    .iter()
+                    .all(|agent_id| list.contains(agent_id.as_str()))
+            });
+            if is_complete {
                 return told;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!("the office never told the first wait of the member");
+        panic!("the office never told the first wait of every agent");
+    }
+
+    async fn agent_ids(&mut self) -> Vec<String> {
+        let agents = self.client.ask("agent.list", json!({})).await;
+        agents["result"]
+            .as_array()
+            .expect("agents")
+            .iter()
+            .map(|agent| agent["id"].as_str().expect("agent id").to_owned())
+            .collect()
     }
 
     async fn waiting_entries(&mut self) -> Vec<Value> {
