@@ -5278,7 +5278,10 @@ export async function installMockCore(
             });
           }
           pushTemplatesChanged();
-          return { templates: structuredClone(office.templates) };
+          // As the real server: only the new ones; the event holds the whole list.
+          return {
+            templates: structuredClone(office.templates.slice(-entries.length)),
+          };
         }
         case "agent.worktree_info": {
           const repository = repositoryOf(fields);

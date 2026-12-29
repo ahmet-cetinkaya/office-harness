@@ -180,10 +180,7 @@ describe("template controller", () => {
   test("a confirm saves the previewed text and closes the preview", async () => {
     const { client, requests } = fakeClient({
       importText: "file text",
-      answers: {
-        "template.import.preview": { templates: PREVIEW },
-        "template.import.confirm": { templates: [TEMPLATE] },
-      },
+      answers: { "template.import.preview": { templates: PREVIEW } },
     });
     const { controller, state } = observe(client);
     await controller.beginImport();
@@ -192,7 +189,29 @@ describe("template controller", () => {
 
     expect(requests).toContain("template.import.confirm");
     expect(state().importPreview).toBeNull();
-    expect(state().templates).toHaveLength(1);
+  });
+
+  test("a confirm keeps the other templates in the list, though its answer holds only the new ones", async () => {
+    const imported = { ...TEMPLATE, id: "t2", name: "Reviewer (2)" };
+    const { client, push } = fakeClient({
+      importText: "file text",
+      answers: {
+        "template.list": { templates: [TEMPLATE] },
+        "template.import.preview": { templates: PREVIEW },
+        "template.import.confirm": { templates: [imported] },
+      },
+    });
+    const { controller, state } = observe(client);
+    await controller.load();
+    await controller.beginImport();
+    push({ type: "template.changed", templates: [TEMPLATE, imported] });
+
+    await controller.confirmImport();
+
+    expect(state().templates.map(({ name }) => name)).toEqual([
+      "Reviewer",
+      "Reviewer (2)",
+    ]);
   });
 
   test("a refused file shows its reason and no preview", async () => {
