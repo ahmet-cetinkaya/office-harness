@@ -31,7 +31,8 @@ This is the first release. office-harness is a self-hosted control room for AI a
 #### Your office
 
 - An Office view that shows your agents at desks in an isometric office, with rooms, furniture, and a floor for each team. Its light follows the time of day, or stays at day or night. A pulse of light travels between two desks when one agent sends something to another. Agents and floors have a menu with their actions.
-- The teams of one project stand together in the Office view, on one softly tinted background with the name of the project, and in the same order in the Floors list. The line under a floor names its team and its project, and where there is room, a board on the wall shows the same names. A team without a project stands on its own below them. Floors are numbered from the bottom up, so the numbers above a floor change when it is added, moved, or deleted.
+- The teams of one project stand together in the Office view, on one softly tinted background with the name of the project, and in the same order in the Floors list. The line under a floor names its team and its project, and where there is room, a white board on the wall shows the same names. A team without a project stands on its own below them. Floors are numbered from the bottom up, so the numbers above a floor change when it is added, moved, or deleted.
+- A cork board on the wall of each team floor with one paper note for each task of the team, in the columns of the Tasks view, so a team with much work has a crowded board. A press opens the Tasks view.
 - An Organization view with a CEO, projects, teams, team leads, and members. Create a project, a team, and each agent one at a time; a team can start without a lead. Rename and move agents and teams, and edit the name, command, folder, and project of an agent from its Settings tab.
 - Another folder for a project, from its detail. The dialog names the agents that start there and says what changes for each of them.
 - Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
@@ -44,7 +45,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - A "Needs you" list for agents that wait for input, ask for permission, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
 - An agent can explain a question or a request in Needs you with a Markdown or HTML document, and offer up to four short answers to pick from. Needs you shows the list and the chosen item on one screen, grouped by project, with filters, and shows a document over the whole window when you want to read it. The document is drawn without scripts and without network.
 - A question of an agent stays in Needs you until you answer it.
-- On Linux, a click on a notification opens the agent and brings the window to the front when your desktop permits it; otherwise the desktop marks the window.
+- On Linux, a click on a notification opens the agent and brings the window to the front when your desktop permits it; otherwise the desktop marks the window. When the desktop shows no notification, Needs you says so with the reason.
 - A report with several lines shows its lines in Needs you.
 - Directives from you or from a parent agent to a running agent. The office types them only when no question shows on the screen and no text of yours waits at the input line. You can see, withdraw, and edit waiting directives, and they survive a restart.
 - What you type while the office sends a text to an agent waits a moment and goes as its own message.
@@ -75,8 +76,8 @@ This is the first release. office-harness is a self-hosted control room for AI a
 #### Safety
 
 - Hold the whole office or one agent, limits for how fast an agent acts, and an automatic hold for an agent that keeps hitting a limit.
-- Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores: a persona, a system prompt, or the CEO guide keeps `[secret NAME]` in place of the value.
-- The server accepts only local clients that hold the office token, and it keeps its files readable by your user only. On Linux systems that allow it, agent sessions, and the programs that the office starts for an agent, cannot read the private files of the office directly; the Office token card in Settings shows the state.
+- Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores: a persona, a system prompt, or the CEO guide keeps `[secret NAME]` in place of the value, and so does a line of the action record that was written before you saved the secret.
+- The server accepts only local clients that hold the office token, and it keeps its files readable by your user only. On Linux systems that allow it, agent sessions, and the programs that the office starts for an agent, cannot read the private files of the office directly; the Office token card in Settings shows the state, and also says when an OpenCode service runs outside the agent sessions.
 - The office takes back the access of an agent as soon as it is stopped.
 - The app never writes the configuration files of the CLIs that it runs.
 - On Windows, a link or a mapped drive in a path that an agent chooses does not make the server contact another computer.
@@ -107,7 +108,6 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - Claude Code asks for your permission before an agent sends its first request to the office. Choose "Yes, and don't ask again" to allow these requests in that project, or add one rule for all projects; the office sets no such rule itself (see [Questions of Claude Code](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/supported-clis.md#questions-of-claude-code)).
 - At the first start in a new folder, Claude Code asks whether you trust it. Its first answer, "No, exit", is selected and ends the session.
 - In Claude Code, closing the menu of `/resume`, `/config`, or `/permissions` can remove a question from Needs you before you answered it.
-- The action record keeps a line as it was written. A secret value that stood in a line before you saved the secret stays there.
 - A file preview shows no graphic filters, such as blur or drop shadow, and no parts that a page keeps in a shadow root. The source view shows the whole file. A file that was made to overload the window can still freeze it when you open its preview. The server and the agents keep running; close the app and start it again.
 - OpenCode can send the prompt of its start to a model of another provider that you have a key for. The office therefore never uses that prompt: it types its texts after the start, and the briefing comes from a file (OpenCode 2.5.1 or newer). A `--prompt` that you put into the command yourself still has this fault. In rare cases a text of the office can also go to another model: when OpenCode stops for some seconds just before it shows the chosen model, or when a task joins the startup prompt of the agent.
 - Codex can take your Enter for a line break when it stands still for a moment while you type. Your line then stays at the input line; press Enter once more to send it.
