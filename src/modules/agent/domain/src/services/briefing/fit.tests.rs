@@ -23,6 +23,7 @@ fn parts(
         system_prompt: None,
         persona: (persona_chars > 0).then(|| "p".repeat(persona_chars)),
         lead: "Your lead is the person. Your reports go to the person.".to_owned(),
+        teams: None,
         members: MembersPart {
             heading: format!("Your direct members ({names}):"),
             names: (0..names).map(|_| "n".repeat(name_chars)).collect(),
@@ -275,6 +276,7 @@ fn members_that_were_left_out_before_the_cuts_count_in_and_more() {
 #[test]
 fn the_labels_of_the_cut_parts_are_the_words_of_the_note() {
     assert_eq!(CutPart::PinnedTitles.label(), "pinned titles");
+    assert_eq!(CutPart::TeamNames.label(), "team names");
     assert_eq!(CutPart::MemberNames.label(), "member names");
     assert_eq!(CutPart::RequestExamples.label(), "request examples");
     assert_eq!(CutPart::Persona.label(), "persona");
@@ -285,6 +287,7 @@ fn the_labels_of_the_cut_parts_are_the_words_of_the_note() {
 fn a_cut_part_reads_back_from_its_stored_word() {
     for part in [
         CutPart::PinnedTitles,
+        CutPart::TeamNames,
         CutPart::MemberNames,
         CutPart::RequestExamples,
         CutPart::Persona,
@@ -476,5 +479,63 @@ fn a_memory_part_keeps_to_its_own_limit_without_a_note() {
                 .ends_with(&format!("and {} more.", titles - kept))
         );
         assert_eq!(briefing.cut_parts, []);
+    }
+}
+
+fn with_teams(mut input: BriefingParts, teams: usize, name_chars: usize) -> BriefingParts {
+    input.teams = Some(TeamsPart {
+        heading: format!("Your teams ({teams}):"),
+        names: (0..teams).map(|_| "w".repeat(name_chars)).collect(),
+        unlisted: 0,
+    });
+    input
+}
+
+/// 0068/FR-009 as 0117 changes it.
+#[test]
+fn team_names_are_cut_before_member_names_and_only_as_many_as_needed() {
+    let input = with_teams(parts(10, 300, 5, 40, 80), 20, 400);
+
+    let briefing = fit(&input);
+
+    assert_eq!(briefing.cut_parts, [CutPart::TeamNames]);
+    assert!(length(&briefing) <= BRIEFING_MAX_CHARS);
+    let kept = briefing.text.matches(&"w".repeat(400)).count();
+    assert!((1..20).contains(&kept), "{kept}");
+    assert!(briefing.text.contains(&format!(
+        "and {} more. Ask the office who you are for the rest.",
+        20 - kept
+    )));
+    assert_eq!(briefing.text.matches(&"n".repeat(40)).count(), 5);
+    assert!(briefing.text.ends_with(
+        "This briefing was shortened (team names). Ask the office who you are for the rest."
+    ));
+}
+
+/// 0068/FR-009 as 0117 changes it: the number of the teams is never cut.
+#[test]
+fn the_number_of_teams_stays_when_every_name_is_cut() {
+    let briefing = fit(&with_teams(parts(10, 300, 20, 400, 80), 3, 40));
+
+    assert_eq!(
+        briefing.cut_parts,
+        [CutPart::TeamNames, CutPart::MemberNames]
+    );
+    assert!(
+        briefing
+            .text
+            .contains("Your teams (3): and 3 more. Ask the office who you are for the rest.")
+    );
+}
+
+#[test]
+fn each_part_name_reads_back_from_its_stored_word() {
+    for name in [
+        PartName::Lead,
+        PartName::Teams,
+        PartName::Members,
+        PartName::Persona,
+    ] {
+        assert_eq!(PartName::parse(name.as_str()), Some(name));
     }
 }

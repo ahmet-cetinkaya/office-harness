@@ -54,7 +54,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - When you rename the session of a Claude Code agent, Claude Code gets the name as soon as the agent is free, and the line of the session says when a name comes.
 - A CEO or team lead agent can run its part of the office: it creates and moves agents and teams, and asks you in Needs you before it archives, deletes, or grants anything or changes the folder of a project. One switch turns this off.
 - The action record names the agent that moved an agent or a team, not you.
-- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, and how to use the office channel. Write a persona for an agent, and read the briefing that it got in its Details tab. A custom command gets no briefing, except `gemini`, which the office knows.
+- A briefing for each agent at the start of its session: its name, role, team, lead, and direct members, for a CEO also the teams of the office, and how to use the office channel. Write a persona for an agent, and read the briefing that it got in its Details tab. A custom command gets no briefing, except `gemini`, which the office knows.
 - When a persona, a lead, or a team changes, a running agent gets a short note with only what changed, not its whole briefing again.
 - A continued Claude Code session takes a changed briefing without a typed message (Claude Code 2.1.257 or newer).
 - A Pi agent gets its briefing without a typed message (Pi 1.10.0 or newer).

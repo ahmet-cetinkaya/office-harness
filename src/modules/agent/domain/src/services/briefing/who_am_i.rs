@@ -3,7 +3,7 @@
 use kernel::{AgentId, TextRedactor, visible_text};
 use serde::{Serialize, Serializer};
 
-use super::text::{BriefingFacts, BriefingLead, shown_lines};
+use super::text::{BriefingFacts, BriefingLead, BriefingRole, BriefingTeam, shown_lines};
 use crate::enums::AgentStatus;
 
 /// What the lead of the answer says when the lead is the person.
@@ -21,6 +21,9 @@ pub struct WhoAmI {
     pub project: String,
     pub persona: Option<String>,
     pub lead: WhoAmILead,
+    /// Every team below the asker, for a CEO only (0068/FR-008).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub teams: Option<Vec<WhoAmITeam>>,
     pub members: Vec<WhoAmIMember>,
     pub may_direct: bool,
     pub briefing: String,
@@ -35,6 +38,19 @@ pub enum WhoAmILead {
         name: String,
         role: &'static str,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WhoAmITeam {
+    pub name: String,
+    pub project: Option<String>,
+    pub lead: Option<WhoAmITeamLead>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WhoAmITeamLead {
+    pub agent_id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -100,6 +116,10 @@ pub fn who_am_i(
                 role: role.wire_name(),
             },
         },
+        teams: (facts.role == BriefingRole::Ceo).then(|| {
+            let teams = facts.teams.iter();
+            teams.map(|team| who_am_i_team(team, &shown)).collect()
+        }),
         members: facts
             .members
             .iter()
@@ -112,6 +132,17 @@ pub fn who_am_i(
             .collect(),
         may_direct: facts.may_direct,
         briefing: briefing.to_owned(),
+    }
+}
+
+fn who_am_i_team(team: &BriefingTeam, shown: &dyn Fn(&str) -> String) -> WhoAmITeam {
+    WhoAmITeam {
+        name: shown(&team.name),
+        project: team.project.as_deref().map(shown),
+        lead: team.lead.as_ref().map(|lead| WhoAmITeamLead {
+            agent_id: lead.id.to_string(),
+            name: shown(&lead.name),
+        }),
     }
 }
 

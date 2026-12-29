@@ -483,3 +483,59 @@ fn an_agent_gets_the_pinned_titles_of_its_reach_with_those_of_its_team_first() {
     );
     assert_eq!(titles(loner), None);
 }
+
+/// 0117/FR-001: with the names of today, whatever they were at the start.
+#[test]
+fn a_ceo_gets_every_team_with_its_project_and_lead_and_a_lead_gets_none() {
+    let mut office = Office::new();
+    let ceo = office.place("Boss", Role::Ceo, None);
+    let lead = office.place("Ana", Role::Lead, Some(ceo));
+    let project = Project::stored(
+        ProjectId::generate(),
+        DisplayName::parse("name", "Storefront").expect("name"),
+        std::env::temp_dir(),
+    );
+    let team_named = |name, project_id, lead_id: Option<AgentId>| {
+        Team::stored(
+            hierarchy_domain::TeamId::generate(),
+            TeamName::parse(name).expect("team"),
+            project_id,
+            lead_id,
+            Timestamp::from_unix_millis(1),
+        )
+    };
+    let teams = [
+        team_named("Web", Some(project.id), Some(lead)),
+        team_named("Helpers", None, None),
+    ];
+    let projects = [project];
+
+    let below = teams_below(BriefingRole::Ceo, &teams, &office.agents, &projects);
+
+    assert_eq!(
+        below,
+        [
+            BriefingTeam {
+                name: "Web".to_owned(),
+                project: Some("Storefront".to_owned()),
+                lead: Some(BriefingTeamLead {
+                    id: lead,
+                    name: "Ana".to_owned(),
+                }),
+            },
+            BriefingTeam {
+                name: "Helpers".to_owned(),
+                project: None,
+                lead: None,
+            },
+        ]
+    );
+    for role in [
+        BriefingRole::TeamLead,
+        BriefingRole::Member,
+        BriefingRole::Temp,
+        BriefingRole::NoRole,
+    ] {
+        assert_eq!(teams_below(role, &teams, &office.agents, &projects), []);
+    }
+}

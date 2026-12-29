@@ -77,7 +77,7 @@ The Details tab of the CEO and its row in the "Organization" view show the state
 
 ## Persona and briefing
 
-Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini`, `opencode`, `agy`, or `pi`), it gives the agent a short briefing: first its system prompt, then its name, role, team, and project, its lead, its direct members, how to use the office channel, and, for an agent with a project or a team, how to use the memory with the titles of its pinned entries, and last its persona. A command of another kind gets no briefing.
+Each time the office starts an agent of a known kind (`claude`, `codex`, `gemini`, `opencode`, `agy`, or `pi`), it gives the agent a short briefing: first its system prompt, then its name, role, team, and project, its lead, for a CEO its teams with their projects and leads, its direct members, how to use the office channel, and, for an agent with a project or a team, how to use the memory with the titles of its pinned entries, and last its persona. A command of another kind gets no briefing.
 
 **How the briefing reaches the agent.** `claude`, `codex`, `opencode`, and `pi` have a setting for added instructions, so the office passes the text there and nothing of it shows in the terminal. `gemini` and `agy` get it as their first prompt. The office types it instead, or passes it as the first prompt, when a program is too old for its setting, when the command of the agent already uses that setting, or when the program refuses it. The Details tab then says why. See [Supported CLIs](supported-clis.md) for the versions.
 
