@@ -20,6 +20,7 @@
   import { officeLight } from "../../../modules/office-light";
   import { NO_LEAD_TEXT, type MenuAnchor } from "../../../modules/organization";
   import Desk from "../desk.svelte";
+  import { teamTasksText } from "../team-tasks";
   import { isMenuKey } from "../desk-focus";
   import type { DeskFacts } from "../desk-text";
   import { isMotionOff, REDUCED_MOTION_QUERY } from "../motion";
@@ -57,6 +58,7 @@
   import { furnitureTextOf } from "./prop-placement";
   import type { OfficeScene } from "./scene";
   import { sceneColorsOf } from "./scene-colors";
+  import { createScrollEndWatch } from "./scroll-end-watch";
   import type { SceneFailure } from "./scene-state";
   import type { ActionEntry } from "../../../modules/audit";
   import ProjectFrames from "./project-frames.svelte";
@@ -80,6 +82,8 @@
     onmenu: (desk: DeskModel, anchor: MenuAnchor) => void;
     /** Secondary click, Menu key, or Shift+F10 on a floor: opens its menu (0075/FR-003). */
     onfloormenu: (floor: Floor, anchor: MenuAnchor) => void;
+    /** A press on the cork board of a floor: shows the Tasks view (0115/FR-007). */
+    onopentasks: (floor: Floor) => void;
     /** True while the Floors list is hidden: a floor with no desk is then a tab stop. */
     isFloorsListHidden: boolean;
     /** The scene stopped drawing; the view shows the error instead (0051/FR-005). */
@@ -101,6 +105,7 @@
     onfocusdesk,
     onmenu,
     onfloormenu,
+    onopentasks,
     isFloorsListHidden,
     onfailure,
     watchActions,
@@ -216,6 +221,9 @@
     clearTimer: (timer) => window.clearTimeout(timer),
   };
   const motionTick = createMotionTick(pageClock, requestFrame);
+  // Without a graphics device the page can show the canvas one drawing late,
+  // so the end of a scroll draws the floors once more at their last place.
+  const scrollEndWatch = createScrollEndWatch(pageClock, requestFrame);
   const lookClock: LookClock = { ...pageClock, localTime: () => new Date() };
   const lookWatch = createLookWatch(lookClock, drawOnLookChange);
 
@@ -424,8 +432,8 @@
   });
 
   // A hidden window draws nothing; a scroll of the area that holds the
-  // building, a change of the motion setting, or of the view size draws once
-  // and sets the motion tick again.
+  // building draws, and once more at its end; a change of the motion setting
+  // or of the view size draws once. Each drawing sets the motion tick again.
   $effect(() => {
     const building = root;
     if (building === null) return;
@@ -433,6 +441,7 @@
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && event.target.contains(building)) {
         requestFrame();
+        scrollEndWatch.scrolled();
       }
     };
     // Some web views send no change event when the system setting turns off
@@ -471,6 +480,7 @@
     return () => {
       resizeObserver.disconnect();
       window.removeEventListener("scroll", onScroll, listening);
+      scrollEndWatch.stop();
       window.removeEventListener("focus", onFocus);
       query.removeEventListener("change", requestFrame);
       densityQuery.removeEventListener("change", onDensityChange);
@@ -479,18 +489,26 @@
   });
 </script>
 
-<!-- A long name gives way to the counts of the caption; a short one stays whole. -->
+<!--
+  A short name stays whole. A long one starts with room for its first letters
+  and shares the free width by its length, so the counts beside it are whole
+  until no width is left for them, whatever the font.
+-->
 {#snippet captionName(name: string)}
-  <span
-    class={name.length > SHORT_NAME_LETTERS
-      ? "min-w-[4em] truncate"
-      : "shrink-0"}>{name}</span
-  >
+  {#if name.length > SHORT_NAME_LETTERS}
+    <span
+      class="max-w-max shrink-0 basis-[4em] truncate"
+      style:flex-grow={name.length}>{name}</span
+    >
+  {:else}
+    <span class="shrink-0">{name}</span>
+  {/if}
 {/snippet}
 
 {#snippet floorGroup(placed: IsometricFloor, offset: number)}
   {@const floor = placed.floor}
   {@const caption = floorCaption(floor)}
+  {@const tasksText = floor.tasks === null ? null : teamTasksText(floor.tasks)}
   {@const signRise = Math.max(0, -placed.sign.top)}
   <!-- The empty office's CEO floor is its one tab stop and opens the floor menu by key; a secondary click on any floor does the same. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -521,6 +539,20 @@
     >
       {floor.label}
     </h2>
+    {#if placed.corkBox !== null}
+      <!-- A shortcut for the pointer: the caption tells its numbers to assistive technology, and the navigation opens the Tasks view by key. -->
+      <div
+        aria-hidden="true"
+        title={tasksText ?? undefined}
+        data-cork-board
+        class="absolute cursor-pointer"
+        style:top="{placed.corkBox.top - placed.top}px"
+        style:left="{placed.corkBox.left}px"
+        style:width="{placed.corkBox.width}px"
+        style:height="{placed.corkBox.height}px"
+        onclick={() => onopentasks(floor)}
+      ></div>
+    {/if}
     {#each placed.desks as placedDesk (placedDesk.desk.agentId)}
       {@const desk = placedDesk.desk}
       {@const isSelected = desk.agentId === selectedAgentId}
@@ -559,15 +591,19 @@
       </p>
     {/if}
     {#if floor.kind !== "no-team" && floor.note !== null}
-      <p
-        data-floor-note
-        class="absolute rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
-        style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
-        style:left="{placed.backLeft + NOTE_INSET_PX}px"
-        style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
-      >
-        {floorNoteText(floor.note)}
-      </p>
+      <!-- Made again for each text: WebKitGTK on KDE can leave the end of a
+        longer text on the screen when the element only shrinks. -->
+      {#key floor.note}
+        <p
+          data-floor-note
+          class="absolute rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
+          style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
+          style:left="{placed.backLeft + NOTE_INSET_PX}px"
+          style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
+        >
+          {floorNoteText(floor.note)}
+        </p>
+      {/key}
     {/if}
     <p
       class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-[17px] font-semibold whitespace-nowrap text-mut"
@@ -584,12 +620,15 @@
         {@render captionName(caption.project)}
       {/if}
       <span aria-hidden="true">·</span>
-      <span class="shrink-0">{caption.agents}</span>
+      <span class="truncate">{caption.agents}</span>
       {#if caption.needsYou !== null}
         <span aria-hidden="true">·</span>
         <span class="shrink-0 text-fg" data-floor-needs-you
           >{caption.needsYou}</span
         >
+      {/if}
+      {#if tasksText !== null}
+        <span class="sr-only" data-floor-tasks>{tasksText}</span>
       {/if}
     </p>
   </div>

@@ -467,6 +467,19 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
     expect(summaryOf(failures)).toEqual(NO_FAILURES);
   });
 
+  test("no head, sign, plate, or focus mark stands over a cork board (0115/SC-002)", () => {
+    const failures = GRID.flatMap(({ label, withProps }) =>
+      teamFloorsOf(withProps).flatMap(({ corkBox, reservedPlaces }) =>
+        reservedPlaces
+          .filter(
+            ({ box }) => corkBox !== null && screenBoxesOverlap(corkBox, box),
+          )
+          .map(({ kind }) => `${label}: ${kind}`),
+      ),
+    );
+    expect(summaryOf(failures)).toEqual(NO_FAILURES);
+  });
+
   test("0 lead rooms are without a visible room prop (FR-004)", () => {
     const failures = GRID.flatMap(({ label, withProps }) =>
       teamFloorsOf(withProps)
@@ -986,11 +999,11 @@ describe("the wall board (0064/D12, FR-007)", () => {
     { width: 408, team: [0, 0], ceo: [1, 0], noTeam: [1, 0] },
     { width: 600, team: [1, 14], ceo: [1, 0], noTeam: [2, 0] },
     { width: 676, team: [1, 14], ceo: [1, 0], noTeam: [2, 0] },
-    { width: 791, team: [2, 14], ceo: [1, 0], noTeam: [2, 0] },
-    { width: 792, team: [2, 14], ceo: [1, 0], noTeam: [2, 0] },
+    { width: 791, team: [1, 14], ceo: [1, 0], noTeam: [2, 0] },
+    { width: 792, team: [1, 14], ceo: [1, 0], noTeam: [2, 0] },
     { width: 983, team: [2, 14], ceo: [1, 0], noTeam: [3, 0] },
     { width: 984, team: [2, 14], ceo: [1, 0], noTeam: [3, 0] },
-    { width: 1128, team: [3, 14], ceo: [1, 0], noTeam: [4, 0] },
+    { width: 1128, team: [2, 14], ceo: [1, 0], noTeam: [4, 0] },
   ];
 
   interface WallCase {
@@ -1082,20 +1095,18 @@ describe("the wall board (0064/D12, FR-007)", () => {
     });
   }
 
-  test("a team floor of 1 at building width 792 shows a window and the board", () => {
+  test("a team floor of 1 at building width 792 shows the board beside the cork board", () => {
     const layout = layoutOf(teamOf(1), BOARD_SCENE_TEAM_OF_1);
     expect(wallPiecesOf(layout, floorOfKind(layout, "team"))).toEqual([
-      "window",
       "board",
     ]);
   });
 
-  test("a team floor of 8 at building width 1128 shows a window, the board, and a window", () => {
+  test("a team floor of 8 at building width 1128 shows a window and the board beside the cork board", () => {
     const layout = layoutOf(teamOf(8), BOARD_SCENE_TEAM_OF_8);
     expect(wallPiecesOf(layout, floorOfKind(layout, "team"))).toEqual([
       "window",
       "board",
-      "window",
     ]);
   });
 

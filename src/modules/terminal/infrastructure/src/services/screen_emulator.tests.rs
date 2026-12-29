@@ -240,3 +240,125 @@ fn drawing_the_same_text_again_changes_no_cell_but_a_new_colour_does() {
     screen.process(b"\x1b[H\x1b[31mworking\x1b[0m");
     assert!(screen.take_cell_change());
 }
+
+/// The rows of a terminal of `columns` that shows the kept lines.
+fn shown_at(columns: u16, lines: &[u8]) -> Vec<String> {
+    let mut later = emulator(columns, 12);
+    later.process(lines);
+    let mut rows = later.screen_view().rows;
+    rows.truncate(
+        rows.iter()
+            .rposition(|row| !row.is_empty())
+            .map_or(0, |last| last + 1),
+    );
+    rows
+}
+
+#[test]
+fn finished_lines_of_a_wide_drawing_read_right_in_a_narrow_terminal() {
+    let mut screen = emulator(20, 6);
+    let rule = "-".repeat(20);
+    // As a CLI draws its input box, and draws it again over itself.
+    screen.process(format!("{rule}\r\n> \r\n{rule}\x1b[1A\r> hello\x1b[K").as_bytes());
+
+    let lines = screen.finished_lines();
+
+    assert_eq!(
+        shown_at(20, &lines),
+        [rule.as_str(), "> hello", rule.as_str()]
+    );
+    assert_eq!(
+        shown_at(12, &lines),
+        [
+            "------------",
+            "--------",
+            "> hello",
+            "------------",
+            "--------"
+        ]
+    );
+}
+
+#[test]
+fn a_finished_line_that_the_width_broke_is_one_line_again() {
+    let mut screen = emulator(10, 3);
+    let words = "one two three four five six seven";
+    screen.process(format!("{words}\r\n{words}\r\nend").as_bytes());
+
+    let shown = shown_at(40, &screen.finished_lines());
+
+    assert_eq!(shown, [words, words, "end"]);
+}
+
+#[test]
+fn the_look_of_a_finished_line_ends_with_it() {
+    let mut screen = emulator(20, 3);
+    screen.process(b"\x1b[41mred\r\nstill red\r\n\x1b[mplain");
+
+    let lines = String::from_utf8(screen.finished_lines()).expect("text");
+
+    let last = lines.lines().last().expect("a line");
+    assert_eq!(last, "plain");
+    assert_eq!(lines.matches("41m").count(), 2, "{lines:?}");
+}
+
+#[test]
+fn the_screen_of_a_full_screen_program_comes_after_the_lines_before_it() {
+    let mut screen = emulator(20, 3);
+    screen.process(b"a\r\nb\r\nc\r\nd\x1b[?1049h\x1b[Hprogram\x1b[3;1Hfooter");
+
+    let shown = shown_at(20, &screen.finished_lines());
+
+    assert_eq!(shown, ["a", "b", "c", "d", "program", "", "footer"]);
+}
+
+#[test]
+fn an_empty_screen_has_no_finished_line() {
+    assert_eq!(emulator(20, 3).finished_lines(), b"");
+}
+
+/// Ten lines of ninety letters at 100 columns; at the end most have scrolled
+/// away and the terminal is 40 columns wide.
+fn narrowed_after_wide_lines() -> (ScreenEmulator, Vec<String>) {
+    let lines: Vec<String> = (0..10)
+        .map(|number| format!("start-{number} {} end-{number}", "x".repeat(75)))
+        .collect();
+    let mut screen = emulator(100, 3);
+    screen.process(lines.join("\r\n").as_bytes());
+    screen.resize(TerminalSize::new(40, 3).expect("size"));
+    let scrolled_away = lines[..7].to_vec();
+    (screen, scrolled_away)
+}
+
+#[test]
+fn a_line_that_scrolled_away_stays_whole_when_the_terminal_gets_narrower() {
+    let (mut screen, scrolled_away) = narrowed_after_wide_lines();
+
+    let finished = String::from_utf8(screen.finished_lines()).expect("text");
+
+    let kept: Vec<&str> = finished.lines().take(scrolled_away.len()).collect();
+    assert_eq!(kept, scrolled_away);
+}
+
+#[test]
+fn a_client_that_attaches_after_the_terminal_got_narrower_gets_the_whole_lines() {
+    let (mut screen, scrolled_away) = narrowed_after_wide_lines();
+
+    let snapshot = String::from_utf8(screen.snapshot()).expect("text");
+
+    for line in scrolled_away {
+        assert!(snapshot.contains(&line), "{line} is not in {snapshot:?}");
+    }
+}
+
+#[test]
+fn a_long_line_broken_at_the_old_width_is_whole_after_the_terminal_got_narrower() {
+    let line = "0123456789".repeat(15);
+    let mut screen = emulator(100, 3);
+    screen.process(format!("{line}\r\na\r\nb\r\nc\r\nd").as_bytes());
+    screen.resize(TerminalSize::new(40, 3).expect("size"));
+
+    let finished = String::from_utf8(screen.finished_lines()).expect("text");
+
+    assert_eq!(finished.lines().next(), Some(line.as_str()));
+}

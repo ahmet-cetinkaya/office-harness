@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { DECOR_COLORS, NAME_BOARD_INKS } from "./art/decor-colors";
-import {
-  BACK_WALL_SHRINK,
-  HEIGHT_TO_SCREEN,
-  type WorldPoint,
-} from "./isometric-layout";
+import type { FacePainting } from "./board-picture";
+import type { WorldPoint } from "./isometric-layout";
 
 /*
  * The names on the wall boards of the team floors (0114/FR-005): the team on
  * the first line, underlined, and the project on the second, each in its ink,
  * with a small slant. One picture holds the papers of all boards, so they are
- * one draw call, and it is painted again only when a name, a size, the font,
+ * one draw call, and a paper is painted again only when a name on it, its size,
  * or the pixel density changes (0114/SC-005).
  */
 
@@ -41,12 +38,6 @@ const ELLIPSIS = "…";
 /** The letters of the scripts that read from the right: Hebrew, Arabic, and their kin. */
 const RIGHT_TO_LEFT_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 const ANY_LETTER = /\p{L}/u;
-/**
- * Boards beside each other in the picture, so that many floors stay under the
- * size limit of a texture.
- */
-const BOARDS_PER_ROW = 8;
-
 /** The part of a 2D context that measures a text in its current font. */
 export type TextMeasure = (text: string) => number;
 
@@ -72,57 +63,6 @@ export function directionOf(name: string): "ltr" | "rtl" {
   return firstLetter !== undefined && RIGHT_TO_LEFT_LETTER.test(firstLetter)
     ? "rtl"
     : "ltr";
-}
-
-/** A cell of the picture, in its pixels from the top left. */
-interface PaperCell {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-interface PaperGrid {
-  width: number;
-  height: number;
-  cells: PaperCell[];
-}
-
-/** The paper as it shows on the back wall, so that a pixel of the picture is one of the screen. */
-function paperGridOf(
-  boards: readonly NameBoard[],
-  pixelRatio: number,
-): PaperGrid {
-  const toPixels = BACK_WALL_SHRINK * pixelRatio;
-  const cellWidth = Math.ceil(
-    Math.max(...boards.map(({ size }) => size.x)) * toPixels,
-  );
-  const cellHeight = Math.ceil(
-    Math.max(...boards.map(({ size }) => size.y)) * HEIGHT_TO_SCREEN * toPixels,
-  );
-  const columns = Math.min(boards.length, BOARDS_PER_ROW);
-  return {
-    width: columns * cellWidth,
-    height: Math.ceil(boards.length / columns) * cellHeight,
-    cells: boards.map((_, index) => ({
-      left: (index % columns) * cellWidth,
-      top: Math.floor(index / columns) * cellHeight,
-      width: cellWidth,
-      height: cellHeight,
-    })),
-  };
-}
-
-/** The texture rectangle of a cell: u0, v0, u1, v1, with v from the bottom. */
-export type CellRect = [number, number, number, number];
-
-function rectOf(cell: PaperCell, { width, height }: PaperGrid): CellRect {
-  return [
-    cell.left / width,
-    1 - (cell.top + cell.height) / height,
-    (cell.left + cell.width) / width,
-    1 - cell.top / height,
-  ];
 }
 
 interface PaperLine {
@@ -179,58 +119,16 @@ function paintLine(
   context.restore();
 }
 
-function paintPaper(
-  context: CanvasRenderingContext2D,
-  board: NameBoard,
-  cell: PaperCell,
-  pixelRatio: number,
-  fontFamily: string,
-): void {
-  context.save();
-  context.beginPath();
-  context.rect(cell.left, cell.top, cell.width, cell.height);
-  context.clip();
-  context.fillStyle = DECOR_COLORS.paper;
-  context.fillRect(cell.left, cell.top, cell.width, cell.height);
-  context.translate(cell.left, cell.top);
-  context.scale(pixelRatio, pixelRatio);
-  const paper = {
-    width: cell.width / pixelRatio,
-    height: cell.height / pixelRatio,
+/** The papers with the names in `fontFamily`. */
+export function nameBoardFace(fontFamily: string): FacePainting<NameBoard> {
+  return {
+    keyOf: ({ team, project }) => JSON.stringify([team, project]),
+    paint(context, board, paper) {
+      context.fillStyle = DECOR_COLORS.paper;
+      context.fillRect(0, 0, paper.width, paper.height);
+      for (const line of linesOf(board)) {
+        paintLine(context, line, paper, fontFamily);
+      }
+    },
   };
-  for (const line of linesOf(board)) {
-    paintLine(context, line, paper, fontFamily);
-  }
-  context.restore();
-}
-
-/** What decides the picture: two equal keys give the same one. */
-export function nameBoardsKey(
-  boards: readonly NameBoard[],
-  pixelRatio: number,
-  fontFamily: string,
-): string {
-  return JSON.stringify([
-    boards.map(({ team, project, size }) => [team, project, size.x, size.y]),
-    pixelRatio,
-    fontFamily,
-  ]);
-}
-
-/** Paints the papers of the boards, at least one, into `canvas`, and tells where each one is. */
-export function paintNameBoards(
-  canvas: HTMLCanvasElement,
-  boards: readonly NameBoard[],
-  pixelRatio: number,
-  fontFamily: string,
-): CellRect[] {
-  const grid = paperGridOf(boards, pixelRatio);
-  canvas.width = grid.width;
-  canvas.height = grid.height;
-  const context = canvas.getContext("2d");
-  if (context === null) throw new Error("The name boards need a 2D canvas");
-  boards.forEach((board, index) =>
-    paintPaper(context, board, grid.cells[index], pixelRatio, fontFamily),
-  );
-  return grid.cells.map((cell) => rectOf(cell, grid));
 }

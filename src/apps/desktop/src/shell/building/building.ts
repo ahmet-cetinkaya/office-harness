@@ -7,8 +7,10 @@ import {
   type HierarchyTree,
   type HierarchyTreeTeam,
 } from "../../modules/hierarchy";
+import type { Card } from "../../modules/board";
 import type { NeedsYouItem } from "../../modules/needs-you";
 import { matchesAgentName, visibleAgents } from "../../modules/panel";
+import { teamTasksOf, type TeamTasks } from "./team-tasks";
 
 export const NO_TEAM_FLOOR_LABEL = "0 · No team";
 /** The CEO floor tops the building, one number above the highest team floor. */
@@ -79,6 +81,8 @@ export interface Floor {
   /** True on the floor of a team that has no lead yet (0098/FR-003). */
   hasNoLead: boolean;
   needsYouCount: number;
+  /** The tasks of the team of a team floor (0115/FR-001); null on another floor, and before the cards are read. */
+  tasks: TeamTasks | null;
 }
 
 /** The floors of the teams of one project (0114). */
@@ -113,6 +117,8 @@ export interface BuildingInput {
   projectChoice: string | null;
   search: string;
   needsYou: readonly NeedsYouItem[];
+  /** The cards of the Tasks view, or null before they are read. */
+  cards?: readonly Card[] | null;
   /** The agents whose stop request is open: their plate says Stopping, as
    * their Agents row does. */
   stoppingAgentIds?: ReadonlySet<string>;
@@ -200,7 +206,7 @@ function needsYouCountOf(
 
 function floorOf(
   base: Pick<Floor, "id" | "kind" | "number" | "label" | "teamName" | "note"> &
-    Partial<Pick<Floor, "projectName" | "hasNoLead">>,
+    Partial<Pick<Floor, "projectName" | "hasNoLead" | "tasks">>,
   lead: Desk | null,
   others: Desk[],
   items: readonly NeedsYouItem[],
@@ -209,6 +215,7 @@ function floorOf(
   return {
     projectName: null,
     hasNoLead: false,
+    tasks: null,
     ...base,
     lead,
     others,
@@ -218,6 +225,23 @@ function floorOf(
 
 /** Stands between the number and the name in the label of a floor. */
 const LABEL_SEPARATOR = " · ";
+/** The Unicode blocks of the scripts that are written from right to left. */
+const RIGHT_TO_LEFT =
+  /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+const DIRECTION_SIGNS = /\p{Bidi_Control}/gu;
+const FIRST_STRONG_ISOLATE = "\u2068";
+const POP_DIRECTIONAL_ISOLATE = "\u2069";
+
+/**
+ * A name for the middle of a longer plain text: its own writing direction
+ * does not move the numbers and words around it.
+ */
+function nameInText(name: string): string {
+  const plainName = name.replace(DIRECTION_SIGNS, "");
+  return RIGHT_TO_LEFT.test(plainName)
+    ? `${FIRST_STRONG_ISOLATE}${plainName}${POP_DIRECTIONAL_ISOLATE}`
+    : plainName;
+}
 
 /** The text on the slab of a floor: its number, its agents, and who needs you. */
 export interface FloorCaption {
@@ -248,7 +272,14 @@ export function floorCaption(floor: Floor): FloorCaption {
 
 /** The whole caption, for the tooltip of a caption with cut names. */
 export function floorCaptionText(caption: FloorCaption): string {
-  return Object.values(caption)
+  const { number, name, project, agents, needsYou } = caption;
+  return [
+    number,
+    nameInText(name),
+    project === null ? null : nameInText(project),
+    agents,
+    needsYou,
+  ]
     .filter((part) => part !== null)
     .join(LABEL_SEPARATOR);
 }
@@ -268,6 +299,7 @@ export function buildBuilding(input: BuildingInput): Building {
     projectChoice,
     search,
     needsYou,
+    cards = null,
     stoppingAgentIds = new Set<string>(),
   } = input;
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
@@ -344,6 +376,7 @@ export function buildBuilding(input: BuildingInput): Building {
         projectName,
         note: hasMember.has(team.id) ? null : "no-members",
         hasNoLead: team.lead === null,
+        tasks: cards === null ? null : teamTasksOf(team, cards),
       },
       lead,
       others,
@@ -408,7 +441,7 @@ function projectGroupOf(
   return {
     id: project.id,
     label: project.name,
-    accessibleName: `Project ${project.name}, ${teamCount}`,
+    accessibleName: `Project ${nameInText(project.name)}, ${teamCount}`,
     floors,
   };
 }

@@ -72,6 +72,23 @@ describe("protection controller", () => {
     });
   });
 
+  test("a refused look for the shared service counts as no service", async () => {
+    let answers = 0;
+    const { client, requests } = fakeClient(() => {
+      answers += 1;
+      if (answers === 1) return { runs: true };
+      throw new Error("no answer");
+    });
+    const controller = createProtectionController(client);
+
+    expect(await controller.isSharedServiceRunning()).toBe(true);
+    expect(await controller.isSharedServiceRunning()).toBe(false);
+    expect(requests).toEqual([
+      "office.shared_service",
+      "office.shared_service",
+    ]);
+  });
+
   test("each protection.changed event replaces the state", async () => {
     const { client, send } = fakeClient(() => null);
     const controller = createProtectionController(client);

@@ -1,0 +1,36 @@
+
+  >_ OpenAI Codex (v0.177.4)
+     /work
+
+• Model changed to Model medium for Plan
+mode.
+
+
+› Go. Ask me.
+
+
+
+
+
+
+
+
+
+
+
+
+  Question 1/1 (1 unanswered)
+  Which color?
+
+    1. Blue               The Blue one.
+  › 2. Green              The Green one.
+    3. Red                The Red one.
+    4. None of the above  Optionally, add
+                          details in notes
+                          (tab)
+  ─────────────────────────────────────────
+  › my note
+  ─────────────────────────────────────────
+  tab or esc to clear notes
+  enter to submit answer
+

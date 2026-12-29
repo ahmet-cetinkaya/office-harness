@@ -33,7 +33,11 @@ The floors are numbered from the bottom up, from 1, over all teams. A number nam
 
 The line under a floor names the floor number, the team, its project if it has one, the number of agents, and the number of its Needs you items. On a narrow floor long names are cut; point at the line to read them in full.
 
-The board on the back wall of a team floor shows the team and, under it, its project. A narrow window has no room for the board.
+The white board on the back wall of a team floor shows the team and, under it, its project. A narrow window has no room for this board.
+
+The cork board at the right end of the wall shows the tasks of the team, one paper note for each task whose assignee is the lead or a member. The columns are those of the Tasks view: yellow for To do, blue for Doing, red for Blocked, and green for Done. When a column has more notes than fit beside each other, the others are pinned over them, so a team with much work has a crowded board. Of the done tasks only the newest hang there.
+
+Point at the cork board to read the four numbers, and press it to open the Tasks view. If the chosen project has none of the tasks of that team, the Tasks view shows all projects and says so. A screen reader reads the four numbers in the line under the floor.
 
 If the computer cannot draw the 3D office, the Office view shows only an error in place of the building: why the 3D office is missing, a "Try again" button, and a "Report this problem" button. The three reasons are "cannot start", "too slow", and "lost". "Try again" checks again and shows the building when the computer can draw it. You still reach every agent through the Organization view, the Needs you list, and the jump shortcut.
 

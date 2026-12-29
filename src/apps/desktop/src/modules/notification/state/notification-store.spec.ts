@@ -48,7 +48,7 @@ function fakeClient(handler: Handler = () => undefined) {
 }
 
 /** The OS service stand-in: it records what it was asked to show. */
-function fakeOs(granted = true) {
+function fakeOs(granted = true, reasons: (string | null)[] = []) {
   const shown: { agentId: string | null; title: string; body: string }[] = [];
   let asked = false;
   const os: OsNotificationService = {
@@ -56,7 +56,10 @@ function fakeOs(granted = true) {
       asked = true;
       return granted;
     },
-    show: (agentId, title, body) => shown.push({ agentId, title, body }),
+    show: async (agentId, title, body) => {
+      shown.push({ agentId, title, body });
+      return reasons.shift() ?? null;
+    },
     onTap: async () => {},
   };
   return { os, shown, wasAsked: () => asked };
@@ -116,6 +119,24 @@ describe("notification controller", () => {
     expect(shown).toEqual([
       { agentId: "agent-ada", title: "Ada", body: "Ada exited" },
     ]);
+  });
+
+  test("the reason of a notification that did not show stays until one shows again (0111/FR-004)", async () => {
+    const { client, push } = fakeClient(() => []);
+    const { os } = fakeOs(true, ["no bus", null]);
+    const { controller, state } = observe(client, os);
+    await controller.load();
+    expect(state().notShownReason).toBeNull();
+
+    push({ type: "notification.created", notification: row({ id: "n1" }) });
+    await settle();
+    expect(state().notShownReason).toBe("no bus");
+    await controller.load();
+    expect(state().notShownReason).toBe("no bus");
+
+    push({ type: "notification.created", notification: row({ id: "n2" }) });
+    await settle();
+    expect(state().notShownReason).toBeNull();
   });
 
   test("a quiet notification joins the list unread and pings no OS (0003/FR-006 d)", async () => {

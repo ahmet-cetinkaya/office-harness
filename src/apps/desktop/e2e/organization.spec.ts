@@ -8,6 +8,7 @@ import {
   agentHeading,
   agentRegion,
   expectNoViolations,
+  item,
   openWindow,
   searchField,
 } from "./support/window-fixtures";
@@ -1098,4 +1099,52 @@ test("0040/US6 scenario 9: an agent moved in another window while the choice is 
   await expect(dialog).toContainText("Cy can no longer take the lead");
   expect(await radioNames(dialog, "New lead")).toEqual(["Di, no role"]);
   await expect(row(page, /^Bo,/)).toHaveAccessibleName(/^Bo, lead,/);
+});
+
+test("at 360 px the CEO, a lead, and a team keep a readable name, and the status words are cut first", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const READABLE_NAME_PX = 40;
+  await openWindow(page, {
+    agents: [
+      agent("agent-ceo", "Margaret", "waiting_for_input"),
+      agent("agent-lead", "Bartholomew", "waiting_for_input", {
+        project_id: SITE.id,
+      }),
+      agent("agent-member", "Cy", "waiting_for_input", {
+        project_id: SITE.id,
+      }),
+    ],
+    projects: [SITE],
+    hierarchy: {
+      ...TREE,
+      teams: TREE.teams.map((team) => ({ ...team, name: "Web platform" })),
+    },
+    needsYou: ["agent-ceo", "agent-lead", "agent-member"].map((id) =>
+      item(id, "waiting_for_input", 5_000),
+    ),
+  });
+  await openView(page, "Organization");
+
+  for (const name of ["Margaret", "Bartholomew", "Web platform"]) {
+    const shown = await tree(page)
+      .getByText(name, { exact: true })
+      .boundingBox();
+    expect(shown?.width, name).toBeGreaterThan(READABLE_NAME_PX);
+  }
+  // The whole status stays in the name that a screen reader says.
+  await expect(row(page, /^Bartholomew,/)).toHaveAccessibleName(
+    /^Bartholomew, lead, waiting for input/,
+  );
+  // A short name takes no more than its own width.
+  const status = row(page, /^Cy,/).getByText("waiting for input");
+  const shortName = await tree(page)
+    .getByText("Cy", { exact: true })
+    .boundingBox();
+  const statusBox = await status.boundingBox();
+  expect(statusBox!.x - (shortName!.x + shortName!.width)).toBeLessThan(10);
+  expect(
+    await tree(page).evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBe(0);
 });

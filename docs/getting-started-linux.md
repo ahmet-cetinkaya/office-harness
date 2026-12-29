@@ -46,6 +46,7 @@ The repository flake has a development shell, not a package. So on NixOS you bui
    Type=Application
    Name=office-harness
    Exec=$HOME/.local/opt/office-harness/office-harness-desktop
+   StartupWMClass=office-harness
    Terminal=false
    EOF
    ```

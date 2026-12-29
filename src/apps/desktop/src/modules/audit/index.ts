@@ -6,6 +6,7 @@ export {
   actionText,
   actorText,
   detailText,
+  failedStartReason,
   visibleDetail,
   resultText,
   type ActionEntry,

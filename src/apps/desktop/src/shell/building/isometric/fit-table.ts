@@ -167,12 +167,7 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
   ],
   "no-team|1|14|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
   "no-team|1|2|left-wall:1": ["floor-lamp"],
-  "no-team|1|2|left-wall:2": [
-    "cabinet",
-    "seating",
-    "water-point",
-    "floor-lamp",
-  ],
+  "no-team|1|2|left-wall:2": ["seating", "water-point", "floor-lamp"],
   "no-team|1|2|left-wall:3": [
     "cabinet",
     "seating",
@@ -200,7 +195,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "floor-lamp",
   ],
   "no-team|1|2|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
-  "no-team|1|3|left-wall:1": ["floor-lamp"],
   "no-team|1|3|left-wall:2": ["seating", "floor-lamp"],
   "no-team|1|3|left-wall:3": [
     "cabinet",
@@ -257,14 +251,12 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "floor-lamp",
   ],
   "no-team|1|4|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
-  "no-team|1|5|left-wall:2": ["floor-lamp"],
   "no-team|1|5|left-wall:3": [
     "cabinet",
     "seating",
     "water-point",
     "floor-lamp",
   ],
-  "no-team|1|5|left-wall:4": ["floor-lamp"],
   "no-team|1|5|side-wall:0": [
     "cabinet",
     "seating",
@@ -397,7 +389,7 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "water-point",
     "floor-lamp",
   ],
-  "no-team|2|2|left-wall:1": ["water-point", "floor-lamp"],
+  "no-team|2|2|left-wall:1": ["floor-lamp"],
   "no-team|2|2|left-wall:2": [
     "cabinet",
     "seating",
@@ -460,7 +452,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "floor-lamp",
   ],
   "no-team|2|3|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
-  "no-team|2|4|left-wall:1": ["floor-lamp"],
   "no-team|2|4|left-wall:2": ["floor-lamp"],
   "no-team|2|4|left-wall:3": [
     "cabinet",
@@ -496,7 +487,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "water-point",
     "floor-lamp",
   ],
-  "no-team|2|5|left-wall:4": ["floor-lamp"],
   "no-team|2|5|side-wall:0": [
     "cabinet",
     "seating",
@@ -544,7 +534,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "floor-lamp",
   ],
   "no-team|2|6|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
-  "no-team|2|7|left-wall:2": ["floor-lamp"],
   "no-team|2|7|left-wall:3": [
     "cabinet",
     "seating",
@@ -643,7 +632,7 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
   ],
   "no-team|3|3|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
   "no-team|3|4|left-wall:1": ["floor-lamp"],
-  "no-team|3|4|left-wall:2": ["water-point", "floor-lamp"],
+  "no-team|3|4|left-wall:2": ["floor-lamp"],
   "no-team|3|4|left-wall:3": [
     "cabinet",
     "seating",
@@ -671,7 +660,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "floor-lamp",
   ],
   "no-team|3|4|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
-  "no-team|3|5|left-wall:1": ["floor-lamp"],
   "no-team|3|5|left-wall:2": ["floor-lamp"],
   "no-team|3|5|left-wall:3": [
     "cabinet",
@@ -679,7 +667,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
     "water-point",
     "floor-lamp",
   ],
-  "no-team|3|5|left-wall:4": ["floor-lamp"],
   "no-team|3|5|side-wall:0": [
     "cabinet",
     "seating",
@@ -767,7 +754,7 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
   ],
   "no-team|4|3|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
   "no-team|4|4|left-wall:1": ["floor-lamp"],
-  "no-team|4|4|left-wall:2": ["cabinet", "water-point", "floor-lamp"],
+  "no-team|4|4|left-wall:2": ["water-point", "floor-lamp"],
   "no-team|4|4|left-wall:3": [
     "cabinet",
     "seating",
@@ -905,7 +892,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
   "team|1|4|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
   "team|1|5|lead:back-left": ["floor-lamp"],
   "team|1|5|left-wall:3": ["cabinet", "seating", "water-point", "floor-lamp"],
-  "team|1|5|left-wall:4": ["floor-lamp"],
   "team|1|5|side-wall:2": ["cabinet", "seating", "water-point", "floor-lamp"],
   "team|1|5|side-wall:3": ["cabinet", "seating", "water-point", "floor-lamp"],
   "team|1|5|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
@@ -955,7 +941,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
   "team|2|4|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
   "team|2|5|lead:back-left": ["floor-lamp"],
   "team|2|5|left-wall:3": ["cabinet", "seating", "water-point", "floor-lamp"],
-  "team|2|5|left-wall:4": ["floor-lamp"],
   "team|2|5|side-wall:2": ["cabinet", "seating", "water-point", "floor-lamp"],
   "team|2|5|side-wall:3": ["cabinet", "seating", "water-point", "floor-lamp"],
   "team|2|5|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
@@ -1004,7 +989,6 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
   "team|3|5|lead:back-left": ["floor-lamp"],
   "team|3|5|left-wall:2": ["floor-lamp"],
   "team|3|5|left-wall:3": ["cabinet", "seating", "water-point", "floor-lamp"],
-  "team|3|5|left-wall:4": ["floor-lamp"],
   "team|3|5|side-wall:0": ["cabinet", "water-point", "floor-lamp"],
   "team|3|5|side-wall:1": ["cabinet", "seating"],
   "team|3|5|side-wall:2": ["cabinet", "seating", "water-point", "floor-lamp"],
@@ -1035,7 +1019,7 @@ export const FIT_TABLE: Readonly<Record<string, readonly RoomKind[]>> = {
   "team|4|3|side-wall:3": ["cabinet", "seating", "water-point", "floor-lamp"],
   "team|4|3|side-wall:4": ["cabinet", "water-point", "floor-lamp"],
   "team|4|4|lead:back-left": ["floor-lamp"],
-  "team|4|4|left-wall:2": ["water-point", "floor-lamp"],
+  "team|4|4|left-wall:2": ["floor-lamp"],
   "team|4|4|left-wall:3": ["cabinet", "seating", "water-point", "floor-lamp"],
   "team|4|4|left-wall:4": ["floor-lamp"],
   "team|4|4|side-wall:0": ["cabinet", "water-point", "floor-lamp"],

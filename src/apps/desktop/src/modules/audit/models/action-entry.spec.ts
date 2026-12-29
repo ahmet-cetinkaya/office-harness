@@ -5,6 +5,7 @@ import {
   actorText,
   actionText,
   detailText,
+  failedStartReason,
   mergeEntry,
   resultText,
   visibleDetail,
@@ -322,5 +323,52 @@ describe("keep-awake change entries (0088)", () => {
     expect(
       detailText({ ...entry(1), action: "keep_awake_change", detail: "on" }),
     ).toBe("Detail: on");
+  });
+});
+
+describe("the words of an action", () => {
+  // Each kind of the server has its own words, or the panel shows its raw name.
+  test("every action that the server records has words that start with a capital letter", async () => {
+    const kinds = await Bun.file(
+      new URL(
+        "../../../../../../modules/audit/domain/src/action_kind.rs",
+        import.meta.url,
+      ),
+    ).text();
+    const recorded = [...kinds.matchAll(/=> "([a-z_]+)"/g)].map(
+      ([, kind]) => kind,
+    );
+    expect(recorded.length).toBeGreaterThan(50);
+    expect(recorded.filter((kind) => !/^[A-Z]/.test(actionText(kind)))).toEqual(
+      [],
+    );
+  });
+});
+
+describe("failedStartReason", () => {
+  const started = (
+    id: number,
+    action: string,
+    result: string,
+  ): ActionEntry => ({
+    ...entry(id),
+    action,
+    result,
+  });
+
+  test("the reason is of the last start only", () => {
+    const failed = started(2, "start", "no program ghost");
+    expect(failedStartReason([])).toBeNull();
+    expect(failedStartReason([started(1, "create", "ok")])).toBeNull();
+    expect(
+      failedStartReason([
+        started(1, "start", "ok"),
+        failed,
+        started(3, "hold", "ok"),
+      ]),
+    ).toBe("no program ghost");
+    expect(
+      failedStartReason([failed, started(3, "continue", "ok")]),
+    ).toBeNull();
   });
 });
