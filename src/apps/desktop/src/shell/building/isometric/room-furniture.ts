@@ -70,6 +70,8 @@ export interface BoardStrip {
 export interface WallFurnishing extends Furnishing {
   /** Null where the back wall holds no strip that a board may replace. */
   boardStrip: BoardStrip | null;
+  /** The cork of the cork board (0115/FR-002), without its frame; null without one. */
+  cork: Omit<SceneBox, "tone"> | null;
 }
 
 /** The room a floor draws, in world units. */
@@ -109,7 +111,10 @@ export interface MemberArea {
 export interface FurnishingChoice {
   hasPicture: boolean;
   hasShelf: boolean;
-  /** A wall board of this room holds the names of its team and project (0114/FR-005). */
+  /**
+   * This room is of a team: its wall board holds the names of the team and its
+   * project (0114/FR-005), and beside it hangs a cork board (0115/FR-002).
+   */
   hasNameBoard: boolean;
 }
 
@@ -151,6 +156,17 @@ const BOOKS: readonly { tone: DecorTone; height: number }[] = [
 ];
 /** Room between the shelf and the window strips. */
 const SHELF_CLEARANCE = 24;
+/** The cork board hangs at the right end of the back wall, above the shelf. */
+const CORK_MAX_WIDTH = 250;
+const CORK_MIN_WIDTH = 120;
+/** Beside a name board it has room for two notes in a row of each column. */
+const CORK_MIN_WIDTH_BESIDE_NAMES = 152;
+const CORK_HEIGHT = 62;
+const CORK_RIGHT_GAP = 20;
+/** Between the cork board and the name board or the window beside it. */
+const CORK_CLEARANCE = 14;
+const CORK_FRAME = 3;
+const CORK_FRAME_DEPTH = 2;
 /** Room between the side wall of a lead room and the first piece on the back wall past it. */
 const LEAD_ROOM_CLEARANCE = 24;
 
@@ -327,18 +343,40 @@ function leadRoomWindow(leadRoom: LeadRoomCorner): WallSpan {
   return { left, width: 2 * (leadRoom.middle - left) };
 }
 
-/** Whether the shelf fits on the back wall, and the window strips beside it. */
+/**
+ * The place of the cork board of a team floor between `piecesStart` and the
+ * right end of the wall. It gets narrower to leave the place of a name board;
+ * a wall too short for both holds the cork board alone, and one too short for
+ * that holds none.
+ */
+function corkSpanOf(room: WallEnds, piecesStart: number): WallSpan | null {
+  const right = room.right - CORK_RIGHT_GAP;
+  const space = right - piecesStart;
+  const besideNames = space - STRIP_WIDTH - CORK_CLEARANCE;
+  const width = Math.min(
+    CORK_MAX_WIDTH,
+    besideNames >= CORK_MIN_WIDTH_BESIDE_NAMES ? besideNames : space,
+  );
+  return width < CORK_MIN_WIDTH ? null : { left: right - width, width };
+}
+
+/** Whether the shelf fits on the back wall, the cork board, and the window strips beside them. */
 function wallPlanOf(
   room: WallEnds,
   choice: FurnishingChoice,
   leadRoom: LeadRoomCorner | null,
-): { hasShelf: boolean; spans: WallSpan[] } {
+): { hasShelf: boolean; cork: WallSpan | null; spans: WallSpan[] } {
   const piecesStart = wallPiecesStart(room, leadRoom);
   const hasShelf = choice.hasShelf && shelfLeftOf(room) >= piecesStart;
+  const cork = choice.hasNameBoard ? corkSpanOf(room, piecesStart) : null;
+  if (cork !== null) {
+    const spans = windowSpans(piecesStart, cork.left - CORK_CLEARANCE);
+    return { hasShelf, cork, spans };
+  }
   const stripsEnd = hasShelf
     ? shelfLeftOf(room) - SHELF_CLEARANCE
     : room.right - WALL_MARGIN;
-  return { hasShelf, spans: windowSpans(piecesStart, stripsEnd) };
+  return { hasShelf, cork, spans: windowSpans(piecesStart, stripsEnd) };
 }
 
 /**
@@ -354,14 +392,14 @@ function boardSpanIndexOf(
   return hasNameBoard && hasOneFullStrip ? 0 : null;
 }
 
-/** Whether the back wall holds a window strip that a wall board may replace. */
-export function hasBoardStrip(
+/** Whether the back wall holds a board that hangs above the heads, so that it is higher. */
+export function hasHighBoard(
   room: WallEnds,
   choice: FurnishingChoice,
   leadRoom: LeadRoomCorner | null,
 ): boolean {
-  const { spans } = wallPlanOf(room, choice, leadRoom);
-  return boardSpanIndexOf(spans, choice) !== null;
+  const { cork, spans } = wallPlanOf(room, choice, leadRoom);
+  return cork !== null || boardSpanIndexOf(spans, choice) !== null;
 }
 
 /**
@@ -374,13 +412,14 @@ export function wallFurnishing(
   choice: FurnishingChoice,
   leadRoom: LeadRoomCorner | null,
 ): WallFurnishing {
-  const { hasShelf, spans } = wallPlanOf(room, choice, leadRoom);
+  const { hasShelf, cork, spans } = wallPlanOf(room, choice, leadRoom);
   const strips = spans.map((span) => windowStrip(span, room.wallTop));
   const boxes = strips.flat();
   if (leadRoom !== null) {
     boxes.push(...windowStrip(leadRoomWindow(leadRoom), room.sideWallTop));
   }
   if (hasShelf) boxes.push(...shelf(room));
+  if (cork !== null) boxes.push(corkFrame(cork, room));
   const props: ScenePropPlacement[] = [];
   if (choice.hasPicture && spans.length >= 2) {
     const [first, second] = spans;
@@ -393,6 +432,24 @@ export function wallFurnishing(
     boxes,
     props,
     boardStrip: boardStripOf(spans, strips, room, choice),
+    cork: cork === null ? null : corkFaceOf(corkFrame(cork, room)),
+  };
+}
+
+function corkFrame(span: WallSpan, room: RoomFrame): SceneBox {
+  const top = room.wallTop - STRIP_TOP_GAP;
+  return box(
+    "frame",
+    { x: span.left, y: top - CORK_HEIGHT, z: 0 },
+    { x: span.left + span.width, y: top, z: CORK_FRAME_DEPTH },
+  );
+}
+
+/** The cork inside `frame`, a little in front of it. */
+function corkFaceOf({ center, size }: SceneBox): Omit<SceneBox, "tone"> {
+  return {
+    center: { ...center, z: CORK_FRAME_DEPTH + PROP_OFFSET },
+    size: { x: size.x - 2 * CORK_FRAME, y: size.y - 2 * CORK_FRAME, z: 0 },
   };
 }
 

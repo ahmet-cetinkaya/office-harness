@@ -58,6 +58,8 @@
      * All projects (0029/FR-007). */
     projectChoice: string | null;
     onprojectchoice: (choice: string | null) => void;
+    /** Why the window changed the choice for the person, or null (0115/FR-007). */
+    choiceChangeText: string | null;
     /** Hands the open card page to the window, which gives it its region. */
     oncardpage: (page: Snippet | null) => void;
   }
@@ -71,6 +73,7 @@
     assigneePicture,
     projectChoice,
     onprojectchoice,
+    choiceChangeText,
     oncardpage,
   }: Props = $props();
 
@@ -388,6 +391,9 @@
   </ViewHeader>
   <!-- The columns share the whole width of the region, however wide it is. -->
   <div class="flex min-h-0 flex-1 flex-col gap-3 p-3">
+    {#if choiceChangeText !== null}
+      <p data-choice-change class="text-ui text-fg">{choiceChangeText}</p>
+    {/if}
     {#if snapshot.alreadyThere !== null}
       <p class="text-ui text-fg">{snapshot.alreadyThere}</p>
     {/if}

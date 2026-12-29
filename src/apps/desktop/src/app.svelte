@@ -75,8 +75,12 @@
   import { refuseFileDrag, refuseFileDrop } from "./shell/file-drop-guard";
   import { agentKindsOf } from "./shell/agent-kinds";
   import Character from "./shell/assets/characters/character.svelte";
-  import type { Building } from "./shell/building/building";
+  import type { Building, Floor } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
+  import {
+    allProjectsShownText,
+    isEveryTaskHidden,
+  } from "./shell/building/team-tasks";
   import {
     officeShowOf,
     officeTextOf,
@@ -238,6 +242,42 @@
     if (middleView !== "tasks" || shownFileTab !== null) {
       windowStore.openView("tasks");
     }
+  }
+
+  /**
+   * What the Tasks view says until the person leaves it, also to a file tab
+   * over it, or chooses a project.
+   */
+  let choiceChangeText = $state<string | null>(null);
+  $effect(() => {
+    const isTasksViewShown =
+      shownView === "tasks" && windowStore.state.shownFileTab === null;
+    if (!isTasksViewShown) choiceChangeText = null;
+  });
+
+  function chooseTasksProject(choice: string | null): void {
+    choiceChangeText = null;
+    panel.setProjectChoice(choice);
+  }
+
+  /**
+   * Shows the Tasks view from the cork board of a team floor, with focus at
+   * its heading. A project choice that hides all tasks of the team gives way
+   * to every project, and the view says so (0115/FR-007).
+   */
+  function showTasks({ tasks, teamName, label }: Floor): void {
+    const { projects } = panel.office.snapshot;
+    const choice = effectiveChoice(projects, panel.projectChoice);
+    const chosen = projects.find(({ id }) => id === choice);
+    if (
+      chosen !== undefined &&
+      isEveryTaskHidden(tasks, boardSnapshot.cards, chosen.id)
+    ) {
+      panel.setProjectChoice(null);
+      choiceChangeText = allProjectsShownText(chosen.name, teamName ?? label);
+    }
+    windowStore.openView("tasks");
+    void tick().then(() => middleHeading()?.focus());
   }
 
   // Opening an agent closes the card page, which holds the same place
@@ -598,6 +638,7 @@
       onProjectChoice={panel.setProjectChoice}
       selectedAgentId={windowStore.state.selectedAgentId}
       onopen={openFrom("desk")}
+      onopentasks={showTasks}
       onselect={actions.select}
       onannounce={announce}
       {isLastViewRestored}
@@ -637,7 +678,8 @@
         panel.office.snapshot.projects,
         panel.projectChoice,
       )}
-      onprojectchoice={panel.setProjectChoice}
+      onprojectchoice={chooseTasksProject}
+      {choiceChangeText}
       oncardpage={(page) => (cardPage = page)}
     />
   {:else if shownView === "needs-you"}

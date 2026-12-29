@@ -8,7 +8,7 @@ import { lightShareOf } from "./light";
 import {
   directionOf,
   fittedName,
-  nameBoardsKey,
+  nameBoardFace,
   type NameBoard,
 } from "./name-boards";
 import { DAY_STEP, NIGHT_STEP } from "./office-look";
@@ -56,24 +56,18 @@ describe("directionOf", () => {
   });
 });
 
-describe("nameBoardsKey (0114/SC-005)", () => {
-  const boards = [board("Payments", "Garden Planner")];
-  const key = nameBoardsKey(boards, 1, FONT);
+describe("nameBoardFace (0114/SC-005)", () => {
+  const { keyOf } = nameBoardFace(FONT);
+  const PAPER = { width: 112, height: 26 };
+  const key = keyOf(board("Payments", "Garden Planner"), PAPER);
 
-  test("stays while a board only moves", () => {
-    const moved = [board("Payments", "Garden Planner", 40)];
-    expect(nameBoardsKey(moved, 1, FONT)).toBe(key);
+  test("keeps its key while a board only moves", () => {
+    expect(keyOf(board("Payments", "Garden Planner", 40), PAPER)).toBe(key);
   });
 
-  test("changes with a name, the pixel density, and the font", () => {
-    const keys = [
-      key,
-      nameBoardsKey([board("Design", "Garden Planner")], 1, FONT),
-      nameBoardsKey([board("Payments", null)], 1, FONT),
-      nameBoardsKey(boards, 2, FONT),
-      nameBoardsKey(boards, 1, "serif"),
-    ];
-    expect(new Set(keys).size).toBe(keys.length);
+  test("changes its key with each name", () => {
+    expect(keyOf(board("Design", "Garden Planner"), PAPER)).not.toBe(key);
+    expect(keyOf(board("Payments", null), PAPER)).not.toBe(key);
   });
 });
 

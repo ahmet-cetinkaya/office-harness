@@ -2,7 +2,7 @@
 
 ## Intent
 
-An optional scene draws the agents as people in an office, beside the same list and terminals. This file is the current truth of the part of that capability that has shipped and merged here: the building of 0005 and 0032, the mascots of 0076 in the small icons of the agents, the light signal of 0081 between desks, and the floors by project of 0114. Its drawing, the scene of 0051 and 0070 (the only drawing since 0072), is in [Office isometric](../office-isometric/SPEC.md), and the furniture of 0064 in [Office furniture](../office-furniture/SPEC.md). Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
+An optional scene draws the agents as people in an office, beside the same list and terminals. This file is the current truth of the part of that capability that has shipped and merged here: the building of 0005 and 0032, the mascots of 0076 in the small icons of the agents, the light signal of 0081 between desks, the floors by project of 0114, and the cork boards of 0115. Its drawing, the scene of 0051 and 0070 (the only drawing since 0072), is in [Office isometric](../office-isometric/SPEC.md), and the furniture of 0064 in [Office furniture](../office-furniture/SPEC.md). Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
 
 ## Sources
 
@@ -16,6 +16,7 @@ Archived change specs merged here:
 - [0076-agent-mascots](../../changes/archive/0076-agent-mascots/SPEC.md) (its modified entries of 0051 are in [Office isometric](../office-isometric/SPEC.md))
 - [0081-agent-signal](../../changes/archive/0081-agent-signal/SPEC.md)
 - [0114-floors-by-project](../../changes/archive/0114-floors-by-project/SPEC.md) (its modified entries of 0040, 0051, and 0064 are in the files of those changes)
+- [0115-cork-board](../../changes/archive/0115-cork-board/SPEC.md) (its modified entries of 0051 and 0064 are in the files of those changes)
 
 0031, 0032, and 0033 shipped together; their QA report is [qa-report.md](../../changes/archive/0031-window-regions/qa-report.md).
 
@@ -41,6 +42,7 @@ Archived change specs merged here:
   | 0032/FR-001, 0032/SC-007                                                                                                         | 0076             |
   | 0005/FR-009, 0032/FR-005, 0032/SC-006                                                                                            | 0081             |
   | 0005/FR-003, 0032/FR-004, 0032/SC-001, 0032/A9                                                                                   | 0114             |
+  | 0114/FR-004, 0114/FR-007, 0114/SC-007, 0114 User experience, Edge case of a floor too narrow for a board                         | 0115             |
 
 Changes of other capabilities that this file names:
 
@@ -406,10 +408,10 @@ The Office view orders its floors by the age of the teams, so the teams of one p
 - **0114/FR-001** (US1): THE SYSTEM SHALL draw one project frame with one project label around the floors of each project group that shows at least one floor, also around a group of one floor. The CEO floor, the floor of a team without a project, and the No team floor SHALL stand outside every frame. A frame SHALL have no line around it, except WHILE a forced-colors mode is on, where a border SHALL take the place of the tint. All frames SHALL look alike; the label, never a color, tells the projects apart.
 - **0114/FR-002** (US1): THE SYSTEM SHALL give each project group, in the building and in the Floors list, the role of a group with the accessible name "Project NAME, N teams", where N is the number of its floors that show ("1 team" for one). The frame and the label SHALL be no tab stop, SHALL do nothing on a press, and SHALL cover no desk, floor menu, or other target; only the tooltip of a cut label reacts to the pointer.
 - **0114/FR-003** (US1): WHILE the Floors list shows, THE SYSTEM SHALL show in it the same project groups, in the same order, each with its label at the top of the same tinted ground, SHALL show the rows of the other floors plain, and SHALL let the list grow to 320 CSS px before it scrolls (240 today).
-- **0114/FR-004** (US2): THE SYSTEM SHALL show under each team floor the caption with, in this order, the floor number, the team, the project label, the number of agents that show on the floor, as today, and, WHILE the floor has a Needs you item, the number of its items, as today and as in the Floors list (0032/FR-004). Under the floor of a team without a project the caption SHALL have no project, and nothing in its place. Under the CEO floor and the No team floor the caption SHALL have the floor's name in place of the team and no project. IF the caption is wider than its floor, THEN THE SYSTEM SHALL cut the team and the project first, each with an ellipsis, SHALL share the free width between them by their lengths, so that the longer name shows more of itself and loses more, and only when no width is left for them SHALL cut the number of agents, SHALL never cut a name of 8 letters or fewer, SHALL keep at least the first 3 letters of each, and SHALL give both in full to assistive technology and in a tooltip.
+- **0114/FR-004** (US2): THE SYSTEM SHALL show under each team floor the caption with, in this order, the floor number, the team, the project label, the number of agents that show on the floor, as today, and, WHILE the floor has a Needs you item, the number of its items, as today and as in the Floors list (0032/FR-004). Under the floor of a team without a project the caption SHALL have no project, and nothing in its place. Under the CEO floor and the No team floor the caption SHALL have the floor's name in place of the team and no project. IF the caption is wider than its floor, THEN THE SYSTEM SHALL cut the team and the project first, each with an ellipsis, SHALL share the free width between them by their lengths, so that the longer name shows more of itself and loses more, and only when no width is left for them SHALL cut the number of agents, SHALL never cut a name of 8 letters or fewer, SHALL keep at least the first 3 letters of each, and SHALL give both in full to assistive technology and in a tooltip. The caption of a team floor SHALL also hold the numbers of 0115/FR-006 for assistive technology only; the caption that the person sees SHALL stay without them. (modified by 0115)
 - **0114/FR-005** (US3): WHERE a team floor shows a wall board (0064/FR-007), THE SYSTEM SHALL draw it as a name board: the team on the first line and the project on the second, with no second line for a team without a project. The names SHALL show in the font of the app, never in a font of their own, and SHALL look written with a marker by three things only: an ink color for each line, a line drawn under the team, and a slant of the letters of at most 8 degrees. The letters SHALL have a size of 12 CSS px for the team and 10 CSS px for the project, at every width. A name that is too long SHALL be cut with an ellipsis. In both themes, in the day look and in the night look (0092), the contrast of each ink to the board SHALL be at least 4.5:1.
 - **0114/FR-006** (US1): WHEN a change moves a floor to another place (a new, deleted, moved, or renamed team or project), THE SYSTEM SHALL keep keyboard focus on the same desk, on the same row of the Floors list, or on the same floor without a desk (0075/FR-010), SHALL keep a focused desk in view WHILE it was in view before the change, and SHALL say the change in no live region.
-- **0114/FR-007** (US3): WHERE the back wall of the team floors holds a window strip that a name board may replace (0064/FR-007), THE SYSTEM SHALL draw the back wall of every team floor of that width higher, by the same height, so that its name board and its window strips hang above every head, sign, and focus mark of the back row. The top of each side wall SHALL rise from its front to the top of the back wall at the corner, so that wall meets wall. The lead room with its own window and every place inside the room SHALL stay as they are. WHILE the back wall is higher, the floor sign SHALL end at the lead room and cover no window strip.
+- **0114/FR-007** (US3): WHERE the back wall of the team floors holds a cork board (0115/FR-002), or a window strip that a name board may replace (0064/FR-007), THE SYSTEM SHALL draw the back wall of every team floor of that width higher, by the same height, so that its cork board, its name board, and its window strips hang above every head, sign, and focus mark of the back row. The top of each side wall SHALL rise from its front to the top of the back wall at the corner, so that wall meets wall. The lead room with its own window and every place inside the room SHALL stay as they are. WHILE the back wall is higher, the floor sign SHALL end at the lead room and cover no window strip. (modified by 0115)
 
 This change modified 0005/FR-003, 0032/FR-004, 0032/SC-001, and 0032/A9 (final text under Changes 0005 and 0032), 0051/FR-008 in [Office isometric](../office-isometric/SPEC.md), 0064/FR-007, 0064/PB-2, 0064/SC-007, and 0064/A10 in [Office furniture](../office-furniture/SPEC.md), and 0040/FR-001 in [Organization view](../organization-view/SPEC.md).
 
@@ -425,8 +427,8 @@ This change modified 0005/FR-003, 0032/FR-004, 0032/SC-001, and 0032/A9 (final t
 ### User experience
 
 - **Office view, wide:** a softly tinted ground with round corners under each project group, inside the margin that the floors have today, so no floor gets narrower. It lies behind the drawing and changes no color of it. The label is a small header at the top of the ground, at the left. The label is cut with an ellipsis when it is wider than its frame or its list, and its tooltip has the full name.
-- **The higher wall:** a team floor with a board gets about 46 CSS px taller. The CEO floor, the No team floor, and every floor of a narrow window keep their height.
-- **Office view, narrow:** the same frame. No board. The caption cuts the names.
+- **The higher wall:** a team floor with a name board or a cork board gets about 50 CSS px taller. The CEO floor, the No team floor, and a team floor too narrow for both boards keep their height. (modified by 0115)
+- **Office view, narrow:** the same frame. No name board. The caption cuts the names. (modified by 0115)
 - **Floors list:** the label as a small heading over the rows of its group.
 - **States:** one project only: one frame. A team without a project: a plain floor below the last frame, with no label. No project in the office: no frame at all. A search with one hit: one frame with one floor. No team at all: no frame.
 - **Keyboard and focus:** nothing new to reach; FR-002 and FR-006.
@@ -440,7 +442,7 @@ This change modified 0005/FR-003, 0032/FR-004, 0032/SC-001, and 0032/A9 (final t
 - **0114/SC-004:** On a computer that has fonts for these scripts, the names "Ödeme ve Şifre", "İğde Bahçesi", a Chinese name, and an Arabic name each show on the board with 0 empty boxes and in the right direction of reading (4 of 4), and the app holds 0 font files more than before.
 - **0114/SC-005:** With 30 agents on 10 name boards, 0064/SC-006 holds: 95 percent of the scroll frames take 17 ms or less, an idle scene draws as few frames as before, and the median frame is at most 10 percent above the value without the names. A scroll and a change of an agent's status draw 0 board texts again.
 - **0114/SC-006:** An accessibility check of the building and the Floors list finds each project group with its name and 0 board texts, and the number of tab stops is as before.
-- **0114/SC-007:** With 1 to 14 agents in a team, at every width where the back wall holds a window strip of full width, the board shows on 14 of 14 floors with 0 heads, signs, or focus marks over it, and the desks and the furniture stand where they stood in the room (difference 0 px).
+- **0114/SC-007:** With 1 to 14 agents in a team, at every width where the back wall has room for a cork board and a name board (0115/FR-002), the name board shows on 14 of 14 floors with 0 heads, signs, or focus marks over it, and the desks and the furniture stand where they stood in the room (difference 0 px). (modified by 0115)
 
 ### Edge cases
 
@@ -452,7 +454,7 @@ This change modified 0005/FR-003, 0032/FR-004, 0032/SC-001, and 0032/A9 (final t
 - A name holds signs of code, or marks that turn the direction of reading: it shows as plain text, and the other name and the numbers of the caption keep their places.
 - The computer has no font for the letters of a name: the board shows what the caption shows, as the app does everywhere.
 - The names change while the office shows (a rename): the caption, the label, and the board show the new name together.
-- A floor is too narrow for a board, so its back wall holds no window strip of full width: the floor shows its window strip, and the caption holds both names.
+- A floor is too narrow for a board, so its back wall holds no window strip of full width: the floor shows its window strip, if the cork board leaves room for one, and the caption holds both names. (modified by 0115)
 - A window gets wider or narrower while the office shows: at the width where a board fits, all team floors get the higher wall together, and a focused desk stays in view.
 - The check of 0064/FR-005 leaves out the board of one floor. No case is known on the higher wall (SC-007); it stays as a fallback: that floor keeps the higher wall and shows its window strip.
 - A focused desk goes away with a deleted team: the rule of today for a desk that is gone holds.
@@ -473,6 +475,103 @@ This change modified 0005/FR-003, 0032/FR-004, 0032/SC-001, and 0032/A9 (final t
 - A handwriting font, with the app or from the computer.
 - A project label that stays in view while its group scrolls.
 - Folding a project group.
+
+## Change 0115: A cork board shows the tasks of a team
+
+### Intent
+
+The Office view shows who works, but not how much work a team has. The person has to open the Tasks view and read the assignee of each card. This change hangs a cork board on the back wall of each team floor. Each task of the team is a colored paper note on it, in columns as in the Tasks view, and a team with many tasks has a crowded board.
+
+### Terms
+
+| Term       | Meaning                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cork board | The board on the back wall of a team floor that holds one paper note for each task of the team.                                                                           |
+| Team task  | A card of the Tasks view whose assignee is the lead or a member of the team.                                                                                              |
+| Note       | One small paper on a cork board. It has a color, two lines that stand for writing, and no words.                                                                          |
+| Grid       | The places for notes in one column, beside and under each other, with no note over another.                                                                               |
+| Crowded    | A column with more notes than its grid has places.                                                                                                                        |
+| Loose note | A note of a crowded column beyond the places of the grid.                                                                                                                 |
+| Free wall  | The part of the back wall from the start of the wall pieces (past the floor sign and the lead room) to 15 CSS px before the right wall, in CSS px as the wall shows them. |
+
+### User stories
+
+- **US1 (P1): See the work of a team at a glance.** The person looks at a floor and sees how much work waits, runs, is blocked, and is done. _Why first:_ it is the wish itself. _Independent test:_ a reader of one still picture says which of 3 teams has the most work and which has a blocked task.
+  - **S1:** Given a team with 5 tasks to do, 3 in work, 1 blocked, and 3 done, when the Office view shows, then its cork board has 12 notes in four columns with 5, 3, 1, and 3 notes.
+  - **S2:** Given a team with 14 tasks to do, when the Office view shows, then the first notes of the first column stand in its grid, and only the ones beyond it are pinned at random, over and between the others.
+- **US2 (P2): Go from the board to the tasks.** The person presses the board and reads the tasks. _Why second:_ the notes hold no words. _Independent test:_ one press on the board shows the Tasks view.
+  - **S1:** Given a cork board, when the person presses it, then the Tasks view shows.
+- **US3 (P2): The same facts without seeing the board.** _Why:_ color and place alone would leave out some persons. _Independent test:_ a screen reader says the four numbers of each team floor.
+  - **S1:** Given a team floor, when a screen reader reads its caption, then it says "Tasks: 5 to do, 3 doing, 1 blocked, 3 done".
+
+### Requirements
+
+- **0115/FR-001** (US1): THE SYSTEM SHALL show on the cork board of a team floor one note for each team task, except as FR-003 says for done tasks, in four columns in the order To do, Doing, Blocked, Done, each in the order of that column in the Tasks view. A card without an assignee, and a card of an agent that is not the lead or a member of a team, SHALL show on no cork board. The project choice and the search SHALL change no cork board.
+- **0115/FR-002** (US1): THE SYSTEM SHALL hang one cork board at the right end of the free wall of each team floor, above every head, sign, and focus mark of the back row, with the same size on every team floor of one width, also WHILE the team has no task. The size SHALL follow the free wall:
+  - Less than 90 CSS px: no cork board.
+  - From 90 to less than 244.5 CSS px: the cork board alone, as wide as the free wall, at most 187.5 CSS px. The name board of 0114/FR-005 gives way to it, and the caption holds the names (0114/FR-004).
+  - From 244.5 CSS px: the name board, 120 CSS px wide as today, and the cork board with a gap of 10.5 CSS px between them. The cork board takes the rest, so it is 114 to 187.5 CSS px wide.
+  - Wider: window strips stand in the space that is left, by the rule of 0064/FR-007. So the cork board comes first, the name board second, and the other window strips last.
+
+  The CEO floor and the No team floor SHALL have no cork board.
+
+- **0115/FR-003** (US1): THE SYSTEM SHALL show of the done tasks only the last ones of the Done column that fit into its grid, so that old done tasks fill no board. The numbers of FR-006 count all of them.
+- **0115/FR-004** (US1): THE SYSTEM SHALL place the first notes of each column, in the order of the column in the Tasks view, in its grid, each with a turn of at most 4 degrees. WHILE a column is crowded, THE SYSTEM SHALL keep its grid full and in order, and SHALL pin only the loose notes at places that look random, spread over the whole column, over and between the notes of the grid, each with a turn of at most 16 degrees. The turn of every note SHALL come from the id of its card alone, and the place of a loose note from the id of its card and the size of the column alone, so that they are the same in every window of the same width and after every start. A note SHALL lie over the notes that come before it in the column. WHEN a card leaves the grid, the next ones SHALL move up into it. One loose note SHALL hide no other note completely.
+- **0115/FR-005** (US1): THE SYSTEM SHALL give the notes of each column their own color: yellow for To do, blue for Doing, red for Blocked, and green for Done, the same in both themes and WHILE a forced-colors mode is on. The column a note hangs in SHALL say the same as its color.
+- **0115/FR-006** (US3): THE SYSTEM SHALL say the number of team tasks in each column to assistive technology with the caption of each team floor, also WHERE the floor has no cork board, and SHALL show the same text in the tooltip of the cork board. A change of these numbers SHALL be said in no live region.
+- **0115/FR-007** (US2): WHEN the person presses a cork board, THE SYSTEM SHALL show the Tasks view as it was last seen, with its project choice as it is; IF the chosen project holds none of the tasks of that team WHILE the team has some, THEN THE SYSTEM SHALL change the choice to All projects, so that the person sees the tasks on the board, and SHALL say so in one line of the Tasks view, with the names of the project and the team, until the person leaves the view or chooses a project. A desk, a mascot, a plate, or a sign in front of the board SHALL get the press instead, and a secondary click on the board SHALL open the menu of the floor, as on the wall. The cork board SHALL be a shortcut for the pointer only: no tab stop, so that the building stays one (0005/FR-008), and with no role and no name for assistive technology, which reads the numbers once, in the caption (FR-006). "Tasks" in the navigation opens the same view with the keyboard.
+- **0115/FR-008** (US1): WHEN a card is made, moved, given to another agent, or deleted, or an agent moves to another team, THE SYSTEM SHALL show it on the cork boards within 2 seconds, as in the Tasks view (0027/FR-009), without motion, also WHILE "reduce motion" is on. The change itself SHALL draw the picture, and SHALL paint again only the cork boards whose notes change: one, or two when the task moves to another team.
+
+This change modified 0051/FR-008 (final text in [Office isometric](../office-isometric/SPEC.md)), 0064/FR-006, 0064/FR-007, 0064/PB-2, 0064/SC-008, and 0064/A10 (final text in [Office furniture](../office-furniture/SPEC.md)), and 0114/FR-004, 0114/FR-007, and 0114/SC-007 (final text under Change 0114).
+
+### Preserved behaviors
+
+- **0115/PB-1:** Every place inside a room, the lead room with its window, the bookshelf, and the room props stay where they are.
+- **0115/PB-2:** The name board shows the same names, in the same size, and is painted again for no change of a task (0114/SC-005).
+- **0115/PB-3:** The CEO floor and the No team floor look as before.
+- **0115/PB-4:** The building asks the server for nothing new. It uses the cards that the window holds for the Tasks view.
+
+### User experience
+
+- **Wide (1440 px window):** name board left, cork board right, both above the heads. The higher wall of 0114 gets about 7 CSS px higher again, so that the focus mark of a desk stays below the cork board. A third window strip gives way to the cork board; in very wide windows the strips move closer together.
+- **Narrow (1080 px window):** the cork board hangs in the place of the window beside the lead room, which a head covers today. The wall is higher there, so each team floor gets about 50 CSS px taller.
+- **Between (about 1190 to 1260 px, with the agent region open as at the start):** the wall has room for one board only. The cork board shows, and the caption under the floor holds the names.
+- **Very narrow (a free wall of less than 90 CSS px):** no cork board and no tooltip. A screen reader still gets the numbers from the caption; the eye finds the tasks of the team in the Tasks view only.
+- **States:** before the cards are read, and when they cannot be read: a cork board without notes, and no numbers. No task: a cork board without notes, and "Tasks: 0 to do, 0 doing, 0 blocked, 0 done".
+- **Keyboard:** nothing new to reach; "Tasks" in the navigation opens the same view.
+- **Colors:** the same cork and paper in the light and the dark theme; at night the board gets darker with the room (0092). A forced-colors mode changes no color of the board.
+
+### Success criteria
+
+- **0115/SC-001:** With teams of 0, 4, 12, and 40 tasks, at window widths 1080, 1440, and 2400 px, in both themes, each cork board shows the notes of FR-001 and FR-003 (24 of 24 boards). In an office that also has a card of a temp, a card without an assignee, and a team with more done tasks than its grid holds, the numbers of each caption are the numbers of cards of the team, the done ones all counted.
+- **0115/SC-002:** With 1 to 14 agents in a team, at every width where the board shows, 0 heads, signs, and focus marks stand over it. On both sides of each limit of FR-002 the wall holds the boards that FR-002 names.
+- **0115/SC-003:** With 40 tasks on a board, a change of one card moves 0 of the other loose notes, except one that moves up into the grid, and two windows of the same width show the same picture. The loose notes of a column reach into each quarter of the column, with 10 loose notes and with 200 tasks. With 1 loose note in a column, 100 percent of the notes show at least in part; with 5, all notes show at least in part in 98 of 100 columns or more, in a window 1080 px wide or wider.
+- **0115/SC-004:** On the reference computer (0051/A8), with 200 cards on 10 cork boards, 10 to do and 10 doing on each: 95 percent of the scroll frames take 17 ms or less, the median frame is at most 10 percent above that of the build before this change with the same office, and a scroll paints 0 boards again. A still office draws at most 12 frames a second, and 0 with "reduce motion" on (0051/SC-009). A change of one card paints only the boards that it touches: 1, or 2 when the card moves to another team. One board with 200 notes shows them all.
+- **0115/SC-005:** An accessibility check finds the four numbers once on each team floor, and no cork board, and the number of tab stops is as before.
+
+### Edge cases
+
+- A card whose assignee is a temp, the CEO, or an agent without a team: on no cork board.
+- A card of another project than that of the team: on the board of the team of its assignee, because the board shows the work of the team.
+- An agent moves to another team: its cards move with it.
+- An archived or deleted agent: its cards have no assignee on a team, so they hang nowhere.
+- Exactly as many notes as the grid has places: the grid. One more: only that one is loose.
+- 200 cards in one column, the most the office keeps (0027): all notes hang inside the column; the loose ones cover many others.
+- The width of the window changes: the grid can get more or fewer places, so a note can become loose or move into the grid.
+- The card list comes again after a lost connection: the board shows the last known notes until then.
+
+### Assumptions
+
+- **0115/A1:** The Tasks view has no filter for a team, so a press shows it as it is. Setting the project choice would change the other views too, and a team can have cards of more than one project; so the choice changes only when it would hide every task of the team (FR-007).
+- **0115/A2:** "The last ones of the Done column" are the newest, because a card that enters a column takes its last place (0027/A4). A rule with days would need a clock and could still crowd the board.
+- **0115/A3:** The notes are about 11 by 10 CSS px, so words on them would not be readable.
+
+### Out of scope
+
+- A filter for a team in the Tasks view.
+- The titles of the tasks on the notes, and a press on one note.
+- A cork board for the CEO, the No team floor, and the cards without an assignee.
+- An animation when a note comes or goes.
 
 ## Notes from Deviations
 
@@ -499,5 +598,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0081-agent-signal - 2026-12-18
 - 0098-simple-create-dialogs - 2026-12-23 - modified 0005/FR-003; its own requirements are in [Organization view](../organization-view/SPEC.md)
 - 0114-floors-by-project - 2026-12-28
+- 0115-cork-board - 2026-12-28
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
 - split - 2026-12-14 - split to `specs/living/office-isometric/SPEC.md` (0051 and 0064)
