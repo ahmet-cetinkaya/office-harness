@@ -44,4 +44,7 @@ fn case_and_the_spaces_at_the_ends_make_no_other_link() {
         .map(|link| link.key)
         .collect();
     assert_eq!(keys, ["ölçüm notu", "ölçüm notu"]);
+    for (capital, small) in [("İŞLEM", "işlem"), ("IŞIK", "ışık"), ("ISSUE", "issue")] {
+        assert_eq!(link_key(capital), link_key(small));
+    }
 }

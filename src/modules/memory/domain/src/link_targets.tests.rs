@@ -36,7 +36,7 @@ fn had(entry: u128, title: &str, given_up_at: i64) -> EarlierTitle {
 }
 
 fn target_from(targets: &LinkTargets, scope: &Scope) -> LinkTarget {
-    targets.target((id(HOLDER), scope), &title_key("Port"))
+    targets.target((id(HOLDER), scope), &link_key("Port"))
 }
 
 #[test]

@@ -2,7 +2,8 @@
 
 //! Memory module domain: the entries of a project or a team, their text
 //! rules, the match rule of a search, the links between entries, and which
-//! scopes an agent may read and write (0100, 0119). It knows a project and a team only by their ids. No I/O.
+//! scopes an agent may read and write (0100, 0119). It knows a project and a
+//! team only by their ids. No I/O.
 
 mod access;
 mod author;

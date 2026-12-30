@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use kernel::Timestamp;
 
-use crate::{MemoryId, Scope, title_key};
+use crate::links::link_key;
+use crate::{MemoryId, Scope};
 
 /// Where a link leads (0119/FR-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +52,7 @@ impl LinkTargets {
 
     /// Takes in the title that an active entry has now.
     pub fn add_title(&mut self, scope: &Scope, title: &str, entry_id: MemoryId) {
-        self.titles_of(scope).now.insert(title_key(title), entry_id);
+        self.titles_of(scope).now.insert(link_key(title), entry_id);
     }
 
     /// Takes in a title that an active entry of the scope had. Among several
@@ -60,7 +61,7 @@ impl LinkTargets {
         let holder = (earlier.given_up_at, earlier.entry_id);
         self.titles_of(scope)
             .earlier
-            .entry(title_key(&earlier.title))
+            .entry(link_key(&earlier.title))
             .and_modify(|last| *last = holder.max(*last))
             .or_insert(holder);
     }

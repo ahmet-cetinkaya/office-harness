@@ -34,7 +34,7 @@ pub fn counted_links(text: &str) -> Vec<WrittenLink<'_>> {
         .filter(|written| forms.insert(*written))
         .map(|written| WrittenLink {
             written,
-            key: title_key(written.trim()),
+            key: link_key(written.trim()),
         })
         .filter(|link| {
             if keys.len() < COUNTED_LINK_CAP {
@@ -43,6 +43,17 @@ pub fn counted_links(text: &str) -> Vec<WrittenLink<'_>> {
             keys.contains(&link.key)
         })
         .collect()
+}
+
+/// What a link and a title are compared by. As `title_key`, and the four forms
+/// of the letter i are one, because "I" is the capital of one in English and of
+/// another in Turkish.
+#[must_use]
+pub(crate) fn link_key(title: &str) -> String {
+    // The capital with a dot becomes an i with a dot of its own.
+    title_key(title)
+        .replace("i\u{307}", "i")
+        .replace('\u{131}', "i")
 }
 
 fn written_titles(line: &str) -> Vec<&str> {
