@@ -58,6 +58,32 @@ fn the_same_list_gives_the_same_digest_whatever_its_text() {
     assert_eq!(first, digest_of(other));
 }
 
+/// 0058/SC-001: a change waits for the next pass, and that pass comes in a
+/// quarter of the time that a window may take to show it.
+#[test]
+fn the_next_pass_tells_a_push_an_edit_and_a_withdraw_well_inside_two_seconds() {
+    const SEEN_WITHIN: Duration = Duration::from_secs(2);
+    let target = AgentId::from_u128(1);
+    let pushed = list_with(not_running("starting", false));
+    let mut edited = list_with(not_running("starting", false));
+    edited.entries[0].version += 1;
+    let withdrawn = WaitingList {
+        entries: Vec::new(),
+    };
+    let events = EventHub::new();
+    let mut window = events.subscribe();
+    let mut sent = HashMap::new();
+
+    for list in [pushed, edited, withdrawn] {
+        announce_changes([(target, list)], &events, &[], &mut sent);
+
+        let event = window.try_recv().expect("the event of this pass");
+        assert!(event.contains(&target.to_string()), "{event}");
+        assert!(window.try_recv().is_err(), "one event for one change");
+    }
+    assert!(WATCH_PASS * 4 <= SEEN_WITHIN, "{WATCH_PASS:?}");
+}
+
 #[derive(Default)]
 struct Hearing {
     heard: Mutex<Vec<AgentId>>,
