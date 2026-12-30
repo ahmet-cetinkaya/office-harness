@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, test } from "bun:test";
+import {
+  GraphForces,
+  HEAT,
+  type GraphDot,
+  type GraphPlan,
+} from "./graph-forces";
+
+const HUBS = [
+  { key: "project:shop", projectKey: null, halfWidth: 60 },
+  { key: "team:web", projectKey: "project:shop", halfWidth: 45 },
+  { key: "team:pay", projectKey: "project:shop", halfWidth: 45 },
+  { key: "team:alone", projectKey: null, halfWidth: 45 },
+];
+const RADIUS = 6;
+const DOTS = HUBS.flatMap((_, hub) =>
+  Array.from({ length: 40 }, (_, index) => ({
+    id: `entry-${hub}-${index}`,
+    hub,
+    radius: RADIUS,
+  })),
+);
+const LINKED = HUBS.length;
+const FAR = HUBS.length + DOTS.length - 1;
+
+function planOf(dots: GraphDot[]): GraphPlan {
+  const links = [[0, 1] as const, [1, 5] as const];
+  return { hubs: HUBS, dots, links, aspect: 1.4 };
+}
+
+function restingGraph(): GraphForces {
+  const forces = new GraphForces(planOf(DOTS));
+  forces.settle();
+  return forces;
+}
+
+const pointOf = (forces: GraphForces, index: number) => {
+  const places = forces.places();
+  return { x: places[2 * index]!, y: places[2 * index + 1]! };
+};
+
+function wayBetween(
+  first: { x: number; y: number },
+  second: { x: number; y: number },
+): number {
+  return Math.hypot(first.x - second.x, first.y - second.y);
+}
+
+describe("GraphForces", () => {
+  test("rests within 5 seconds of steps", () => {
+    const forces = new GraphForces(planOf(DOTS));
+    expect(forces.isAtRest).toBe(false);
+    forces.step(5 * 60);
+    expect(forces.isAtRest).toBe(true);
+  });
+
+  test("gives the same picture for the same office", () => {
+    expect(restingGraph().places()).toEqual(restingGraph().places());
+  });
+
+  test("lets no dot stand over another one or behind a name", () => {
+    const forces = restingGraph();
+    const points = DOTS.map((_, index) => pointOf(forces, HUBS.length + index));
+    const touching = points.flatMap((point, index) =>
+      points
+        .slice(index + 1)
+        .filter((other) => wayBetween(point, other) < 2 * RADIUS),
+    );
+    expect(touching).toEqual([]);
+    const behindNames = points.filter((point) =>
+      HUBS.some((hub, index) => {
+        const { x, y } = pointOf(forces, index);
+        return (
+          Math.abs(point.x - x) < hub.halfWidth && Math.abs(point.y - y) < 13
+        );
+      }),
+    );
+    expect(behindNames).toEqual([]);
+  });
+
+  test("keeps a dragged dot at its place, and a linked one follows", () => {
+    const forces = restingGraph();
+    const [dotBefore, linkedBefore] = [LINKED, LINKED + 1].map((index) =>
+      pointOf(forces, index),
+    );
+    const goal = { x: dotBefore!.x + 300, y: dotBefore!.y };
+    forces.drag(LINKED, goal);
+    forces.step(60);
+    expect(forces.isAtRest).toBe(false);
+    expect(wayBetween(pointOf(forces, LINKED), goal)).toBeLessThan(0.01);
+    expect(
+      wayBetween(pointOf(forces, LINKED + 1), linkedBefore!),
+    ).toBeGreaterThan(3);
+    forces.letGo(LINKED);
+    forces.settle();
+    expect(wayBetween(pointOf(forces, LINKED), goal)).toBeGreaterThan(100);
+  });
+
+  test("a held dot stands still while the others move", () => {
+    const forces = new GraphForces(planOf(DOTS));
+    forces.step(10);
+    const before = pointOf(forces, FAR);
+    forces.hold(FAR);
+    forces.step(30);
+    expect(pointOf(forces, FAR)).toEqual(before);
+  });
+
+  test("one more dot starts at its hub, and no point jumps", () => {
+    const before = restingGraph();
+    const more = [...DOTS, { id: "new", hub: 1, radius: RADIUS }];
+    const after = new GraphForces(planOf(more), before);
+    expect(pointOf(after, FAR)).toEqual(pointOf(before, FAR));
+    const newcomer = HUBS.length + more.length - 1;
+    expect(
+      wayBetween(pointOf(after, newcomer), pointOf(after, 1)),
+    ).toBeLessThan(25);
+    after.warm(HEAT.arrival);
+    expect(after.isAtRest).toBe(false);
+    after.step(5 * 60);
+    expect(after.isAtRest).toBe(true);
+  });
+
+  test("works with hubs that have no dots, and with nothing at all", () => {
+    const empty = { ...planOf([]), links: [] };
+    const hubsAlone = new GraphForces(empty);
+    hubsAlone.settle();
+    expect([...hubsAlone.places()].every(Number.isFinite)).toBe(true);
+    expect(new GraphForces({ ...empty, hubs: [] }).places()).toHaveLength(0);
+  });
+});
