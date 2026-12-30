@@ -26,7 +26,8 @@ mod undo;
 pub use access::{Place, PlaceFault, ScopeChoice, WriteWay};
 pub use author::{Author, AuthorKind};
 pub use check::{
-    CheckState, ComparedTitle, Flag, FlagReason, NEAR_CAP_ENTRIES, is_unread_too_long,
+    CheckState, ComparedTitle, Flag, FlagReason, NEAR_CAP_ENTRIES, SIMILAR_TITLE_CAP,
+    is_unread_too_long,
 };
 pub use content::{
     Content, ContentDraft, REASON_MAX_CHARS, SOURCE_MAX_CHARS, TEXT_MAX_CHARS, TITLE_MAX_CHARS,

@@ -4,7 +4,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use kernel::Timestamp;
-use memory_domain::{ComparedTitle, Flag, FlagReason, MemoryId, Scope, is_unread_too_long};
+use memory_domain::{
+    ComparedTitle, Flag, FlagReason, MemoryId, SIMILAR_TITLE_CAP, Scope, is_unread_too_long,
+};
 
 use super::MemoryLock;
 use crate::common::errors::MemoryApplicationError;
@@ -216,24 +218,30 @@ fn looks_at<'entries>(
         .collect()
 }
 
-/// A flag for each of two entries whose titles nearly match.
+/// A flag for each of two entries whose titles nearly match, at most
+/// `SIMILAR_TITLE_CAP` for one entry. The entries come in the order of their
+/// ids, so each check keeps the same ones.
 fn similar_titles(entries: &[CheckedEntry], now: Timestamp) -> Vec<Flag> {
     let titles: Vec<ComparedTitle> = entries
         .iter()
         .map(|entry| ComparedTitle::of(&entry.title))
         .collect();
+    let mut counts = vec![0; entries.len()];
     let mut flags = Vec::new();
     for (first, title) in titles.iter().enumerate() {
         for (second, other) in titles.iter().enumerate().skip(first + 1) {
-            if !title.nearly_matches(other) {
+            let is_full = counts[first] >= SIMILAR_TITLE_CAP && counts[second] >= SIMILAR_TITLE_CAP;
+            if is_full || !title.nearly_matches(other) {
                 continue;
             }
-            let (first, second) = (entries[first].id, entries[second].id);
-            for (entry_id, other_entry_id) in [(first, second), (second, first)] {
-                flags.push(Flag {
-                    other_entry_id: Some(other_entry_id),
-                    ..flag_of(entry_id, FlagReason::SimilarTitle, now)
-                });
+            for (flagged, similar) in [(first, second), (second, first)] {
+                if counts[flagged] < SIMILAR_TITLE_CAP {
+                    counts[flagged] += 1;
+                    flags.push(Flag {
+                        other_entry_id: Some(entries[similar].id),
+                        ..flag_of(entries[flagged].id, FlagReason::SimilarTitle, now)
+                    });
+                }
             }
         }
     }

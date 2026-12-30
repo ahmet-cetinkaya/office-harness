@@ -4,16 +4,18 @@
 
 //! The daily check of a memory (0101/FR-008, SC-007) on a real database.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use kernel::Timestamp;
-use memory_application::common::interfaces::{EntryStep, MemoryStore};
+use memory_application::common::interfaces::{CheckResult, EntryStep, MemoryStore};
 use memory_application::services::{
     AddRequest, CheckScopes, MemoryLock, ReplaceRequest, SaveEntry, SourceFolder, SourceLook,
 };
 use memory_domain::{
-    ACTIVE_ENTRY_CAP, Author, ContentDraft, EntryState, FlagReason, MemoryId, Scope, WriteWay,
+    ACTIVE_ENTRY_CAP, Author, ContentDraft, EntryState, Flag, FlagReason, MemoryId,
+    SIMILAR_TITLE_CAP, Scope, WriteWay,
 };
 use memory_infrastructure::persistence::{MemoryRepository, SCRIPTS};
 use rusqlite::Connection;
@@ -257,18 +259,77 @@ fn a_full_scope_is_checked_in_under_a_second() {
     assert!(took < Duration::from_secs(1), "{took:?}");
 }
 
-/// Titles that count up are all similar, the most flags that a scope can have.
+/// Titles that count up are all similar. An office from before the cap has a
+/// flag for each two of them.
 #[test]
-fn each_two_of_a_full_scope_can_be_similar() {
+fn an_entry_of_a_full_scope_keeps_the_same_few_similar_titles() {
     let memory = Memory::new();
-    for number in 0..ACTIVE_ENTRY_CAP {
-        memory.add(
-            &format!("The finding of the tests of the week {number:03}"),
-            None,
-            1,
-        );
+    let ids: Vec<MemoryId> = (0..ACTIVE_ENTRY_CAP)
+        .map(|number| {
+            let title = format!("The finding of the tests of the week {number:03}");
+            memory.add(&title, None, 1)
+        })
+        .collect();
+    let every_pair = ids.iter().flat_map(|first| {
+        let others = ids.iter().filter(move |second| *second != first);
+        others.map(|second| Flag {
+            entry_id: *first,
+            reason: FlagReason::SimilarTitle,
+            other_entry_id: Some(*second),
+            found_at: on(1),
+        })
+    });
+    let from_before = CheckResult {
+        flags: every_pair.collect(),
+        at: on(1),
+        has_checked_sources: true,
+    };
+    memory
+        .store
+        .keep_check(&team(), &from_before)
+        .expect("kept");
+    let pairs = || {
+        let flags = memory.store.flags_in(&team()).expect("flags");
+        let pairs = flags
+            .iter()
+            .map(|flag| (flag.entry_id, flag.other_entry_id));
+        pairs.collect::<BTreeSet<_>>()
+    };
+    assert_eq!(pairs().len(), ACTIVE_ENTRY_CAP * (ACTIVE_ENTRY_CAP - 1));
+
+    memory.check(&[], 2);
+    let kept = pairs();
+    for id in &ids {
+        let similar = kept.iter().filter(|(flagged, _)| flagged == id).count();
+        assert_eq!(similar, SIMILAR_TITLE_CAP);
     }
-    let pairs = ACTIVE_ENTRY_CAP * (ACTIVE_ENTRY_CAP - 1);
-    assert_eq!(memory.check(&[], 2).len(), pairs);
-    assert_eq!(memory.check(&[], 3).len(), pairs);
+    memory.check(&[], 3);
+    assert_eq!(pairs(), kept);
+}
+
+/// More entries name the first one than it names itself.
+#[test]
+fn a_new_title_takes_the_flags_of_every_similar_entry() {
+    let memory = Memory::new();
+    let ids: Vec<MemoryId> = (0..4 * SIMILAR_TITLE_CAP)
+        .map(|number| {
+            let title = format!("The finding of the tests of the week {number:03}");
+            memory.add(&title, None, 1)
+        })
+        .collect();
+    let renamed = *ids.iter().min().expect("entry");
+    let naming = || {
+        let flags = memory.store.flags_in(&team()).expect("flags");
+        let naming = flags
+            .iter()
+            .filter(|flag| flag.other_entry_id == Some(renamed));
+        naming.count()
+    };
+    memory.check(&[], 2);
+    assert_eq!(naming(), ids.len() - 1);
+
+    memory.replace(renamed, "Where the server listens", None, 2);
+
+    assert_eq!(naming(), 0);
+    assert_eq!(memory.store.flags_of(renamed).expect("flags"), []);
 }

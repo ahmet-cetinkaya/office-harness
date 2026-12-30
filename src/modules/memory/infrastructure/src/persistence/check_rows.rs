@@ -189,11 +189,12 @@ pub(super) fn settle_flags_of_version(
     if !has_same_source {
         delete_flag(transaction, entry_id, FlagReason::SourceGone)?;
     }
+    // The cap can leave a flag on one entry of a pair only.
     let similar: Vec<(String, String)> = transaction
         .prepare(
-            "SELECT other.id, other.title FROM memory_flags AS flag \
-             JOIN memory_entries AS other ON other.id = flag.other_entry_id \
-             WHERE flag.entry_id = ?1",
+            "SELECT id, title FROM memory_entries WHERE id IN \
+             (SELECT other_entry_id FROM memory_flags WHERE entry_id = ?1 \
+             UNION SELECT entry_id FROM memory_flags WHERE other_entry_id = ?1)",
         )?
         .query_map([entry_id], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
