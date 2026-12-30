@@ -329,6 +329,37 @@ test.describe("with room beside the graph", () => {
     ).toBeFocused();
   });
 
+  test("more than 60 entries beside the graph say how many are left (0119/FR-007)", async ({
+    page,
+  }) => {
+    const proposals = Array.from({ length: 63 }, (_, index) => ({
+      ...FRIDAY,
+      item_id: `proposal-${index}`,
+      title: `Proposal ${index}`,
+    }));
+    await openMemory(page, [{ scope: SHOP_SCOPE, items: proposals }]);
+    const rows = side(page)
+      .getByRole("listitem")
+      .filter({ hasText: "Proposal" });
+    const more = side(page).getByText("and 3 more in the list", {
+      exact: true,
+    });
+    await expect(
+      side(page).getByRole("heading", { name: "Waiting for you 63" }),
+    ).toBeVisible();
+    await expect(rows).toHaveCount(60);
+    await expect(more).toBeVisible();
+
+    await view(page)
+      .getByRole("searchbox", { name: "Search memory" })
+      .fill("Proposal");
+    await expect(
+      side(page).getByRole("heading", { name: "Found 63" }),
+    ).toBeVisible();
+    await expect(rows).toHaveCount(60);
+    await expect(more).toBeVisible();
+  });
+
   test("a drag moves the graph, opens nothing, and ends in rest (0119/FR-012)", async ({
     page,
   }) => {
