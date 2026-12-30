@@ -181,6 +181,8 @@ async fn a_value_that_becomes_a_secret_leaves_every_kept_text() {
     assert_eq!(save(&mut fixture.client, NAME, VALUE).await["ok"], true);
     assert!(!fixture.holds_value(), "{}", fixture.stored_words());
     assert_eq!(fixture.found("marker").await, json!([]));
+    // A part of a value finds no nearest entries either (0119).
+    assert_eq!(fixture.found("marker zebra").await, json!([]));
     let titles: Vec<Value> = fixture
         .found("key")
         .await
