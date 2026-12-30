@@ -51,7 +51,7 @@ describe("the texts of the search by meaning", () => {
     const textFor = (unknown_secrets: string[]) =>
       reasonText({ ...ON, reason: "secrets_locked", unknown_secrets });
     expect(textFor(["API_KEY"])).toBe(
-      "The office cannot open the secret API_KEY. Unlock your keyring, or store the secret again or delete it. Before you delete or replace a lost secret, make sure that no memory entry holds its old value.",
+      'The office cannot open the secret API_KEY. The card "Secrets", under Security on this page, says why and what to do. Before you delete or replace a lost secret, make sure that no memory entry holds its old value.',
     );
     expect(textFor(["API_KEY", "B"])).toContain("API_KEY and 1 other.");
     expect(textFor(["API_KEY", "B", "C", "D", "E"])).toContain(

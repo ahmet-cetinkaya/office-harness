@@ -75,10 +75,13 @@ function shortListText([first, ...others]: readonly string[]): string {
   return `${first} and ${others.length} ${others.length === 1 ? "other" : "others"}`;
 }
 
+/** Only that card knows why, and so what helps (0026/FR-019). */
+const SECRETS_CARD_TEXT =
+  'The card "Secrets", under Security on this page, says why and what to do.';
 const lockedSecretsText = (names: readonly string[]): string =>
   names.length === 1
-    ? `The office cannot open the secret ${names[0]}. Unlock your keyring, or store the secret again or delete it.`
-    : `The office cannot open the secrets ${shortListText(names)}. Unlock your keyring, or store the secrets again or delete them.`;
+    ? `The office cannot open the secret ${names[0]}. ${SECRETS_CARD_TEXT}`
+    : `The office cannot open the secrets ${shortListText(names)}. ${SECRETS_CARD_TEXT}`;
 /** After that step the texts go out again, and the office cannot replace a
  * value that it does not know any more. */
 const LOST_SECRET_WARNING =
