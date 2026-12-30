@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type { ServerEvent } from "../../../core/api";
+import {
+  entriesFor,
+  WHOLE_OFFICE,
+  type GraphEntry,
+  type GraphLook,
+} from "../models/memory-graph";
+import type { MemoryService } from "../services/memory-service";
+import {
+  createOpenEntryController,
+  failureText,
+  type OpenEntry,
+} from "./open-entry-controller";
+
+export interface MemoryViewSnapshot {
+  phase: "loading" | "ready" | "failed";
+  /** Why the last reading failed, or null. The last picture stays. */
+  failure: string | null;
+  /** Every active and proposed entry of the office. */
+  entries: GraphEntry[];
+  /** Those that match the search and the filters, the newest change first. */
+  matches: GraphEntry[];
+  look: GraphLook;
+  isSearching: boolean;
+  /** Why the last search failed, or null. The matches before it stay. */
+  searchFailure: string | null;
+  /** The entries of agents that came with the last reading, after the first;
+   * a new object for each reading. */
+  arrival: { entryIds: string[] };
+  open: OpenEntry | null;
+}
+
+export const INITIAL_MEMORY_VIEW: MemoryViewSnapshot = {
+  phase: "loading",
+  failure: null,
+  entries: [],
+  matches: [],
+  look: WHOLE_OFFICE,
+  isSearching: false,
+  searchFailure: null,
+  arrival: { entryIds: [] },
+  open: null,
+};
+
+/** After each of these the picture can be another one. */
+const PICTURE_EVENTS: readonly string[] = [
+  "memory.changed",
+  "memory.scope_removed",
+  "client.resync",
+];
+
+/**
+ * Owns what the Memory view shows of the whole office: the entries, the search
+ * and the filters, and the open entry. One reading marks nothing as seen
+ * (0119/FR-003).
+ */
+export function createMemoryViewController(service: MemoryService) {
+  const listeners = new Set<(snapshot: MemoryViewSnapshot) => void>();
+  let snapshot = INITIAL_MEMORY_VIEW;
+  let revision: string | null = null;
+  /** The matches of the last search that came back; null without a search. */
+  let found: ReadonlySet<string> | null = null;
+  let newestRead = 0;
+  let newestSearch = 0;
+
+  function publish(changes: Partial<MemoryViewSnapshot>): void {
+    snapshot = { ...snapshot, ...changes };
+    snapshot.matches = entriesFor(snapshot.entries, snapshot.look, found);
+    for (const listener of listeners) listener(snapshot);
+  }
+
+  const openEntry = createOpenEntryController(service, (open) =>
+    publish({ open }),
+  );
+
+  function arrivedFrom(entries: readonly GraphEntry[]): string[] {
+    if (snapshot.phase !== "ready") return [];
+    const known = new Set(snapshot.entries.map((entry) => entry.entry_id));
+    return entries
+      .filter(
+        (entry) => !known.has(entry.entry_id) && entry.author.kind !== "person",
+      )
+      .map((entry) => entry.entry_id);
+  }
+
+  async function load(): Promise<void> {
+    const readId = ++newestRead;
+    try {
+      const graph = await service.graph();
+      if (readId !== newestRead) return;
+      revision = graph.revision;
+      publish({
+        phase: "ready",
+        failure: null,
+        entries: graph.entries,
+        arrival: { entryIds: arrivedFrom(graph.entries) },
+      });
+      // The words can stand in other entries now.
+      if (snapshot.look.query.trim() !== "") await search();
+    } catch (rejection) {
+      if (readId !== newestRead) return;
+      publish({
+        phase: snapshot.phase === "ready" ? "ready" : "failed",
+        failure: failureText(rejection),
+      });
+    }
+  }
+
+  async function search(): Promise<void> {
+    const searchId = ++newestSearch;
+    const query = snapshot.look.query.trim();
+    if (query === "") {
+      found = null;
+      publish({ isSearching: false, searchFailure: null });
+      return;
+    }
+    publish({ isSearching: true });
+    try {
+      const answer = await service.searchGraph(query);
+      if (searchId !== newestSearch) return;
+      found = new Set(answer.entry_ids);
+      publish({ isSearching: false, searchFailure: null });
+      // The answer is about a newer office, whose event is still on its way.
+      if (answer.revision !== revision) void reloadOnce(answer.revision);
+    } catch (rejection) {
+      if (searchId !== newestSearch) return;
+      publish({ isSearching: false, searchFailure: failureText(rejection) });
+    }
+  }
+
+  /** The revision that a search already asked a reading for, so that an office
+   * that changes all the time does not make the two call each other forever. */
+  let askedRevision: string | null = null;
+  async function reloadOnce(newer: string): Promise<void> {
+    if (askedRevision === newer) return;
+    askedRevision = newer;
+    await load();
+  }
+
+  return {
+    load,
+    handleEvent(event: ServerEvent): void {
+      if (!PICTURE_EVENTS.includes(event.type)) return;
+      void load();
+      void openEntry.reload();
+    },
+    /** Changes a part of the search and the filters; the rest stays. */
+    look(changes: Partial<GraphLook>): Promise<void> {
+      const isNewQuery =
+        changes.query !== undefined && changes.query !== snapshot.look.query;
+      publish({ look: { ...snapshot.look, ...changes } });
+      return isNewQuery ? search() : Promise.resolve();
+    },
+    /** Takes away the search and the filters, not the chosen memory. */
+    clearLook(): Promise<void> {
+      publish({ look: { ...WHOLE_OFFICE, scope: snapshot.look.scope } });
+      return search();
+    },
+    searchAgain: search,
+    openEntry: openEntry.open,
+    reloadEntry: openEntry.reload,
+    closeEntry: openEntry.close,
+    add: openEntry.add,
+    ...openEntry.changes,
+    subscribe(listener: (snapshot: MemoryViewSnapshot) => void): () => void {
+      listeners.add(listener);
+      listener(snapshot);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export type MemoryViewController = ReturnType<
+  typeof createMemoryViewController
+>;

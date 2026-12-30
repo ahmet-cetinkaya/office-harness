@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {
-  fieldFailures,
-  reasonText,
-  toCoreRequestError,
-  type ServerEvent,
-} from "../../../core/api";
-import type { EntryContent, MemoryEntry } from "../models/memory-entry";
+import { toCoreRequestError, type ServerEvent } from "../../../core/api";
+import type { EntryContent } from "../models/memory-entry";
 import {
   INITIAL_CHECKS,
   type MemoryChecks,
@@ -21,34 +16,15 @@ import {
 } from "../models/memory-item";
 import { scopeKey, type MemoryScope } from "../models/memory-scope";
 import type { UndoPreview } from "../models/memory-undo";
-import type {
-  Decision,
-  EntryAtVersion,
-  MemoryService,
-  UndoTarget,
-} from "../services/memory-service";
+import type { MemoryService, UndoTarget } from "../services/memory-service";
+import {
+  createOpenEntryController,
+  failureText,
+  type ActionResult,
+  type OpenEntry,
+} from "./open-entry-controller";
 
-/** The entry whose page shows in the place of the list. */
-export interface OpenEntry {
-  entryId: string;
-  /** "gone" when it was deleted, here or in another window. */
-  phase: "loading" | "ready" | "failed" | "gone";
-  failure: string | null;
-  entry: MemoryEntry | null;
-}
-
-/**
- * What a change of the person came to. A refusal names the field that broke a
- * rule, when there is one, and whether the entry has another version now.
- */
-export type ActionResult =
-  | { kind: "done" }
-  | {
-      kind: "refused";
-      field: string | null;
-      message: string;
-      isOutdated: boolean;
-    };
+export type { ActionResult, OpenEntry };
 
 export type UndoPreviewAnswer =
   { kind: "ready"; preview: UndoPreview } | { kind: "failed"; message: string };
@@ -92,12 +68,7 @@ export const INITIAL_MEMORY_TAB: MemoryTabSnapshot = {
 
 const EVENT_CHANGED = "memory.changed";
 const EVENT_RESYNC = "client.resync";
-const REQUEST_FAILED = "The request failed.";
 const CONFLICT = "conflict";
-const NOT_FOUND = "not_found";
-
-const failureText = (rejection: unknown): string =>
-  toCoreRequestError(rejection).message || REQUEST_FAILED;
 
 /** The list as it is now, from the refusal of an undo whose list was old. */
 function newUndoPreview(rejection: unknown): UndoPreview | null {
@@ -123,13 +94,17 @@ export function createMemoryTabController(
   let snapshot = INITIAL_MEMORY_TAB;
   let isOpen = true;
   let newestRead = 0;
-  let newestEntryRead = 0;
   let seenChange = -1;
 
   function publish(changes: Partial<MemoryTabSnapshot>): void {
     snapshot = { ...snapshot, ...changes };
     for (const listener of listeners) listener(snapshot);
   }
+
+  const openEntry = createOpenEntryController(service, (open) =>
+    publish({ open }),
+  );
+  const { act } = openEntry;
 
   function keepFreshMark(item: MemoryItem): MemoryItem {
     const mark = item.marks.find(
@@ -187,55 +162,8 @@ export function createMemoryTabController(
       // text goes with it.
       publish({
         phase: snapshot.phase === "ready" ? "ready" : "failed",
-        failure: toCoreRequestError(rejection).message || REQUEST_FAILED,
+        failure: failureText(rejection),
       });
-    }
-  }
-
-  function publishOpen(changes: Partial<OpenEntry>): void {
-    if (snapshot.open === null) return;
-    publish({ open: { ...snapshot.open, ...changes } });
-  }
-
-  async function loadEntry(): Promise<void> {
-    const entryId = snapshot.open?.entryId;
-    if (entryId === undefined) return;
-    const readId = ++newestEntryRead;
-    const isStale = () =>
-      !isOpen ||
-      readId !== newestEntryRead ||
-      snapshot.open?.entryId !== entryId;
-    try {
-      const entry = await service.entry(entryId);
-      if (!isStale()) publishOpen({ phase: "ready", failure: null, entry });
-    } catch (rejection) {
-      if (isStale()) return;
-      const error = toCoreRequestError(rejection);
-      const isGone = error.code === NOT_FOUND;
-      // An entry that shows stays, for the text that the person types about it.
-      if (!isGone && snapshot.open?.entry != null) return;
-      publishOpen({
-        phase: isGone ? "gone" : "failed",
-        failure: isGone ? null : error.message || REQUEST_FAILED,
-      });
-    }
-  }
-
-  /** Runs one change. The event of the office then brings the new state. */
-  async function act(work: () => Promise<unknown>): Promise<ActionResult> {
-    try {
-      await work();
-      return { kind: "done" };
-    } catch (rejection) {
-      const error = toCoreRequestError(rejection);
-      const isOutdated = error.code === CONFLICT;
-      if (isOutdated) await loadEntry();
-      return {
-        kind: "refused",
-        field: fieldFailures(error)[0]?.field ?? null,
-        message: reasonText(error) || REQUEST_FAILED,
-        isOutdated,
-      };
     }
   }
 
@@ -245,43 +173,18 @@ export function createMemoryTabController(
       scopeKey(event.scope as MemoryScope) === key;
     if (!isOwnChange && event.type !== EVENT_RESYNC) return;
     void load();
-    void loadEntry();
+    void openEntry.reload();
   }
 
   return {
     load,
     handleEvent,
-    openEntry(entryId: string): Promise<void> {
-      publish({
-        open: { entryId, phase: "loading", failure: null, entry: null },
-      });
-      return loadEntry();
-    },
-    reloadEntry: loadEntry,
-    closeEntry(): void {
-      publish({ open: null });
-    },
+    openEntry: openEntry.open,
+    reloadEntry: openEntry.reload,
+    closeEntry: openEntry.close,
 
-    add: (content: EntryContent) => act(() => service.save({ scope }, content)),
-    edit: (entry: EntryAtVersion, content: EntryContent) =>
-      act(() =>
-        service.save(
-          { entry_id: entry.entry_id, version: entry.version },
-          content,
-        ),
-      ),
-    pin: (entry: EntryAtVersion, isPinned: boolean) =>
-      act(() => service.pin(entry, isPinned)),
-    confirm: (entry: EntryAtVersion) => act(() => service.confirm(entry)),
-    archive: (entry: EntryAtVersion) => act(() => service.archive(entry)),
-    restore: (entry: EntryAtVersion) => act(() => service.restore(entry)),
-    remove: (entry: EntryAtVersion) => act(() => service.remove(entry)),
-    decide: (
-      itemId: string,
-      version: number,
-      decision: Decision,
-      content?: EntryContent,
-    ) => act(() => service.decide(itemId, version, decision, content)),
+    add: (content: EntryContent) => openEntry.add(scope, content),
+    ...openEntry.changes,
 
     setDailyCheck: (isOn: boolean) =>
       act(() => service.setDailyCheck(scope, isOn)),
@@ -330,6 +233,7 @@ export function createMemoryTabController(
     /** The tab closed: nothing is read or marked as seen any more. */
     close(): void {
       isOpen = false;
+      openEntry.end();
       onClose();
     },
     subscribe(listener: (snapshot: MemoryTabSnapshot) => void): () => void {
