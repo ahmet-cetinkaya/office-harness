@@ -407,6 +407,7 @@
     void panel.backup.watch();
     void panel.protection.watch();
     void panel.memory.watch();
+    void panel.meaning.watch();
     void osNotificationTap();
   });
 

@@ -11,6 +11,7 @@
   import { HookStatusSection } from "../../hook-status";
   import { IconColorSection } from "../../icon-color";
   import { OfficeLightSection } from "../../office-light";
+  import { SearchByMeaningSection } from "../../search-by-meaning";
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
   import { SetupGuideCard } from "../../setup-wizard";
@@ -40,7 +41,8 @@
     agents: {
       id: "settings-agents-heading",
       title: "Agents",
-      description: "How agents sleep, report their status, and share packages.",
+      description:
+        "How agents sleep, report their status, share packages, and search the memory.",
     },
     editor: {
       id: "settings-editor-heading",
@@ -117,6 +119,7 @@
   <IdleSleepSection controller={store.sleep} />
   <HookStatusSection controller={store.hookStatus} />
   <WorktreeDependenciesSection controller={store.worktreeDependencies} />
+  <SearchByMeaningSection controller={store.meaning} {onannounce} />
 {/snippet}
 
 {#snippet editorGroup()}

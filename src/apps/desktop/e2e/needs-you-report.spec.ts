@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openView, waitForLayout } from "./support/navigation";
 import {
   detailOf,
   listItem,
@@ -148,6 +148,8 @@ test.describe("a report in the Needs you view", () => {
     }) => {
       await openPanel(page);
       await page.setViewportSize({ width, height: 800 });
+      // A wide window opens the detail of the first report over the list.
+      await waitForLayout(page);
       await page.addStyleTag({
         content: "[data-report-line] { letter-spacing: 1.5px }",
       });

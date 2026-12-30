@@ -14,14 +14,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use agent_domain::enums::AgentStatus;
 use agent_presentation::agent_status_event;
-use office_harnessd::bootstrap;
-use office_harnessd::server::{Server, ServerOptions};
 use serde_json::{Value, json};
 use support::archive_office::mark_archived;
 use support::entries_under;
 use support::fake_cli::FakeClis;
 use support::office_client::{Client, Office, error_text};
-use support::wire_client::WireClient;
+use support::running_office::serve_again;
 
 const QUIET_PERIOD_MS: u64 = 400;
 const POLL: Duration = Duration::from_millis(25);
@@ -595,7 +593,7 @@ async fn the_cleanup_at_start_drops_the_item_of_an_archived_agent() {
 
 #[tokio::test]
 async fn items_survive_a_server_restart_and_the_interrupted_mark() {
-    let office = Office::open().await;
+    let mut office = Office::open().await;
     office.clis.add("quiet-cli", "echo ready; sleep 30");
     let mut client = office.client().await;
     let failed = client.create_agent(&office, "Ana", "false", None).await;
@@ -608,28 +606,13 @@ async fn items_survive_a_server_restart_and_the_interrupted_mark() {
     // The restart marks the running agent interrupted, which must keep its
     // item.
     let stopped = office.serving.stop().await;
-    let services = bootstrap::start_with(&stopped.config, &stopped.log, office.clis.login_setup())
-        .expect("restart");
-    let server = Server::bind(
-        &stopped.config,
-        &services,
-        &stopped.log,
-        ServerOptions::default(),
-    )
-    .await
-    .expect("bind");
-    let port = server.port();
-    tokio::spawn(async move {
-        server
-            .serve(std::future::pending::<()>())
-            .await
-            .expect("serve");
-    });
-    let mut again = Client::new(WireClient::authenticate_ok(port, &stopped.token()).await);
+    office.serving = serve_again(stopped, office.clis.login_setup()).await;
+    let mut again = office.client().await;
 
     let after = list_items(&mut again).await;
     assert_eq!(after, before);
     assert_eq!(again.status_of(&waiting).await, "interrupted");
+    office.serving.stop().await;
 }
 
 /// PB-2: the items come from the status and bell events that exist already;

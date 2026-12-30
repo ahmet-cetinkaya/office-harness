@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, test } from "bun:test";
+import type { MeaningOverview } from "./meaning";
+import {
+  failedText,
+  modelSizeText,
+  reasonText,
+  spokenStateText,
+  stateText,
+} from "./meaning-text";
+
+const ON: MeaningOverview = {
+  enabled: true,
+  address: "http://127.0.0.1:11434",
+  program: "ollama",
+  model: "embeddinggemma-2:270m",
+  reach: "this_computer",
+  state: "preparing",
+  reason: null,
+  prepared: 340,
+  total: 2000,
+  failed: 0,
+  unknown_secrets: [],
+};
+
+describe("the texts of the search by meaning", () => {
+  test("say each state (0120, States)", () => {
+    expect(stateText({ ...ON, enabled: false, state: "off" })).toBe(
+      "Off. Agents search by words.",
+    );
+    expect(stateText(ON)).toBe(
+      "Preparing 340 of 2,000. Searches use words until it is done.",
+    );
+    expect(stateText({ ...ON, state: "ready" })).toBe("Ready");
+    expect(stateText({ ...ON, state: "unavailable" })).toBe(
+      "On, but searching by words",
+    );
+  });
+
+  test("give a reason only while the search by meaning cannot work", () => {
+    expect(reasonText(ON)).toBeNull();
+    expect(reasonText({ ...ON, reason: "model_unknown" })).toContain(
+      "embeddinggemma-2:270m",
+    );
+  });
+
+  test("name the secrets that the office cannot open, a long list in short", () => {
+    const textFor = (unknown_secrets: string[]) =>
+      reasonText({ ...ON, reason: "secrets_locked", unknown_secrets });
+    expect(textFor(["API_KEY"])).toBe(
+      "The office cannot open the secret API_KEY. Unlock your keyring, or store the secret again or delete it. Before you delete or replace a lost secret, make sure that no memory entry holds its old value.",
+    );
+    expect(textFor(["API_KEY", "B"])).toContain("API_KEY and 1 other.");
+    expect(textFor(["API_KEY", "B", "C", "D", "E"])).toContain(
+      "API_KEY and 4 others.",
+    );
+  });
+
+  test("are spoken without the numbers of the preparing", () => {
+    expect(spokenStateText(ON)).toBe(spokenStateText({ ...ON, prepared: 341 }));
+    expect(spokenStateText({ ...ON, state: "ready" })).not.toBe(
+      spokenStateText(ON),
+    );
+  });
+
+  test("count entries and sizes", () => {
+    expect(failedText(1)).toStartWith("1 entry ");
+    expect(failedText(1200)).toStartWith("1,200 entries ");
+    expect(modelSizeText(319_000_000)).toBe("319 MB");
+    expect(modelSizeText(4_680_000_000)).toBe("4.7 GB");
+  });
+});

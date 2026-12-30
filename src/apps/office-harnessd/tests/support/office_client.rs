@@ -411,7 +411,10 @@ impl Client {
             if status == wanted || has_worked {
                 break;
             }
-            assert!(Instant::now() < deadline, "the agent never became {wanted}");
+            assert!(
+                Instant::now() < deadline,
+                "the agent never became {wanted}, it is {status}"
+            );
             tokio::time::sleep(POLL).await;
         }
         self.has_worked.remove(agent_id);
