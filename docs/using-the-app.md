@@ -208,7 +208,7 @@ A memory holds at most 200 active entries.
 - **Move.** Drag a dot, and the others make room. Drag the ground to move the graph, and zoom with the wheel or the buttons. With the keyboard, use the arrow keys, `+`, `-`, and `0` to show all.
 - **Graph settings.** "Push" sets how strongly the points push each other away, "Pull" how strongly a line pulls, and "Distance" how long a line is. "Reset" brings the first values back. This window keeps your values.
 
-**Search by meaning.** In Settings, the card "Search by meaning" lets your agents also find an entry that says the same in other words. It is off until you set it up with a model program that you run. Your own search still finds by words. Read first [what goes where](operations.md#search-by-meaning).
+**Search by meaning.** In Settings, the card "Search by meaning" lets your agents also find an entry that says the same in other words. It is off until you set it up with a model program that you run, such as Ollama or LM Studio. Your own search still finds by words. Read first [what goes where](operations.md#search-by-meaning).
 
 **Checks.** The part "Checks" at the end of the tab helps you to keep the memory right.
 
