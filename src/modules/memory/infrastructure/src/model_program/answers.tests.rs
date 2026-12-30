@@ -31,6 +31,9 @@ fn a_remote_model_and_a_name_that_is_too_long_are_left_out() {
     );
     assert!(ollama_models(&json!({"error": "no such path"})).is_none());
     assert!(ollama_models(&json!({"models": [{"key": "a", "type": "embedding"}]})).is_none());
+    let both = json!({"models": [{"name": "bge", "capabilities": ["completion"]}],
+                      "data": [{"id": "bge"}]});
+    assert!(ollama_models(&both).is_none());
 }
 
 #[test]

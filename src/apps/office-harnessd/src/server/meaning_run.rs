@@ -98,19 +98,15 @@ async fn round(host: &Arc<MeaningHost>) -> bool {
 /// `false` while the search by meaning is off.
 async fn prepare_all(host: &Arc<MeaningHost>) -> Result<bool, MeaningStop> {
     let reader = Arc::clone(host);
-    let found = host
-        .stored(move |entries| {
-            let Some(in_use) = reader.in_use()? else {
-                return Ok(None);
-            };
-            let scopes = reader.open_scopes()?;
-            let unprepared = entries.unprepared(&scopes, &in_use.choice.model)?;
-            Ok(Some((in_use, unprepared)))
-        })
-        .await?;
-    let Some((in_use, unprepared)) = found else {
+    let Some(in_use) = host.stored(move |_| reader.in_use()).await? else {
         return Ok(false);
     };
+    // The texts are read only after the office can replace the values in them.
+    host.check_secrets().await?;
+    let (reader, model) = (Arc::clone(host), in_use.choice.model.clone());
+    let unprepared = host
+        .stored(move |entries| entries.unprepared(&reader.open_scopes()?, &model))
+        .await?;
     if unprepared.is_empty() && host.has_fault() {
         // Only the program can say that it is back.
         host.vectors(&in_use, &[TEST_TEXT.to_owned()]).await?;

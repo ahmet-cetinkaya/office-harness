@@ -9,6 +9,7 @@
 mod support;
 
 use std::collections::HashSet;
+use std::fs;
 use std::time::{Duration, Instant};
 
 use office_harnessd::bridges::MeaningOptions;
@@ -17,9 +18,9 @@ use serde_json::{Value, json};
 use support::archive_office::ok;
 use support::backup_transfer::export_text;
 use support::fake_cli::FakeClis;
-use support::memory_office::{Fixture, archive_agent, seed};
-use support::model_program::{FakeModelProgram, MODEL, OTHER_MODEL, THINGS, UNREADABLE};
-use support::office_client::{Client, Office};
+use support::memory_office::{Fixture, added, archive_agent, seed, started};
+use support::model_program::{FakeModelProgram, MODEL, OTHER_MODEL, SLOW, THINGS, UNREADABLE};
+use support::office_client::{Client, Leave, Office, wait_for};
 use support::secret_agents::{call, save};
 use tokio::time::sleep;
 
@@ -32,19 +33,22 @@ const NEAR: &str =
     "No entry has every word. These may be near in meaning, or have some of the words.";
 const VALUE: &str = "Marker-Value-0120";
 
-/// An office whose usual addresses are the ones of the test, so that no test
-/// asks a program of the person.
-async fn open(sight_lifetime: Duration, usual_addresses: [&'static str; 2]) -> Fixture {
-    // Such options live as long as the process.
-    let meaning = Box::leak(Box::new(MeaningOptions {
-        usual_addresses,
-        sight_lifetime,
-        first_retry: SOON,
-    }));
-    let options = ServerOptions {
-        meaning,
+/// The usual addresses are the ones of the test, so that no test asks a
+/// program of the person. Such options live as long as the process.
+fn options(sight_lifetime: Duration, usual_addresses: [&'static str; 2]) -> ServerOptions {
+    ServerOptions {
+        meaning: Box::leak(Box::new(MeaningOptions {
+            usual_addresses,
+            sight_lifetime,
+            first_retry: SOON,
+            ask_secrets_every: MeaningOptions::USUAL.ask_secrets_every,
+        })),
         ..ServerOptions::default()
-    };
+    }
+}
+
+async fn open(sight_lifetime: Duration, usual_addresses: [&'static str; 2]) -> Fixture {
+    let options = options(sight_lifetime, usual_addresses);
     let office = Box::pin(Office::open_with_options(FakeClis::new(), options)).await;
     let mut fixture = Box::pin(Fixture::in_office(office)).await;
     fixture
@@ -319,6 +323,122 @@ async fn the_program_never_gets_the_value_of_a_secret() {
     fixture.office.serving.stop().await;
 }
 
+/// SC-004 after a start with a locked store of the secrets: the office cannot
+/// replace the values, so no text goes out until it can.
+#[tokio::test]
+async fn no_text_goes_out_while_the_secrets_are_locked() {
+    let program = FakeModelProgram::open().await;
+    let mut fixture = open_quiet().await;
+    assert_eq!(
+        save(&mut fixture.client, "API_KEY", VALUE).await["ok"],
+        true
+    );
+    let title = ["Key".to_owned()];
+    let web = fixture.web.clone();
+    seed(&fixture.database(), ("team", &web), &title, VALUE);
+    ready_with(&mut fixture, &program).await;
+    let texts = program.texts().len();
+
+    let Fixture {
+        office,
+        client,
+        max,
+        ..
+    } = fixture;
+    drop(client);
+    let key = office.serving.office.config.secret_key_path();
+    let away = key.with_extension("away");
+    fs::remove_file(office.records_path().join("max.env")).expect("the old environment");
+    let options = options(Duration::from_mins(1), NOWHERE);
+    let office = Box::pin(office.restart_editing(Leave::Normally, options, |_| {
+        fs::rename(&key, &away).expect("lock");
+    }))
+    .await;
+    let mut client = office.client().await;
+    let locked = wait_for_state(&mut client, "unavailable").await;
+    assert_eq!(locked["reason"], "secrets_locked");
+    let max = started(&office, &mut client, &max.id, "max").await;
+    let query = json!({"query": format!("automobile {VALUE}")});
+    let found = call(&max.caller, "memory.search", &query).await;
+    assert_eq!(found["ok"], true, "{found}");
+    assert_eq!(program.texts().len(), texts);
+
+    // The first save after the unlock opens the store.
+    fs::rename(&away, &key).expect("unlock");
+    added(&max, "Port").await;
+    wait_for_state(&mut client, "ready").await;
+    call(&max.caller, "memory.search", &query).await;
+    assert!(program.has_text_with("query: automobile [secret API_KEY]"));
+    assert!(!program.has_text_with(VALUE));
+    office.serving.stop().await;
+}
+
+/// A switch off or another model while a request runs (FR-004, FR-006).
+#[tokio::test]
+async fn a_late_answer_is_not_kept() {
+    let program = FakeModelProgram::open().await;
+    let mut fixture = open_quiet().await;
+    seed_things(&fixture);
+    program.change(|behavior| behavior.slow_word = Some("About"));
+    let on = switch_on(&program, MODEL);
+    ok(&mut fixture.client, "memory.meaning.set", on.clone()).await;
+    wait_for("the first texts", || {
+        program.has_text_with("About").then_some(())
+    })
+    .await;
+    let off = json!({"enabled": false});
+    ok(&mut fixture.client, "memory.meaning.set", off).await;
+    let texts = program.texts().len();
+    sleep(SLOW * 2).await;
+    assert_eq!(fixture.count("memory_vectors"), 0);
+    assert_eq!(program.texts().len(), texts);
+
+    ok(&mut fixture.client, "memory.meaning.set", on).await;
+    wait_for("the texts again", || {
+        (program.texts().len() > texts + 1).then_some(())
+    })
+    .await;
+    program.change(|behavior| behavior.slow_word = None);
+    let other = switch_on(&program, OTHER_MODEL);
+    ok(&mut fixture.client, "memory.meaning.set", other).await;
+    wait_for_state(&mut fixture.client, "ready").await;
+    let marks = marks_of(&fixture);
+    sleep(SLOW * 2).await;
+    assert_eq!(marks_of(&fixture), marks);
+    fixture.office.serving.stop().await;
+}
+
+/// The hash of the sent text, which is another one for each model.
+fn marks_of(fixture: &Fixture) -> Vec<Vec<u8>> {
+    fixture
+        .database()
+        .prepare("SELECT mark FROM memory_vectors ORDER BY entry_id")
+        .expect("query")
+        .query_map([], |row| row.get(0))
+        .expect("rows")
+        .collect::<Result<_, _>>()
+        .expect("marks")
+}
+
+/// A program that names no digest gives longer vectors under the same name.
+#[tokio::test]
+async fn a_switch_on_with_longer_vectors_prepares_all_again() {
+    let program = FakeModelProgram::open().await;
+    program.change(|behavior| behavior.digest = None);
+    let mut fixture = open_quiet().await;
+    seed_things(&fixture);
+    ready_with(&mut fixture, &program).await;
+    program.change(|behavior| behavior.extra_numbers = 1);
+    search(&fixture, "automobile").await;
+    let unusable = wait_for_state(&mut fixture.client, "unavailable").await;
+    assert_eq!(unusable["reason"], "answer_unusable");
+
+    ready_with(&mut fixture, &program).await;
+    let found = search(&fixture, "automobile").await;
+    assert_eq!(titles(&found)[0], "About the car", "{found}");
+    fixture.office.serving.stop().await;
+}
+
 /// SC-005.
 #[tokio::test]
 async fn old_vectors_go_and_none_leaves_the_office() {
@@ -408,7 +528,7 @@ async fn a_change_of_the_model_prepares_all_again_and_off_removes_all() {
     assert!(program.has_text_with("About the car\nnote"));
 
     let texts = program.texts().len();
-    program.change(|behavior| behavior.digest = "second".to_owned());
+    program.change(|behavior| behavior.digest = Some("second"));
     search(&fixture, "automobile").await;
     let since = Instant::now();
     while program.texts()[texts..]
@@ -421,6 +541,13 @@ async fn a_change_of_the_model_prepares_all_again_and_off_removes_all() {
         sleep(SOON).await;
     }
     wait_for_state(&mut fixture.client, "ready").await;
+
+    let texts = program.texts().len();
+    program.change(|behavior| behavior.offers_models = false);
+    search(&fixture, "automobile").await;
+    let gone = wait_for_state(&mut fixture.client, "unavailable").await;
+    assert_eq!(gone["reason"], "model_unknown");
+    assert_eq!(program.texts().len(), texts);
 
     let off = json!({"enabled": false});
     let answer = ok(&mut fixture.client, "memory.meaning.set", off).await;
@@ -501,8 +628,6 @@ async fn one_entry_that_the_model_cannot_read_leaves_the_others() {
     );
     let found = search(&fixture, UNREADABLE).await;
     assert_eq!(titles(&found)[0], bad[0], "the words find it: {found}");
-
-    program.change(|behavior| behavior.offers_models = false);
     fixture.office.serving.stop().await;
 }
 

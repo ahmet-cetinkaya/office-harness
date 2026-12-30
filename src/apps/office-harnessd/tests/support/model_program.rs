@@ -35,15 +35,21 @@ pub const OTHER_MODEL: &str = "bge-m3";
 /// A text with this word gets no numbers that place it.
 pub const UNREADABLE: &str = "unreadable";
 
+pub const SLOW: Duration = Duration::from_secs(1);
+
 /// How the program behaves now.
 #[derive(Debug, Clone)]
 pub struct Behavior {
-    pub digest: String,
+    pub digest: Option<&'static str>,
     /// The time for each request for vectors.
     pub delay: Duration,
     /// The time that the next request needs before to load the model.
     pub load: Duration,
     pub offers_models: bool,
+    /// A request with this word in a text takes `SLOW` longer.
+    pub slow_word: Option<&'static str>,
+    /// How many more numbers each vector has.
+    pub extra_numbers: usize,
 }
 
 #[derive(Default)]
@@ -56,10 +62,12 @@ struct Kept {
 impl Default for Behavior {
     fn default() -> Self {
         Self {
-            digest: "first".to_owned(),
+            digest: Some("first"),
             delay: Duration::ZERO,
             load: Duration::ZERO,
             offers_models: true,
+            slow_word: None,
+            extra_numbers: 0,
         }
     }
 }
@@ -159,12 +167,16 @@ async fn embeddings(
         .iter()
         .map(|text| text.as_str().expect("text").to_owned())
         .collect();
-    let (load, delay) = {
+    let behavior = {
         let mut kept = kept.lock().expect("kept");
         kept.texts.extend(texts.iter().cloned());
-        (kept.behavior.load, kept.behavior.delay)
+        kept.behavior.clone()
     };
-    sleep(load + delay).await;
+    let is_slow = behavior
+        .slow_word
+        .is_some_and(|word| texts.iter().any(|text| text.contains(word)));
+    let slow = if is_slow { SLOW } else { Duration::ZERO };
+    sleep(behavior.load + behavior.delay + slow).await;
     // Only a request that lives to its end leaves the model loaded.
     kept.lock().expect("kept").behavior.load = Duration::ZERO;
     if texts.iter().any(|text| text.contains(UNREADABLE)) {
@@ -173,17 +185,17 @@ async fn embeddings(
     let rows: Vec<Value> = texts
         .iter()
         .enumerate()
-        .map(|(index, text)| json!({"index": index, "embedding": numbers_of(text)}))
+        .map(|(index, text)| json!({"index": index, "embedding": numbers_of(text, behavior.extra_numbers)}))
         .collect();
     (StatusCode::OK, Json(json!({"data": rows})))
 }
 
 /// One number for each thing, and one that is the same for every text.
-fn numbers_of(text: &str) -> Vec<f64> {
+fn numbers_of(text: &str, extra: usize) -> Vec<f64> {
     let knows = |word: &str| text.split_whitespace().any(|found| found == word);
     THINGS
         .iter()
         .map(|(asked, kept)| f64::from(u8::from(knows(asked) || knows(kept))))
-        .chain([0.1])
+        .chain(std::iter::repeat_n(0.1, 1 + extra))
         .collect()
 }

@@ -71,6 +71,16 @@ impl MeaningEntries {
         self.meaning.replace_setting(false, choice.as_ref())
     }
 
+    /// The program has other content under the name of the model. `false` when
+    /// a change of the person came first.
+    pub fn replace_digest(
+        &self,
+        generation: i64,
+        digest: Option<&str>,
+    ) -> Result<bool, MemoryApplicationError> {
+        self.meaning.replace_digest(generation, digest)
+    }
+
     pub fn confirm_reach(&self, reach: Reach) -> Result<(), MemoryApplicationError> {
         self.meaning.confirm_reach(reach)
     }

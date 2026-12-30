@@ -71,7 +71,7 @@ The server accepts `--data-folder <path>` to use another folder. A server starte
 
 Search by meaning is off until you switch it on in Settings. The office brings no model. It uses a model program that you already have, such as Ollama or LM Studio, over plain `http://`, on this computer or on another one in your private network.
 
-**What goes where.** While it is on, the title and the text of each active memory entry and the searches of your agents go to the one address that you picked. The office replaces the value of each stored secret before. It keeps the numbers that come back in `office.db`. They are in no backup and in no export. When you switch it off, the office sends nothing more and removes the numbers.
+**What goes where.** While it is on, the title and the text of each active memory entry and the searches of your agents go to the one address that you picked. The office replaces the value of each stored secret before. When it cannot open its secrets, as after a start with a locked keyring, it sends no text and the search finds by words. It keeps the numbers that come back in `office.db`. They are in no backup and in no export. When you switch it off, the office sends nothing more and removes the numbers.
 
 Know these limits before you switch it on:
 

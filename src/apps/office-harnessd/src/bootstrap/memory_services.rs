@@ -76,7 +76,7 @@ pub fn build_memory_services(
     let meaning = Arc::new(MeaningHost::new(
         Arc::clone(&prepared),
         ModelProgramClient::new(system_resolver()),
-        Arc::clone(&reach),
+        (Arc::clone(&reach), texts.clone()),
         (events.clone(), log.clone()),
     ));
     let entries = ReadEntries::new(

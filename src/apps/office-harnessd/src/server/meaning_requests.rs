@@ -125,18 +125,23 @@ impl MeaningGateway {
         journal: &BoardJournal,
     ) -> Result<Value, Refusal> {
         let _turn = self.host.turn.lock().await;
-        let choice = self.checked_choice(wanted).await?;
+        let (choice, length) = self.checked_choice(wanted).await?;
         let setting = self.host.stored(MeaningEntries::setting).await?;
-        let change = if !setting.is_enabled {
-            MeaningChange::SwitchedOn
-        } else if setting.choice.as_ref() == Some(&choice) {
-            // The person tries again; the vectors are still good.
+        let kept_length = self.host.stored(MeaningEntries::vector_length).await?;
+        // A program that names no digest can have other content by now.
+        let are_vectors_good =
+            setting.is_enabled && kept_length.is_none_or(|kept_length| kept_length == length);
+        if are_vectors_good && setting.choice.as_ref() == Some(&choice) {
+            // The person tries again.
             self.host.restart(true).await?;
             return self.overview().await;
-        } else {
+        }
+        let change = if setting.is_enabled {
             MeaningChange::Changed
+        } else {
+            MeaningChange::SwitchedOn
         };
-        let is_same_model = setting.is_enabled
+        let is_same_model = are_vectors_good
             && setting.choice.is_some_and(|before| {
                 ModelChoice {
                     reach: choice.reach,
@@ -159,8 +164,8 @@ impl MeaningGateway {
     }
 
     /// Asks the program about the model and for one vector, without a text of
-    /// an entry.
-    async fn checked_choice(&self, wanted: &WantedModel) -> Result<ModelChoice, Refusal> {
+    /// an entry. The length of that vector comes with the choice.
+    async fn checked_choice(&self, wanted: &WantedModel) -> Result<(ModelChoice, usize), Refusal> {
         let address = ModelAddress::parse(&wanted.address).map_err(MeaningFault::from)?;
         let offer = self.host.offer(&address, None).await?;
         if offer.reach != wanted.confirmed_reach {
@@ -182,10 +187,14 @@ impl MeaningGateway {
             reach: offer.reach,
         };
         let test = [TEST_TEXT.to_owned()];
-        timeout(TEST_LIMIT, self.host.ask_model(&choice, &test, None))
+        let vectors = timeout(TEST_LIMIT, self.host.ask_model(&choice, &test, None))
             .await
             .map_err(|_| MeaningFault::ProgramUnreachable)??;
-        Ok(choice)
+        let vector = vectors.into_iter().flatten().next();
+        let length = vector
+            .map(|vector| vector.numbers().len())
+            .ok_or(MeaningFault::AnswerUnusable)?;
+        Ok((choice, length))
     }
 }
 

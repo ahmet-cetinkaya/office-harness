@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use agent_application::common::briefing_text_gate::BriefingTextGate;
 use memory_application::common::errors::MemoryApplicationError;
 use memory_application::common::interfaces::ModelChoice;
 use memory_application::common::models::{MeaningFault, MeaningOverview};
@@ -33,6 +34,9 @@ pub struct MeaningOptions {
     pub sight_lifetime: Duration,
     /// The first wait before another try after the program failed.
     pub first_retry: Duration,
+    /// How often the office asks a locked store of the secrets by itself: a
+    /// keyring can show the person a question each time.
+    pub ask_secrets_every: Duration,
 }
 
 impl MeaningOptions {
@@ -40,6 +44,7 @@ impl MeaningOptions {
         usual_addresses: ["http://127.0.0.1:11434", "http://127.0.0.1:1234"],
         sight_lifetime: Duration::from_mins(1),
         first_retry: Duration::from_secs(5),
+        ask_secrets_every: Duration::from_mins(10),
     };
 }
 
@@ -75,6 +80,8 @@ struct Live {
     /// When and under which generation the program last offered the model.
     sight: Option<(i64, Instant)>,
     told: Option<(Instant, Value)>,
+    /// When the office last asked for the values of the secrets.
+    secrets_asked_at: Option<Instant>,
 }
 
 /// The search by meaning in this server (0120): what the model program last
@@ -83,6 +90,7 @@ pub struct MeaningHost {
     entries: Arc<MeaningEntries>,
     client: ModelProgramClient,
     reach: Arc<MemoryReach>,
+    texts: BriefingTextGate,
     options: OnceLock<&'static MeaningOptions>,
     live: Mutex<Live>,
     /// Ends every running request to a model when the setting changes.
@@ -99,7 +107,7 @@ impl MeaningHost {
     pub fn new(
         entries: Arc<MeaningEntries>,
         client: ModelProgramClient,
-        reach: Arc<MemoryReach>,
+        (reach, texts): (Arc<MemoryReach>, BriefingTextGate),
         (events, log): (EventHub, ServerLog),
     ) -> Self {
         let generation = entries.setting().map_or(0, |setting| setting.generation);
@@ -107,6 +115,7 @@ impl MeaningHost {
             entries,
             client,
             reach,
+            texts,
             options: OnceLock::new(),
             live: Mutex::default(),
             generation: watch::Sender::new(generation),
@@ -260,6 +269,7 @@ impl MeaningHost {
         {
             let mut live = self.live();
             live.fault = None;
+            live.secrets_asked_at = None;
             live.sight = is_seen.then(|| (generation, Instant::now()));
         }
         self.generation.send_replace(generation);
@@ -285,6 +295,37 @@ impl MeaningHost {
             .map_err(meaning_fault)
     }
 
+    /// Lets no text out while a stored secret value could stand in it: after a
+    /// start with a locked store the office cannot replace the values.
+    ///
+    /// # Errors
+    /// `SecretsLocked`.
+    pub async fn check_secrets(self: &Arc<Self>) -> Result<(), MeaningStop> {
+        let host = Arc::clone(self);
+        let are_known = spawn_blocking(move || {
+            if !host.texts.knows_values() && host.may_ask_for_secrets() {
+                drop(host.texts.hold());
+            }
+            host.texts.knows_values()
+        });
+        match are_known.await {
+            Ok(true) => Ok(()),
+            _ => Err(MeaningStop::Fault(MeaningFault::SecretsLocked)),
+        }
+    }
+
+    fn may_ask_for_secrets(&self) -> bool {
+        let mut live = self.live();
+        let pause = self.options().ask_secrets_every;
+        let is_due = live
+            .secrets_asked_at
+            .is_none_or(|asked| asked.elapsed() >= pause);
+        if is_due {
+            live.secrets_asked_at = Some(Instant::now());
+        }
+        is_due
+    }
+
     /// The vectors of the texts, after a look whether the program still offers
     /// the model when the last one is old.
     ///
@@ -297,7 +338,14 @@ impl MeaningHost {
     ) -> Result<Vec<Option<MeaningVector>>, MeaningStop> {
         self.look_for_model(in_use).await?;
         let kept_length = self.stored(MeaningEntries::vector_length).await?;
-        self.ask_model(&in_use.choice, texts, kept_length).await
+        self.check_secrets().await?;
+        // The caller can have read them before the values were known.
+        let redactor = self.texts.redactor();
+        let texts: Vec<String> = texts
+            .iter()
+            .map(|text| redactor.redact_text(text))
+            .collect();
+        self.ask_model(&in_use.choice, &texts, kept_length).await
     }
 
     /// # Errors
@@ -334,19 +382,9 @@ impl MeaningHost {
         let model =
             offered(&offer, choice).ok_or(MeaningStop::Fault(MeaningFault::ModelUnknown))?;
         if model.digest != choice.digest {
-            let changed = ModelChoice {
-                digest: model.digest.clone(),
-                ..choice.clone()
-            };
-            let generation = in_use.generation;
-            self.stored(move |entries| {
-                // Another change of the setting came first.
-                if entries.setting()?.generation != generation {
-                    return Ok(());
-                }
-                entries.switch_on(&changed)
-            })
-            .await?;
+            let (generation, digest) = (in_use.generation, model.digest.clone());
+            self.stored(move |entries| entries.replace_digest(generation, digest.as_deref()))
+                .await?;
             self.restart(true).await?;
             return Err(MeaningStop::Restarted);
         }

@@ -45,18 +45,19 @@ impl MeaningRepository {
     }
 
     /// Runs `write` as one step.
-    fn write(
+    fn write<T>(
         &self,
-        write: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<()>,
-    ) -> Result<(), MemoryApplicationError> {
+        write: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
+    ) -> Result<T, MemoryApplicationError> {
         let mut connection = self.connection();
         let run = || {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            write(&transaction)?;
-            transaction.commit()
+            let written = write(&transaction)?;
+            transaction.commit()?;
+            Ok(written)
         };
-        run().map_err(|error| storage_failure(&error))
+        run().map_err(|error: rusqlite::Error| storage_failure(&error))
     }
 }
 
@@ -93,6 +94,24 @@ impl MeaningStore for MeaningRepository {
             )?;
             transaction.execute("DELETE FROM memory_vectors", [])?;
             Ok(())
+        })
+    }
+
+    fn replace_digest(
+        &self,
+        generation: i64,
+        digest: Option<&str>,
+    ) -> Result<bool, MemoryApplicationError> {
+        self.write(|transaction| {
+            let changed = transaction.execute(
+                "UPDATE memory_meaning SET digest = ?2, generation = generation + 1, \
+                 is_prepared = 0 WHERE generation = ?1 AND is_enabled = 1",
+                params![generation, digest],
+            )?;
+            if changed > 0 {
+                transaction.execute("DELETE FROM memory_vectors", [])?;
+            }
+            Ok(changed > 0)
         })
     }
 

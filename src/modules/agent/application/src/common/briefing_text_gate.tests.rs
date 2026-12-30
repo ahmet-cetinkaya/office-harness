@@ -18,18 +18,25 @@ impl SecretValuesSource for CountingSource {
     fn learn_when_unknown(&self) {
         self.0.fetch_add(1, Ordering::SeqCst);
     }
+
+    fn are_values_known(&self) -> bool {
+        self.0.load(Ordering::SeqCst) > 0
+    }
 }
 
 #[test]
 fn a_writer_asks_for_the_values_and_a_change_of_the_values_does_not() {
     let gate = BriefingTextGate::new(Arc::new(NoRedaction));
     let source = Arc::new(CountingSource::default());
+    assert!(!gate.knows_values(), "nobody can say it yet");
     gate.connect(source.clone());
 
     drop(gate.hold_for_values());
     assert_eq!(source.0.load(Ordering::SeqCst), 0);
+    assert!(!gate.knows_values());
     drop(gate.hold());
     assert_eq!(source.0.load(Ordering::SeqCst), 1);
+    assert!(gate.knows_values());
 }
 
 #[test]

@@ -242,4 +242,14 @@ impl SecretValuesSource for SecretValuesBridge {
             Ok(Ok(None)) | Err(_) => {}
         }
     }
+
+    fn are_values_known(&self) -> bool {
+        if !self.redactor.knows_no_value() {
+            return true;
+        }
+        let Some(service) = self.service.upgrade() else {
+            return false;
+        };
+        service.has_secrets().is_ok_and(|has_secrets| !has_secrets)
+    }
 }

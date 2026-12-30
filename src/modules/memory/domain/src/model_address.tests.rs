@@ -103,7 +103,13 @@ fn other_texts_are_no_address() {
     for https in ["https://192.168.1.20", "HTTPS://a"] {
         assert_eq!(ModelAddress::parse(https), Err(AddressFault::Https));
     }
-    let long = format!("http://{}", "a".repeat(ADDRESS_MAX_CHARS - 7));
-    assert!(ModelAddress::parse(&long).is_ok());
+    let long = format!("http://a:80/{}", "a".repeat(ADDRESS_MAX_CHARS - 12));
+    assert_eq!(
+        ModelAddress::parse(&long).expect("address").to_string(),
+        long
+    );
     assert!(ModelAddress::parse(&format!("{long}a")).is_err());
+    // The port that is not written counts, because the kept form names it.
+    assert!(ModelAddress::parse(&long.replace(":80", "")).is_ok());
+    assert!(ModelAddress::parse(&format!("a/{}", "a".repeat(190))).is_err());
 }

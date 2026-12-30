@@ -23,7 +23,10 @@ pub(super) struct OllamaModel {
 pub(super) fn ollama_models(body: &Value) -> Option<Vec<OllamaModel>> {
     let models = body.get("models")?.as_array()?;
     // LM Studio has this field too, for models with a key and without a name.
-    if models.iter().any(|model| model.get("name").is_none()) {
+    // A program with the common interface can answer here with both lists, and
+    // then says of no model that it can embed.
+    let is_other = body.get("data").is_some();
+    if is_other || models.iter().any(|model| model.get("name").is_none()) {
         return None;
     }
     let local = models.iter().filter(|model| !runs_elsewhere(model));

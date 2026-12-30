@@ -26,6 +26,9 @@ pub enum MeaningFault {
     AnswerUnusable,
     #[error("the address reaches another place than the one that you confirmed")]
     ConfirmNeeded,
+    /// The office knows no value of its stored secrets, so it could send one.
+    #[error("the stored secrets cannot be opened, so no text is sent")]
+    SecretsLocked,
 }
 
 impl MeaningFault {
@@ -40,6 +43,7 @@ impl MeaningFault {
             Self::ModelUnknown => "model_unknown",
             Self::AnswerUnusable => "answer_unusable",
             Self::ConfirmNeeded => "confirm_needed",
+            Self::SecretsLocked => "secrets_locked",
         }
     }
 

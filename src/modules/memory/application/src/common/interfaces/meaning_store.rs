@@ -61,6 +61,14 @@ pub trait MeaningStore: Send + Sync {
         choice: Option<&ModelChoice>,
     ) -> Result<(), MemoryApplicationError>;
 
+    /// As `replace_setting`, for other content under the name of the model;
+    /// `false`, and nothing changes, when the generation is over.
+    fn replace_digest(
+        &self,
+        generation: i64,
+        digest: Option<&str>,
+    ) -> Result<bool, MemoryApplicationError>;
+
     /// Keeps what the person confirmed for the same choice.
     fn confirm_reach(&self, reach: Reach) -> Result<(), MemoryApplicationError>;
 

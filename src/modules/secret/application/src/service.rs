@@ -350,6 +350,14 @@ impl SecretService {
         Ok(())
     }
 
+    /// Whether a secret is stored. It opens nothing.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn has_secrets(&self) -> Result<bool> {
+        Ok(!self.ports.store.list()?.is_empty())
+    }
+
     /// Every secret that opens, with its value; none for an empty store, and
     /// `None` for a locked one.
     ///

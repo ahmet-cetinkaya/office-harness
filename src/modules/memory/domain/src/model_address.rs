@@ -52,11 +52,16 @@ impl ModelAddress {
             return Err(AddressFault::Invalid);
         }
         let (host, port) = split_port(authority)?;
-        Ok(Self {
+        let address = Self {
             host: host_of(host)?,
             port,
             path: path.to_owned(),
-        })
+        };
+        // This form is kept and read again, and it can be the longer one.
+        if address.to_string().chars().count() > ADDRESS_MAX_CHARS {
+            return Err(AddressFault::Invalid);
+        }
+        Ok(address)
     }
 
     /// The host as a resolver takes it, without the brackets of IPv6.
