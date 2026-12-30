@@ -158,48 +158,78 @@ test("an address that leads elsewhere at the switch on is asked about first (012
   await expect(card(page)).toContainText("Preparing");
 });
 
-test("nothing closes the dialog while the office takes up the setting (0120/FR-009)", async ({
-  page,
-}) => {
-  await openDialog(page, { elsewhere: [FAR_OLLAMA] });
-  await showFarModels(page);
+/** Presses "Switch on" for the model of this computer; the office holds its
+ * answer. */
+async function startSwitchOn(
+  page: Page,
+  options: MeaningMockOptions = {},
+): Promise<void> {
+  await openDialog(page, { found: [OLLAMA], ...options });
   await model(dialog(page)).click();
-  await hold(page, "memory.meaning.set", FAR);
+  await hold(page, "memory.meaning.set", HERE);
   await button(dialog(page), "Switch on").click();
-  await button(question(page), "Switch on").click();
-  await expect(question(page)).toHaveCount(0);
+  await expect(dialog(page)).toContainText(
+    "The office asks the model program. This can take up to about half a minute.",
+  );
+}
 
+/** Chromium closes a dialog on a second Escape that nothing refuses. */
+async function expectNothingCloses(page: Page): Promise<void> {
   await expect(button(dialog(page), "Cancel")).toBeDisabled();
   await expect(button(dialog(page), "Close")).toHaveCount(0);
   for (let press = 0; press < 3; press += 1)
     await page.keyboard.press("Escape");
   await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page)).toContainText(
-    "The office asks the model program. This can take up to about half a minute.",
-  );
+}
 
+const CANCELS: [string, (page: Page) => Promise<void>][] = [
+  ["Cancel", (page) => button(dialog(page), "Cancel").click()],
+  ["Close", (page) => button(dialog(page), "Close").click()],
+  ["Escape", (page) => page.keyboard.press("Escape")],
+];
+for (const [name, cancel] of CANCELS)
+  test(`${name} ends a running switch on (0120/FR-008)`, async ({ page }) => {
+    await startSwitchOn(page);
+    await cancel(page);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(card(page)).toContainText("Off. Agents search by words.");
+  });
+
+test("an office that knows no cancel gives the old wait and no error (0120/FR-008)", async ({
+  page,
+}) => {
+  await startSwitchOn(page, { isOlderOffice: true });
+  await button(dialog(page), "Cancel").click();
+  await expectNothingCloses(page);
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
   await release(page);
   await expect(dialog(page)).toHaveCount(0);
-  await expect(card(page)).toContainText(`${MODEL} at ${FAR}`);
+  await expect(card(page)).toContainText("Preparing");
+});
+
+test("nothing closes the dialog while the office switches off (0120/FR-009)", async ({
+  page,
+}) => {
+  await openDialog(page, { overview: usedWith(OLLAMA), found: [OLLAMA] });
+  await hold(page, "memory.meaning.set");
+  await button(dialog(page), "Switch off").click();
+  await expectNothingCloses(page);
+  await release(page);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(card(page)).toContainText("Off. Agents search by words.");
 });
 
 test("an office that never answers a switch on frees the dialog after 35 seconds (0120/FR-004)", async ({
   page,
 }) => {
   await page.clock.install();
-  await openDialog(page, { found: [OLLAMA] });
-  await model(dialog(page)).click();
-  await hold(page, "memory.meaning.set", HERE);
-  await button(dialog(page), "Switch on").click();
-  const cancel = button(dialog(page), "Cancel");
-  await expect(cancel).toBeDisabled();
+  await startSwitchOn(page);
+  const alert = dialog(page).getByRole("alert");
   await page.clock.fastForward(30_000);
-  await expect(cancel).toBeDisabled();
+  await expect(alert).toHaveCount(0);
   await page.clock.fastForward(5_000);
-  await expect(dialog(page).getByRole("alert")).toContainText(
-    "The office did not answer in time.",
-  );
-  await cancel.click();
+  await expect(alert).toContainText("The office did not answer in time.");
+  await button(dialog(page), "Cancel").click();
   await expect(dialog(page)).toHaveCount(0);
 
   await release(page);

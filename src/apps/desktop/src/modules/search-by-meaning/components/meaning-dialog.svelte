@@ -87,11 +87,16 @@
   const first = untrack(() => current);
   let running = $state<RunningRequest | null>(null);
   const isBusy = $derived(running !== null);
-  /** The office takes up a new setting. It cannot be called back, so nothing
-   * closes the dialog until the answer is here. */
   const isChanging = $derived(
     running === "switchOn" || running === "switchOff",
   );
+  let isCancelling = $state(false);
+  /** What Cancel, Close, and Escape do; undefined while nothing closes the
+   * dialog, because the answer of the office is on its way. */
+  const close = $derived.by(() => {
+    if (running === "switchOff" || isCancelling) return undefined;
+    return running === "switchOn" ? cancelSwitchOn : onclose;
+  });
   /** The model that the setting holds, also while it is off. */
   const saved: PickedModel | null =
     first.address === null || first.model === null
@@ -206,6 +211,12 @@
     running = name;
     const result = await request;
     running = null;
+    const isGivenUp = isCancelling && result.kind === "refused";
+    isCancelling = false;
+    if (isGivenUp) {
+      onclose();
+      return null;
+    }
     const kept =
       result.kind === "unanswered"
         ? show<MeaningOverview>(UNANSWERED_REFUSAL, "unanswered")
@@ -229,6 +240,13 @@
     // The person can have gone to the other place while the request ran.
     place = chosenPlace;
     if (refusal !== null) correctReach(refusal, chosenAddress);
+  }
+
+  /** The answer to the switch on closes the dialog. It comes at once, or as
+   * late as without the cancel when the office does not know this request. */
+  function cancelSwitchOn(): void {
+    isCancelling = true;
+    void controller.cancelSwitchOn();
   }
 
   const switchOff = () => change(controller.switchOff(), "switchOff");
@@ -323,11 +341,7 @@
   </form>
 {/snippet}
 
-<Dialog
-  title="Search by meaning"
-  initialFocus={firstFocus}
-  onclose={isChanging ? undefined : onclose}
->
+<Dialog title="Search by meaning" initialFocus={firstFocus} onclose={close}>
   <div class="flex flex-col gap-1 text-ui text-fg">
     <p>{GAIN_TEXT}</p>
     <ReadMore about="search by meaning"><p>{HOW_IT_WORKS_TEXT}</p></ReadMore>
@@ -407,7 +421,7 @@
         Switch off
       </Button>
     {/if}
-    <Button variant="secondary" disabled={isChanging} onclick={onclose}>
+    <Button variant="secondary" disabled={close === undefined} onclick={close}>
       Cancel
     </Button>
   </DialogFooter>

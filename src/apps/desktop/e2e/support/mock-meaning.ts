@@ -19,6 +19,8 @@ export interface MeaningMockOptions {
   elsewhere?: ModelProgram[];
   /** Another reach at the switch on than the one that the window shows. */
   reachAtSwitchOn?: Reach;
+  /** An office older than the window, which knows no cancel. */
+  isOlderOffice?: boolean;
 }
 
 export interface MeaningMock {
@@ -109,15 +111,25 @@ export async function installMockMeaning(
       };
       let heldRequest: { kind: string; address?: string } | null = null;
       let release = () => {};
+      let isCancelled = false;
+      const cancel = () => {
+        if (mock.isOlderOffice)
+          throw { code: "not_found", message: "unknown request" };
+        isCancelled = true;
+        release();
+        return overview;
+      };
       window.__mockMeaning = {
         sets,
         async answer(kind, fields) {
+          if (kind === "memory.meaning.cancel") return cancel();
           const isHeld =
             heldRequest?.kind === kind &&
             heldRequest.address === fields.address;
           if (isHeld) {
             heldRequest = null;
             await new Promise<void>((resolve) => (release = resolve));
+            if (isCancelled) refuse("enabled", "cancelled", {});
           }
           return answerNow(kind, fields);
         },

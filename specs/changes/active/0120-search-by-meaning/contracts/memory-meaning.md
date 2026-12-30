@@ -56,7 +56,7 @@ Request: `{"enabled": true, "address": "…", "model": "…", "confirmed_reach":
 
 `address` comes back in every answer in one form: `http://`, the host, the port, and the path without a closing `/`.
 
-The answer is the one of `memory.meaning.get`. A refusal answers `invalid` with `field` (`address` or `model`), `rule`, and `message` in `fields`, and changes nothing:
+The answer is the one of `memory.meaning.get`. A refusal answers `invalid` with `field` (`address`, `model`, or `enabled`), `rule`, and `message` in `fields`, and changes nothing:
 
 | `rule` | When |
 |---|---|
@@ -68,6 +68,13 @@ The answer is the one of `memory.meaning.get`. A refusal answers `invalid` with 
 | `model_unknown` | The program does not offer this model, or FR-003 leaves it out |
 | `answer_unusable` | The test text gives no usable vector (FR-007) |
 | `confirm_needed` | `confirmed_reach` is not the reach of the address |
+| `cancelled` | The person cancelled it; `field` is `enabled` |
+
+## memory.meaning.cancel
+
+Request: `{}`. It ends the check of a running `memory.meaning.set` with `enabled` true, in the whole office, also when another window sent it. That request is then refused with `cancelled`. A switch on whose check is done is not undone. While nothing runs, it changes nothing.
+
+The answer is the one of `memory.meaning.get`, given when the ended request is over. An agent cannot call it. An office that does not know this request answers `not_found`; the window then waits for the answer to its switch on, as before.
 
 ## The command of FR-010
 

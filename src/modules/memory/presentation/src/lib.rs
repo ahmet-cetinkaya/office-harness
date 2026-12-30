@@ -16,6 +16,6 @@ pub use handlers::{
     answer_review, is_export, is_person_change, is_read, is_review, is_undo, is_write,
 };
 pub use mappings::{
-    ExportFacts, meaning_changed_event, meaning_json, meaning_refusal, memory_changed_event,
-    memory_scope_removed_event, offers_json, review_request_text,
+    ExportFacts, meaning_cancelled, meaning_changed_event, meaning_json, meaning_refusal,
+    memory_changed_event, memory_scope_removed_event, offers_json, review_request_text,
 };
