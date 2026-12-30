@@ -130,6 +130,15 @@ impl MemoryReach {
             .map(|known| known.folder))
     }
 
+    /// Whether the agent is no temp and has a project or a team in its reach.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office, or that the agent is gone.
+    pub fn has_lasting_memory(&self, id: AgentId) -> Result<bool, String> {
+        let caller = self.caller(id, &self.tree_now()?)?;
+        Ok(caller.author.kind != AuthorKind::Temp && !caller.place.reach().is_empty())
+    }
+
     /// The agent, its place, and the names of the scopes in its reach.
     ///
     /// # Errors

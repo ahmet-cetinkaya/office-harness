@@ -198,6 +198,19 @@ pub fn person_report_record_text(
     record
 }
 
+/// The kind of the report that an entry of the action record tells of, from
+/// the text of `report_record_text` or `person_report_record_text`.
+#[must_use]
+pub fn recorded_report_kind(record_text: &str) -> Option<ReportKind> {
+    let mut rest = record_text;
+    // No bracket can stand inside the office's own parts.
+    while rest.starts_with('[') {
+        rest = rest.split_once("] ")?.1;
+    }
+    let (kind, _) = rest.split_once(": ")?;
+    ReportKind::from_wire(kind).ok()
+}
+
 #[cfg(test)]
 #[path = "report_rules.tests.rs"]
 mod tests;
