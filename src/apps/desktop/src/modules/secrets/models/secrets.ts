@@ -174,13 +174,16 @@ export function firstSaveProblem(name: string, value: string): string | null {
 export const DELETE_OFF_REASON =
   "A delete needs the open store. If its key is gone for good, only a reset removes the secret.";
 
+/** The reason of a keyring that runs and holds no key of this office, so its
+ * start or unlock does not help (0026 contract, `locked_reason`). */
+const ENTRY_MISSING_REASON = "the keyring entry is missing";
 const KEYRING_LOCKED_HELP =
-  "If your keyring is running and unlocked, restart the office server: it can have lost its connection to the keyring. To do that, restart the computer, log in, and open this app again. This ends the running agents.";
+  "Start your keyring and unlock it, then open this view again. The office then opens the store by itself, and no secret is lost.";
 
-/** What the person tries before a reset. The office cannot tell a lost
- * connection to the keyring from a keyring that is not running. */
-export function lockedHelp(custody: Custody): string | null {
-  return custody === "os_keyring" ? KEYRING_LOCKED_HELP : null;
+/** What the person tries before a reset, or null when nothing helps. */
+export function lockedHelp(custody: Custody, reason: string): string | null {
+  const canReturn = custody === "os_keyring" && reason !== ENTRY_MISSING_REASON;
+  return canReturn ? KEYRING_LOCKED_HELP : null;
 }
 
 /** When a reset of a locked store is right. */

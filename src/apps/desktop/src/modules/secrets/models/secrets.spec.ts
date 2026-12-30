@@ -134,17 +134,25 @@ describe("the words of the dialog", () => {
     expect(readResetNote(undefined)).toBeNull();
   });
 
-  test("a locked keyring store names the restart of the server before the reset", () => {
-    expect(lockedHelp("os_keyring")).toBe(
-      "If your keyring is running and unlocked, restart the office server: it can have lost its connection to the keyring. To do that, restart the computer, log in, and open this app again. This ends the running agents.",
-    );
+  test("a locked keyring store names the start of the keyring before the reset", () => {
+    for (const reason of [
+      "the keyring is locked",
+      "the office cannot reach the keyring",
+    ])
+      expect(lockedHelp("os_keyring", reason)).toBe(
+        "Start your keyring and unlock it, then open this view again. The office then opens the store by itself, and no secret is lost.",
+      );
     expect(lockedResetWarning("os_keyring")).toBe(
       "Reset deletes all saved secrets for good. It is only for a key that is lost.",
     );
   });
 
+  test("a keyring that lost its entry is not a keyring to start", () => {
+    expect(lockedHelp("os_keyring", "the keyring entry is missing")).toBeNull();
+  });
+
   test("a locked key file store says nothing of a keyring", () => {
-    expect(lockedHelp("key_file")).toBeNull();
+    expect(lockedHelp("key_file", "key file missing")).toBeNull();
     expect(lockedResetWarning("key_file")).toBe(
       "Reset deletes all saved secrets for good. It is only for a key file that is lost.",
     );
