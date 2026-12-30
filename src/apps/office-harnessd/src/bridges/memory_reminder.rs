@@ -69,11 +69,9 @@ impl MemoryReminder {
     }
 
     fn has_done_report_after(&self, sender: AgentId, after: i64) -> Result<bool, AuditError> {
-        let details = self
-            .actions
-            .details_by_after(sender, ActionKind::Report, after)?;
-        Ok(details
-            .iter()
-            .any(|detail| recorded_report_kind(detail) == Some(ReportKind::Done)))
+        self.actions
+            .has_detail_by_after(sender, ActionKind::Report, after, |detail| {
+                recorded_report_kind(detail) == Some(ReportKind::Done)
+            })
     }
 }

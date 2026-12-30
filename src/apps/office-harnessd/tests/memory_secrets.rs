@@ -242,3 +242,25 @@ async fn the_reason_of_a_removal_holds_no_value() {
     assert_eq!(stored, expected);
     fixture.office.serving.stop().await;
 }
+
+/// A text can hold a value that the office learned only later, when the store
+/// of the secrets opened. No search tells how it goes on (0119).
+#[tokio::test]
+async fn a_search_does_not_tell_a_value_that_a_text_still_holds() {
+    let mut fixture = fixture().await;
+    let entry = fixture.add("Port", "team").await;
+    assert_eq!(save(&mut fixture.client, NAME, VALUE).await["ok"], true);
+    fixture
+        .database()
+        .execute(
+            "UPDATE memory_entries SET text = ?2 WHERE id = ?1",
+            [&entry, &format!("Token is {VALUE}")],
+        )
+        .expect("text");
+    let right = fixture.found("[secret mark").await;
+    let wrong = fixture.found("[secret zzz").await;
+    assert_eq!(right, wrong);
+    assert_eq!(right.as_array().expect("entries").len(), 1);
+    assert_eq!(fixture.found("mark").await, json!([]));
+    fixture.office.serving.stop().await;
+}

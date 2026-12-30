@@ -197,36 +197,38 @@ impl ActionRepository {
         read().map_err(|error| storage_failure(&error))
     }
 
-    /// The details of the accepted actions of this kind that the agent did,
-    /// after the entry with this id, on whatever agent.
+    /// Whether an accepted action of this kind that the agent did after the
+    /// entry with this id, on whatever agent, has such a detail.
     ///
     /// # Errors
     /// `Storage` when the read fails.
-    pub fn details_by_after(
+    pub fn has_detail_by_after(
         &self,
         agent_id: AgentId,
         action: ActionKind,
         after: i64,
-    ) -> Result<Vec<String>, AuditError> {
+        is_sought: impl Fn(&str) -> bool,
+    ) -> Result<bool, AuditError> {
         let connection = self.connection();
-        let read = || {
-            connection
-                .prepare(
-                    "SELECT detail FROM audit_actions WHERE id > ?1 AND actor = ?2 \
-                     AND action = ?3 AND result = ?4 AND detail IS NOT NULL",
-                )?
-                .query_map(
-                    params![
-                        after,
-                        actor_text(Actor::Agent(agent_id)),
-                        action.as_str(),
-                        ActionResult::Ok.as_text()
-                    ],
-                    |row| row.get(0),
-                )?
-                .collect::<rusqlite::Result<Vec<String>>>()
+        let find = || {
+            let mut statement = connection.prepare(
+                "SELECT detail FROM audit_actions WHERE id > ?1 AND actor = ?2 \
+                 AND action = ?3 AND result = ?4 AND detail IS NOT NULL ORDER BY id DESC",
+            )?;
+            let mut rows = statement.query(params![
+                after,
+                actor_text(Actor::Agent(agent_id)),
+                action.as_str(),
+                ActionResult::Ok.as_text()
+            ])?;
+            while let Some(row) = rows.next()? {
+                if is_sought(&row.get::<_, String>(0)?) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
         };
-        read().map_err(|error| storage_failure(&error))
+        find().map_err(|error| storage_failure(&error))
     }
 
     fn connection(&self) -> std::sync::MutexGuard<'_, Connection> {

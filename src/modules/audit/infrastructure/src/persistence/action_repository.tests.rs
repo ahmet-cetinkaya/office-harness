@@ -369,11 +369,12 @@ fn the_newest_action_and_the_own_details_leave_out_refusals_and_others() {
         Some(write)
     );
     assert_eq!(repository.newest_of(ben, &writes).expect("read"), None);
-    let after = |id| {
+    let has = |detail: &str, after| {
         repository
-            .details_by_after(ada, ActionKind::Report, id)
+            .has_detail_by_after(ada, ActionKind::Report, after, |found| found == detail)
             .expect("read")
     };
-    assert_eq!(after(0), ["done: a"]);
-    assert_eq!(after(first), Vec::<String>::new());
+    assert!(has("done: a", 0));
+    assert!(!has("done: a", first));
+    assert!(!has("done: b", 0) && !has("done: c", 0));
 }

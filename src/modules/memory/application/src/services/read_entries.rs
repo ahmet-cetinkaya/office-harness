@@ -83,18 +83,16 @@ impl ReadEntries {
         for scope in scopes {
             entries.extend(self.store.active_entries(scope)?);
         }
+        entries.retain(|entry| kind.is_none_or(|kind| entry.content.kind == kind));
+        // Before any match: a stored text can still hold the value of a
+        // secret, and an answer that depends on it would give it away.
+        for entry in &mut entries {
+            entry.content = self.replaced(&entry.content);
+        }
         let is_candidate = |content: &Content| match order {
             SearchOrder::BestFirst => query.matches(content) || query.count_in(content).words > 0,
             SearchOrder::ById { .. } => query.matches(content),
         };
-        entries.retain(|entry| {
-            kind.is_none_or(|kind| entry.content.kind == kind) && is_candidate(&entry.content)
-        });
-        // Twice, so that a word of a secret value finds nothing, and so that
-        // only the candidates cost a replacement.
-        for entry in &mut entries {
-            entry.content = self.replaced(&entry.content);
-        }
         entries.retain(|entry| is_candidate(&entry.content));
         let is_nearest =
             !entries.is_empty() && !entries.iter().any(|entry| query.matches(&entry.content));
