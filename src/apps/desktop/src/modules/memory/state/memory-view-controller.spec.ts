@@ -155,4 +155,49 @@ describe("the Memory view", () => {
     view.closeEntry();
     expect(shown().open).toBeNull();
   });
+
+  test("asks before typed text goes, and runs what was asked for after a yes", async () => {
+    const { view, shown } = openView([graphEntry("a"), graphEntry("b")]);
+    await view.load();
+    await view.openEntry("a");
+    const content = {
+      title: "a, typed",
+      text: "",
+      kind: "fact",
+      source: null,
+    } as const;
+    const goOn = () => view.leaveForm(() => void view.openEntry("b"));
+
+    view.keepTyped({ content, edit: null });
+    goOn();
+    expect(shown().isAskingToDiscard).toBe(true);
+    view.keepWriting();
+    expect(shown()).toMatchObject({
+      isAskingToDiscard: false,
+      open: { entryId: "a" },
+    });
+    expect(view.typedText()?.content).toEqual(content);
+
+    goOn();
+    view.discardAndLeave();
+    await settle();
+    expect(shown()).toMatchObject({
+      isAskingToDiscard: false,
+      open: { entryId: "b" },
+    });
+    expect(view.typedText()).toBeNull();
+  });
+
+  test("leaves a form without typed text at once", async () => {
+    const { view, shown } = openView([graphEntry("a")]);
+    await view.load();
+    view.startAdding();
+    view.leaveForm(() => void view.openEntry("a"));
+    await settle();
+    expect(shown()).toMatchObject({
+      isAskingToDiscard: false,
+      isAdding: false,
+      open: { entryId: "a" },
+    });
+  });
 });

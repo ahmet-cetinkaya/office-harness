@@ -69,9 +69,8 @@
       : (nameOfPlace(opened.scope) ?? "Entry");
   });
 
-  let addedTo = $state("");
   const addTarget = $derived(
-    places.find((place) => scopeKey(place.scope) === addedTo) ??
+    places.find((place) => scopeKey(place.scope) === snapshot.addedTo) ??
       places.find(
         (place) =>
           look.scope !== null && scopeKey(place.scope) === scopeKey(look.scope),
@@ -99,8 +98,10 @@
   const open = (entryId: string) => void view.openEntry(entryId);
   function close(): void {
     const entryId = snapshot.open?.entryId ?? null;
-    view.closeEntry();
-    onback?.(entryId);
+    view.leaveForm(() => {
+      view.closeEntry();
+      onback?.(entryId);
+    });
   }
 </script>
 
@@ -152,7 +153,7 @@
         value: scopeKey(place.scope),
         label: placeText(place),
       }))}
-      onchange={(key) => (addedTo = key)}
+      onchange={view.addTo}
     />
     <MemoryForm
       heading="Add an entry"
@@ -160,6 +161,9 @@
       current={null}
       saveLabel="Add entry"
       save={(content) => view.add(addTarget.scope, content)}
+      typed={view.typedText()?.content}
+      ontyped={(content) =>
+        view.keepTyped(content === null ? null : { content, edit: null })}
       onsaved={() => {
         view.endAdding("The entry was added.");
         showResult("The entry was added.");
@@ -209,6 +213,8 @@
           }}
           onopenentry={open}
           {nameOfPlace}
+          typed={view.typedText()}
+          ontyped={view.keepTyped}
         />
       {/key}
     {/if}

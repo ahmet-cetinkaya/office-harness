@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { formatTimestamp } from "$shared/utils";
   import type { MemoryScope } from "../models/memory-scope";
   import type { EntryContent, MemoryEntry } from "../models/memory-entry";
+  import type { EntryEdit, TypedEntry } from "../models/typed-entry";
   import { authorText, flagText } from "../models/memory-text";
   import type { Decision } from "../services/memory-service";
   import type {
@@ -33,6 +34,10 @@
     onopenentry?: (entryId: string) => void;
     /** The name of a memory, for the linked entries. */
     nameOfPlace?: (scope: MemoryScope) => string | null;
+    /** What the person typed about the entry before the page showed again. */
+    typed?: TypedEntry | null;
+    /** The form holds text that is not saved, or no longer (null). */
+    ontyped?: (typed: TypedEntry | null) => void;
   }
 
   let {
@@ -44,19 +49,13 @@
     ondeleted,
     onopenentry,
     nameOfPlace = () => null,
+    typed = null,
+    ontyped,
   }: Props = $props();
 
-  /** The item whose content the person edits before the approval, or null for
-   * an edit of the entry itself. */
-  interface Editing {
-    itemId: string | null;
-    initial: EntryContent;
-    /** The version that the person has seen: the one at the start, then each
-     * newer one that a refused save showed. The open entry can be newer. */
-    seenVersion: number;
-  }
-
-  let editing = $state.raw<Editing | null>(null);
+  let editing = $state.raw<EntryEdit | null>(
+    untrack(() => typed?.edit ?? null),
+  );
   /** What the open delete question is about: the version that the person saw
    * when they asked, because the open entry can become newer. */
   let asked = $state.raw<MemoryEntry | null>(null);
@@ -98,7 +97,7 @@
     (editing = { itemId, initial, seenVersion: entry.version });
 
   async function save(content: EntryContent): Promise<ActionResult> {
-    const { itemId, seenVersion } = editing as Editing;
+    const { itemId, seenVersion } = editing as EntryEdit;
     const result = await (itemId === null
       ? tab.edit({ entry_id: entry.entry_id, version: seenVersion }, content)
       : tab.decide(itemId, seenVersion, "approve_edited", content));
@@ -110,6 +109,7 @@
 
   async function endEditing(done: string | null): Promise<void> {
     editing = null;
+    ontyped?.(null);
     if (done !== null) onresult(done);
     await tick();
     focusHeading();
@@ -123,6 +123,9 @@
     current={entry}
     saveLabel={editing.itemId === null ? "Save" : "Approve"}
     {save}
+    typed={typed?.content}
+    ontyped={(content) =>
+      ontyped?.(content === null ? null : { content, edit: editing })}
     onsaved={() => void endEditing("The entry was saved.")}
     oncancel={() => void endEditing(null)}
   />

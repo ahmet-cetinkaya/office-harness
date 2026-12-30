@@ -7,6 +7,7 @@ import {
   type GraphEntry,
   type GraphLook,
 } from "../models/memory-graph";
+import type { TypedEntry } from "../models/typed-entry";
 import type { MemoryService } from "../services/memory-service";
 import {
   createOpenEntryController,
@@ -30,6 +31,11 @@ export interface MemoryViewSnapshot {
   chosenShape: MemoryShape | null;
   /** The form for a new entry is open. */
   isAdding: boolean;
+  /** The memory that the new entry goes to, by its key; null until the person
+   * chose one. */
+  addedTo: string | null;
+  /** The person wants to leave a form with text that is not saved. */
+  isAskingToDiscard: boolean;
   /** What the last change did. */
   resultText: string | null;
   isSearching: boolean;
@@ -49,6 +55,8 @@ export const INITIAL_MEMORY_VIEW: MemoryViewSnapshot = {
   look: WHOLE_OFFICE,
   chosenShape: null,
   isAdding: false,
+  addedTo: null,
+  isAskingToDiscard: false,
   resultText: null,
   isSearching: false,
   searchFailure: null,
@@ -82,6 +90,10 @@ export function createMemoryViewController(service: MemoryService) {
     snapshot.matches = entriesFor(snapshot.entries, snapshot.look, found);
     for (const listener of listeners) listener(snapshot);
   }
+
+  let typed: TypedEntry | null = null;
+  /** What the person asked for while the form held text. */
+  let pendingLeave: (() => void) | null = null;
 
   const openEntry = createOpenEntryController(service, (open) =>
     publish({ open }),
@@ -173,11 +185,38 @@ export function createMemoryViewController(service: MemoryService) {
     searchAgain: search,
     showAs: (chosenShape: MemoryShape) => publish({ chosenShape }),
     startAdding(): void {
+      if (snapshot.isAdding) return;
       openEntry.close();
-      publish({ isAdding: true, resultText: null });
+      publish({ isAdding: true, addedTo: null, resultText: null });
     },
-    endAdding: (resultText: string | null) =>
-      publish({ isAdding: false, resultText }),
+    addTo: (addedTo: string) => publish({ addedTo }),
+    endAdding(resultText: string | null): void {
+      typed = null;
+      publish({ isAdding: false, resultText });
+    },
+    /** What the form held when it last showed, so that a look at another view
+     * takes no text away. */
+    typedText: () => typed,
+    keepTyped(next: TypedEntry | null): void {
+      typed = next;
+    },
+    /** Runs `leave`, which takes the form away. With text that is not saved it
+     * runs only once the person agrees to discard it. */
+    leaveForm(leave: () => void): void {
+      if (typed === null) return leave();
+      pendingLeave = leave;
+      publish({ isAskingToDiscard: true });
+    },
+    keepWriting(): void {
+      pendingLeave = null;
+      publish({ isAskingToDiscard: false });
+    },
+    discardAndLeave(): void {
+      const leave = pendingLeave;
+      pendingLeave = typed = null;
+      publish({ isAskingToDiscard: false });
+      leave?.();
+    },
     showResult: (resultText: string) => publish({ resultText }),
     openEntry(entryId: string): Promise<void> {
       publish({ isAdding: false, resultText: null });

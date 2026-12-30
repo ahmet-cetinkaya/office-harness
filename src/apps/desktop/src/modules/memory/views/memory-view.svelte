@@ -8,6 +8,7 @@
   import { COMPACT_FIELD_CLASS } from "$shared/ui/field-class";
   import SelectField from "$shared/ui/select-field.svelte";
   import ViewHeader from "$shared/ui/view-header.svelte";
+  import { ConfirmDialog } from "../../agent";
   import GraphEntryRow from "../components/graph-entry-row.svelte";
   import KindSign from "../components/kind-sign.svelte";
   import MemoryGraph from "../components/memory-graph.svelte";
@@ -124,12 +125,17 @@
 
   function choose(key: string): void {
     const place = places.find(({ scope }) => scopeKey(scope) === key);
-    view.closeEntry();
-    void view.look({ scope: place?.scope ?? null });
+    view.leaveForm(() => {
+      if (snapshot.isAdding) view.endAdding(null);
+      view.closeEntry();
+      void view.look({ scope: place?.scope ?? null });
+    });
   }
   function open(entryId: string): void {
-    void view.openEntry(entryId);
-    if (hasSide) onshowside();
+    view.leaveForm(() => {
+      void view.openEntry(entryId);
+      if (hasSide) onshowside();
+    });
   }
   /** Without room beside it, an entry stands in the place of the graph. */
   const isEntryInPlace = $derived(
@@ -152,7 +158,7 @@
     if (hasSide) onshowside();
   }
   function add(): void {
-    view.startAdding();
+    if (!snapshot.isAdding) view.leaveForm(view.startAdding);
     if (hasSide) onshowside();
   }
 
@@ -425,5 +431,20 @@
     </div>
   {/if}
 </section>
+
+{#if snapshot.isAskingToDiscard}
+  <ConfirmDialog
+    text={{
+      title: "Discard changes?",
+      body: snapshot.isAdding
+        ? "The new entry is not saved."
+        : `The entry “${snapshot.open?.entry?.title}” has changes that are not saved.`,
+      confirmLabel: "Discard changes",
+      isDestructive: true,
+    }}
+    onconfirm={view.discardAndLeave}
+    oncancel={view.keepWriting}
+  />
+{/if}
 
 <Announcer {announcement} count={announcementCount} />

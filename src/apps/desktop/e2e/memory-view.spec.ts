@@ -355,6 +355,72 @@ test.describe("with room beside the graph", () => {
     ).toBeVisible();
   });
 
+  test("typed text goes only after a yes, and stays while another view shows (0119)", async ({
+    page,
+  }) => {
+    await openMemory(page);
+    const title = side(page).getByLabel("Title");
+    const question = page.getByRole("dialog", { name: "Discard changes?" });
+    const rowInView = (entryId: string) => rowOf(view(page), entryId);
+    await button(view(page), "List").click();
+    await rowInView("port").click();
+    await button(side(page), "Edit").click();
+    await rowInView("build").click();
+    await expect(
+      side(page).getByRole("heading", { name: "Build command" }),
+    ).toBeVisible();
+
+    await button(side(page), "Edit").click();
+    await title.fill("Build with make");
+    const leaves = [
+      () => rowInView("port").click(),
+      () => button(side(page), "Close").click(),
+      () => button(view(page), "Add entry").click(),
+      () => chooseOption(memoryField(view(page)), { label: "Shop" }),
+    ];
+    for (const leave of leaves) {
+      await leave();
+      await expect(question).toContainText(
+        "The entry “Build command” has changes that are not saved.",
+      );
+      await button(question, "Cancel").click();
+      await expect(title).toHaveValue("Build with make");
+    }
+
+    await openView(page, "Tasks");
+    await openView(page, "Memory");
+    await expect(title).toHaveValue("Build with make");
+    await rowInView("port").click();
+    await button(question, "Discard changes").click();
+    await expect(
+      side(page).getByRole("heading", { name: "Port of the test server" }),
+    ).toBeVisible();
+    await button(side(page), "Edit").click();
+    await expect(title).toHaveValue("Port of the test server");
+  });
+
+  test("the text of a new entry goes only after a yes (0119)", async ({
+    page,
+  }) => {
+    await openMemory(page);
+    const title = side(page).getByLabel("Title");
+    const question = page.getByRole("dialog", { name: "Discard changes?" });
+    await button(view(page), "List").click();
+    await button(view(page), "Add entry").click();
+    await chooseOption(memoryField(side(page)), { label: "Web, Shop" });
+    await title.fill("Test phones");
+    await rowOf(view(page), "port").click();
+    await expect(question).toContainText("The new entry is not saved.");
+    await button(question, "Cancel").click();
+    await openView(page, "Tasks");
+    await openView(page, "Memory");
+    await expect(title).toHaveValue("Test phones");
+    await expect(memoryField(side(page))).toHaveText(/Web, Shop/);
+    await rowOf(view(page), "port").click();
+    await button(question, "Discard changes").click();
+    await expect(title).toHaveCount(0);
+  });
+
   for (const colorScheme of ["light", "dark"] as const)
     test(`the view and an open entry have no serious violation, ${colorScheme} (0119/SC-011)`, async ({
       page,
