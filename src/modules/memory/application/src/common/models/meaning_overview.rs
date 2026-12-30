@@ -26,8 +26,9 @@ pub enum MeaningFault {
     AnswerUnusable,
     #[error("the address reaches another place than the one that you confirmed")]
     ConfirmNeeded,
-    /// The office knows no value of its stored secrets, so it could send one.
-    #[error("the stored secrets cannot be opened, so no text is sent")]
+    /// The office does not know the value of every stored secret, so it could
+    /// send one.
+    #[error("a stored secret cannot be opened, so no text is sent")]
     SecretsLocked,
 }
 
@@ -73,6 +74,8 @@ pub struct MeaningOverview {
     pub setting: MeaningSetting,
     pub fault: Option<MeaningFault>,
     pub progress: MeaningProgress,
+    /// The names of the secrets that `SecretsLocked` is about.
+    pub unknown_secrets: Vec<String>,
 }
 
 impl MeaningOverview {

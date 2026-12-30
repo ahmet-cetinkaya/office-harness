@@ -19,8 +19,13 @@ impl SecretValuesSource for CountingSource {
         self.0.fetch_add(1, Ordering::SeqCst);
     }
 
-    fn are_values_known(&self) -> bool {
-        self.0.load(Ordering::SeqCst) > 0
+    fn unknown_names(&self) -> Option<Vec<String>> {
+        let is_asked = self.0.load(Ordering::SeqCst) > 0;
+        Some(if is_asked {
+            vec![]
+        } else {
+            vec!["KEY".to_owned()]
+        })
     }
 }
 

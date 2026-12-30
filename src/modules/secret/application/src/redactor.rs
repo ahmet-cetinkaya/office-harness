@@ -159,6 +159,15 @@ impl SecretRedactor {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = patterns;
     }
 
+    /// Whether it can replace the value of this secret.
+    #[must_use]
+    pub fn knows(&self, name: &SecretName) -> bool {
+        let placeholder = placeholder_of(name);
+        current(&self.patterns)
+            .iter()
+            .any(|pattern| pattern.placeholder == placeholder)
+    }
+
     #[must_use]
     pub fn knows_no_value(&self) -> bool {
         current(&self.patterns).is_empty()

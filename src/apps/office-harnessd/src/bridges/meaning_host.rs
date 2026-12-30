@@ -218,10 +218,15 @@ impl MeaningHost {
     /// `Storage`.
     pub fn overview(&self) -> Result<MeaningOverview, MemoryApplicationError> {
         let progress = self.entries.progress(&self.open_scopes()?)?;
+        let setting = self.entries.setting()?;
+        let fault = self.live().fault;
+        let is_locked = setting.is_enabled && fault == Some(MeaningFault::SecretsLocked);
+        let unknown_secrets = is_locked.then(|| self.texts.unknown_names()).flatten();
         Ok(MeaningOverview {
-            setting: self.entries.setting()?,
-            fault: self.live().fault,
+            setting,
+            fault,
             progress,
+            unknown_secrets: unknown_secrets.unwrap_or_default(),
         })
     }
 

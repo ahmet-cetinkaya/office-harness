@@ -30,6 +30,7 @@ pub fn meaning_json(overview: &MeaningOverview) -> Value {
         "prepared": overview.progress.count.prepared,
         "total": overview.progress.total,
         "failed": overview.progress.count.failed,
+        "unknown_secrets": overview.unknown_secrets,
     })
 }
 

@@ -17,13 +17,15 @@ Request: `{}`
   "reason": null,
   "prepared": 340,
   "total": 2000,
-  "failed": 0
+  "failed": 0,
+  "unknown_secrets": []
 }
 ```
 
 - `address`, `program`, `model`, and `reach` are null before the first switch on. A switch off keeps them, so that the dialog can offer them again.
 - `program`: `ollama`, `lm_studio`, or `other`. `reach`: `this_computer` or `private_network`.
-- `state`: `off`, `preparing`, `ready`, or `unavailable`. `reason` is set only for `unavailable`: `program_unreachable`, `model_unknown`, `answer_unusable`, `address_public`, `address_unresolved`, `confirm_needed`, `secrets_locked` (the office cannot open its stored secrets, so it cannot replace their values and sends no text).
+- `state`: `off`, `preparing`, `ready`, or `unavailable`. `reason` is set only for `unavailable`: `program_unreachable`, `model_unknown`, `answer_unusable`, `address_public`, `address_unresolved`, `confirm_needed`, `secrets_locked`.
+- `unknown_secrets` holds, with `secrets_locked`, the names of the stored secrets whose value the office does not know, and is empty in every other case. Until it can replace every value, it sends no text. The person unlocks the keyring, or stores these secrets again or deletes them.
 
 ## memory.meaning.models
 

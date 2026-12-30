@@ -243,13 +243,8 @@ impl SecretValuesSource for SecretValuesBridge {
         }
     }
 
-    fn are_values_known(&self) -> bool {
-        if !self.redactor.knows_no_value() {
-            return true;
-        }
-        let Some(service) = self.service.upgrade() else {
-            return false;
-        };
-        service.has_secrets().is_ok_and(|has_secrets| !has_secrets)
+    fn unknown_names(&self) -> Option<Vec<String>> {
+        let names = self.service.upgrade()?.unknown_names().ok()?;
+        Some(names.iter().map(ToString::to_string).collect())
     }
 }

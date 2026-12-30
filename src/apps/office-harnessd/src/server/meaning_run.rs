@@ -22,7 +22,8 @@ const BATCH_LIMIT: Duration = Duration::from_mins(5);
 /// A round without an event finds what no event tells of.
 const ROUND_EVERY: Duration = Duration::from_mins(1);
 /// Events after which another entry, or another scope, can count.
-const EVENTS: [&str; 3] = [
+const EVENTS: [&str; 4] = [
+    "\"secret.changed\"",
     "\"memory.changed\"",
     "\"agent.archived\"",
     "\"agent.restored\"",

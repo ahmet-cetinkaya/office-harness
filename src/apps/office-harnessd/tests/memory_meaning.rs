@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use office_harnessd::bridges::MeaningOptions;
 use office_harnessd::server::ServerOptions;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use support::archive_office::ok;
 use support::backup_transfer::export_text;
@@ -357,6 +358,7 @@ async fn no_text_goes_out_while_the_secrets_are_locked() {
     let mut client = office.client().await;
     let locked = wait_for_state(&mut client, "unavailable").await;
     assert_eq!(locked["reason"], "secrets_locked");
+    assert_eq!(locked["unknown_secrets"], json!(["API_KEY"]));
     let max = started(&office, &mut client, &max.id, "max").await;
     let query = json!({"query": format!("automobile {VALUE}")});
     let found = call(&max.caller, "memory.search", &query).await;
@@ -370,6 +372,38 @@ async fn no_text_goes_out_while_the_secrets_are_locked() {
     call(&max.caller, "memory.search", &query).await;
     assert!(program.has_text_with("query: automobile [secret API_KEY]"));
     assert!(!program.has_text_with(VALUE));
+    office.serving.stop().await;
+}
+
+/// One secret that does not open, among others that do.
+#[tokio::test]
+async fn a_lost_secret_stops_the_texts_until_the_person_deletes_it() {
+    let program = FakeModelProgram::open().await;
+    let mut fixture = open_quiet().await;
+    for (name, value) in [("API_KEY", VALUE), ("OTHER_KEY", "Other-Value-0120")] {
+        assert_eq!(save(&mut fixture.client, name, value).await["ok"], true);
+    }
+    let Fixture { office, client, .. } = fixture;
+    drop(client);
+    let options = options(Duration::from_mins(1), NOWHERE);
+    let office = Box::pin(
+        office.restart_editing(Leave::Normally, options, |database| {
+            let damaged = Connection::open(database).expect("database").execute(
+                "UPDATE secret_secrets SET sealed = zeroblob(64) WHERE name = 'API_KEY'",
+                [],
+            );
+            assert_eq!(damaged, Ok(1));
+        }),
+    )
+    .await;
+    let mut client = office.client().await;
+    let on = switch_on(&program, MODEL);
+    ok(&mut client, "memory.meaning.set", on).await;
+    let stopped = wait_for_state(&mut client, "unavailable").await;
+    assert_eq!(stopped["unknown_secrets"], json!(["API_KEY"]));
+    ok(&mut client, "secret.delete", json!({"name": "API_KEY"})).await;
+    let ready = wait_for_state(&mut client, "ready").await;
+    assert_eq!(ready["unknown_secrets"], json!([]));
     office.serving.stop().await;
 }
 
