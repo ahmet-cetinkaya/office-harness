@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Memory module domain: the entries of a project or a team, their text
-//! rules, the match rule of a search, and which scopes an agent may read and
-//! write (0100). It knows a project and a team only by their ids. No I/O.
+//! rules, the match rule of a search, the links between entries, and which
+//! scopes an agent may read and write (0100, 0119). It knows a project and a team only by their ids. No I/O.
 
 mod access;
 mod author;
@@ -12,6 +12,8 @@ mod entry;
 mod entry_kind;
 mod entry_state;
 mod invisible_characters;
+mod link_targets;
+mod links;
 mod memory_id;
 mod memory_rule;
 mod query;
@@ -36,6 +38,8 @@ pub use entry::{
 };
 pub use entry_kind::EntryKind;
 pub use entry_state::EntryState;
+pub use link_targets::{EarlierTitle, LinkTarget, LinkTargets};
+pub use links::{COUNTED_LINK_CAP, WrittenLink, counted_links};
 pub use memory_id::MemoryId;
 pub use memory_rule::{MemoryField, MemoryRule, UnknownWord};
 pub use query::{QUERY_MAX_CHARS, Query};
