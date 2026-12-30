@@ -10,14 +10,15 @@ use memory_application::common::errors::MemoryApplicationError;
 use memory_application::services::OfficeScope;
 use memory_domain::Scope;
 use memory_presentation::{
-    ExportFacts, PersonHost, StorageFailure, answer_review, is_export, is_person_change, is_review,
-    is_undo, scope_in,
+    ExportFacts, MeaningRequest, PersonHost, StorageFailure, answer_review, is_export,
+    is_person_change, is_review, is_undo, scope_in,
 };
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::agent_memory::record_detail;
+use super::meaning_requests::MeaningGateway;
 use super::schedule_requests::ScheduleGateway;
 use crate::bootstrap::{MemoryServices, ServerLog};
 use crate::bridges::{BoardJournal, DeleteTarget, SystemClock, reviewed_scope_of};
@@ -79,6 +80,10 @@ impl MemoryGateway {
     }
 
     pub async fn handle(&self, request: Request) -> Response {
+        if MeaningRequest::accepts(&request.kind) {
+            let meaning = MeaningGateway::new(Arc::clone(&self.memory.meaning));
+            return meaning.handle(&request, &self.journal).await;
+        }
         let id = request.id;
         let gateway = self.clone();
         spawn_blocking(move || gateway.run(&request))

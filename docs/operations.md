@@ -67,6 +67,21 @@ The Office token card therefore says "hidden from agent file reads" and not "hid
 
 The server accepts `--data-folder <path>` to use another folder. A server started at login always uses the default folder.
 
+## Search by meaning
+
+Search by meaning is off until you switch it on in Settings. The office brings no model. It uses a model program that you already have, such as Ollama or LM Studio, over plain `http://`, on this computer or on another one in your private network.
+
+**What goes where.** While it is on, the title and the text of each active memory entry and the searches of your agents go to the one address that you picked. The office replaces the value of each stored secret before. It keeps the numbers that come back in `office.db`. They are in no backup and in no export. When you switch it off, the office sends nothing more and removes the numbers.
+
+Know these limits before you switch it on:
+
+- **Another computer.** The connection is not encrypted, so others in that network can read the texts. A private address names another computer in another network, and the office does not know in which network you are. Use such an address only in networks that you trust.
+- **This computer.** The office knows where it sends the texts, not what the model program does with them. Such a program can pass them on, for example to a linked device.
+- **While the model program does not run,** another program on this computer, an agent included, can take its place and receive the texts, also those that this agent may not read.
+- **On Windows, and wherever a session starts without hidden files** (see [Private files and agent sessions](#private-files-and-agent-sessions)), an agent can use the files of the office, so it can change this setting or read the numbers.
+
+Agents get no other answer than before when the model program is stopped, slow, or loading its model: the search then finds by words.
+
 ## Regenerate the token
 
 A client needs the office token before the server accepts it. The app reads the token from the file `token` in the folder `private/` of the data folder. The server writes the file when it first starts. To make a new token, for example after the server rejected the app:

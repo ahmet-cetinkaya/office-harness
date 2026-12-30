@@ -34,7 +34,7 @@ pub fn memory_scope_removed_event(scope: &Scope) -> Event {
     event(SCOPE_REMOVED_EVENT, json!({"scope": scope_json(scope)}))
 }
 
-fn event(kind: &str, body: Value) -> Event {
+pub(super) fn event(kind: &str, body: Value) -> Event {
     let fields = match body {
         Value::Object(fields) => fields,
         _ => serde_json::Map::new(),

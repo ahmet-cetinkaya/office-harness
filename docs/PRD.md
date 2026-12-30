@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.7 |
+| Version | 0.9 |
 | Date | 2026-12-06 |
 | Status | The MVP specs 0001, 0002, 0003, and 0005 are shipped and archived. The section 9 acceptance is not met yet: on Linux 25 of 29 success criteria pass and 4 have no evidence, and no macOS or Windows hands-on run exists. See [mvp-readiness.md](mvp-readiness.md). |
 | First user | The owner, a developer who runs many AI agent CLIs |
@@ -88,7 +88,7 @@ office-harness is not a new coding agent. It runs the CLIs that the user already
 | R1 | **Single panel.** The user watches and steps into all agents from one window. | MVP | 0003 |
 | R2 | **Deep hierarchy.** CEO, team lead, and member orchestrator. Members use their CLI's own sub-agents. There is no small cap on the number of agents (12 or more must work). | MVP | 0002 |
 | R3 | **Always on.** A background server keeps the office alive while the desktop app is closed. | MVP | 0001 |
-| R4 | **Self-host.** Everything runs on the user's own hardware and sends no data out. | MVP | 0001 |
+| R4 | **Self-host.** Everything runs on the user's own hardware and sends no data out, unless the person switches on search by meaning and gives it the address of another computer in the private network. | MVP | 0001 |
 | R6 | **Real terminal.** The user attaches to a live agent CLI and types into it, at pseudo-terminal (PTY) level. | MVP | 0001 |
 | R9 | **Practicality.** Agents and results are reachable fast, without walking or searching (criteria in 4.2). | MVP | 0003 |
 | R7 | **Office scene.** The office view shows agents as desks, floors, and departments. It is one of the views of the window, beside the Agents view. | MVP, after 0003 | 0005 |
@@ -187,7 +187,7 @@ These targets come from the specs. They are proposals for the owner's use, not a
 | ID | Target |
 | --- | --- |
 | NFR-01 | **Access:** a client without the office token reads no terminal and controls no agent. The server accepts connections from the same machine only (0001). |
-| NFR-02 | **No outside data:** office-harness itself sends no office data or telemetry outside the machine. The one outside request is the update check of the About view, which runs only while that view is open, asks only the GitHub releases API of the repository, and sends no office data (0042, D-13). Connections that agent CLIs open are theirs (0001). |
+| NFR-02 | **No outside data:** office-harness itself sends no office data or telemetry outside the machine, unless the person switches on search by meaning and gives it the address of another computer in the private network (0120). The one request to the internet is the update check of the About view, which runs only while that view is open, asks only the GitHub releases API of the repository, and sends no office data (0042, D-13). Connections that agent CLIs open are theirs (0001). |
 | NFR-03 | **Responsiveness:** 95% of typed characters appear within 100 ms. Status changes appear in the list within 2 seconds with 30 agents (0001, 0003). |
 | NFR-04 | **Durability:** agent definitions, projects, office additions, sessions, and the action record survive restarts. A full disk stops saving but not the agents (0001). |
 | NFR-05 | **Platforms:** the server and the desktop app run on Linux, macOS, and Windows (0001). |
@@ -268,3 +268,4 @@ Approving this PRD does not start development. Each change starts when its spec 
 | 0.6 | 2026-12-06 | Status: specs 0001, 0002, 0003, and 0005 are shipped and archived. The MVP readiness report, [mvp-readiness.md](mvp-readiness.md), records the evidence for section 9. |
 | 0.7 | 2026-12-06 | Statuses: `asleep` added. Section 4.3 lists the capabilities shipped after the first specs. Section 5 and the data concepts describe the window of 0031 and the later features. |
 | 0.8 | 2026-12-11 | NFR-02 and D-13: the About view may check GitHub for a newer release while it is open (spec 0042). |
+| 0.9 | 2026-12-30 | R4 and NFR-02: search by meaning, off by default, can send memory entries to a model program that the person names (spec 0120). |

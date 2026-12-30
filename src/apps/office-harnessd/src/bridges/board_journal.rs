@@ -11,6 +11,15 @@ use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 use agent_application::common::interfaces::Clock;
 
+/// A change of the person at the search by meaning (0120/FR-004).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeaningChange {
+    SwitchedOn,
+    SwitchedOff,
+    /// Another address or model, or a reach that was confirmed again.
+    Changed,
+}
+
 /// Writes the deletes of board cards by agents (0030/FR-006), and the kept
 /// structure changes, the confirmation requests of agents with their
 /// decisions (0074/FR-005, FR-007), and the writes of agents and the changes
@@ -76,6 +85,17 @@ impl BoardJournal {
             PersonAction::ApprovedEdited => ActionKind::MemoryProposalApproveEdited,
             PersonAction::Rejected => ActionKind::MemoryProposalReject,
             PersonAction::Undone => ActionKind::MemoryUndo,
+        };
+        self.append(Actor::User, None, kind, detail);
+    }
+
+    /// Records a change of the search by meaning (0120/FR-004), with the model
+    /// and the address.
+    pub fn meaning_changed_by_person(&self, change: MeaningChange, detail: &str) {
+        let kind = match change {
+            MeaningChange::SwitchedOn => ActionKind::MemoryMeaningOn,
+            MeaningChange::SwitchedOff => ActionKind::MemoryMeaningOff,
+            MeaningChange::Changed => ActionKind::MemoryMeaningChange,
         };
         self.append(Actor::User, None, kind, detail);
     }

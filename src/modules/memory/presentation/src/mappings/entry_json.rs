@@ -4,7 +4,7 @@
 //! visible form (0015/FR-003).
 
 use kernel::visible_text;
-use memory_application::services::{Found, ReadEntry, Saved};
+use memory_application::services::{Found, Nearest, ReadEntry, Saved};
 use memory_domain::{MemoryEntry, Proposal, WriteWay};
 use serde_json::{Value, json};
 
@@ -12,7 +12,9 @@ use super::person_json::content_json;
 use crate::handlers::{AgentCaller, NOT_AN_ORDER};
 
 const NO_MATCH: &str = "No entry matches";
-const NEAREST: &str = "No entry has every word. These have some of them.";
+const BY_SOME_WORDS: &str = "No entry has every word. These have some of them.";
+const BY_MEANING: &str =
+    "No entry has every word. These may be near in meaning, or have some of the words.";
 
 pub(crate) fn found_json(found: &Found, caller: &AgentCaller) -> Value {
     let entries: Vec<Value> = found
@@ -33,10 +35,24 @@ pub(crate) fn found_json(found: &Found, caller: &AgentCaller) -> Value {
     let mut answer = json!({"note": NOT_AN_ORDER, "entries": entries, "more": found.more});
     if entries.is_empty() {
         answer["message"] = json!(NO_MATCH);
-    } else if found.is_nearest {
-        answer["message"] = json!(NEAREST);
+    } else if let Some(message) = nearest_message(found) {
+        answer["message"] = json!(message);
     }
     answer
+}
+
+/// Tells the agent that entries without every word are in the answer.
+fn nearest_message(found: &Found) -> Option<String> {
+    match found.nearest {
+        Nearest::None => None,
+        Nearest::BySomeWords => Some(BY_SOME_WORDS.to_owned()),
+        Nearest::ByMeaning { without_every_word } if without_every_word == found.entries.len() => {
+            Some(BY_MEANING.to_owned())
+        }
+        Nearest::ByMeaning { without_every_word } => Some(format!(
+            "{without_every_word} of these do not have every word. They may be near in meaning."
+        )),
+    }
 }
 
 pub(crate) fn read_json(read: &ReadEntry, caller: &AgentCaller) -> Value {
