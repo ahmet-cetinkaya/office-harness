@@ -60,6 +60,14 @@ export interface ModelProgram {
  * this computer, or the address that the person enters. */
 export type ModelPlace = "here" | "elsewhere";
 
+/** The addresses that the office asks on this computer without being told
+ * (0120 contract, `memory.meaning.models`). */
+const USUAL_ADDRESSES = ["http://127.0.0.1:11434", "http://127.0.0.1:1234"];
+
+/** Where the dialog shows the program at an address. */
+export const placeOf = (address: string): ModelPlace =>
+  USUAL_ADDRESSES.includes(address) ? "here" : "elsewhere";
+
 /** One model of one program. */
 export interface PickedModel {
   address: string;

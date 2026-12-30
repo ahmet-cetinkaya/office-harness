@@ -13,6 +13,7 @@
   import {
     isSamePick,
     onlyModelOf,
+    placeOf,
     programOf,
     type MeaningOverview,
     type ModelPlace,
@@ -22,11 +23,13 @@
   import {
     GAIN_TEXT,
     HOW_IT_WORKS_TEXT,
+    modelGoneText,
     NO_PROGRAM_TEXT,
     OTHER_PROGRAMS_TEXT,
     privateNetworkTexts,
     PROGRAM_STEPS,
     textsNotice,
+    unreachableText,
   } from "../models/meaning-text";
   import type {
     ChangeResult,
@@ -89,19 +92,19 @@
   const isChanging = $derived(
     running === "switchOn" || running === "switchOff",
   );
-  let place = $state<ModelPlace>(
-    first.reach === "private_network" ? "elsewhere" : "here",
-  );
+  /** The model that the setting holds, also while it is off. */
+  const saved: PickedModel | null =
+    first.address === null || first.model === null
+      ? null
+      : { address: first.address, model: first.model };
+  const savedPlace = saved === null ? "here" : placeOf(saved.address);
+  let place = $state<ModelPlace>(savedPlace);
   /** The programs of this computer; null while the office looks for them. */
   let found = $state.raw<ModelProgram[] | null>(null);
   /** The programs at the address that the person entered. */
   let entered = $state.raw<ModelProgram[]>([]);
-  let address = $state("");
-  let lastPick = $state.raw<PickedModel | null>(
-    first.address === null || first.model === null
-      ? null
-      : { address: first.address, model: first.model },
-  );
+  let address = $state(savedPlace === "here" ? "" : (saved?.address ?? ""));
+  let lastPick = $state.raw<PickedModel | null>(saved);
   let refusal = $state.raw<Refusal | null>(null);
   const failureLead = $derived(
     refusal === null ? "" : FAILURE_LEADS[refusal.request],
@@ -110,15 +113,26 @@
 
   /** The programs of the place that shows. */
   const programs = $derived(place === "here" ? (found ?? []) : entered);
-  /** A model of the other place does not count; a single model needs no pick. */
-  const picked = $derived(
-    programOf(programs, lastPick) === null ? onlyModelOf(programs) : lastPick,
-  );
+  /** A model of the other place does not count. A single model needs no pick,
+   * unless it would take the place of the saved one. */
+  const picked = $derived.by(() => {
+    if (programOf(programs, lastPick) !== null) return lastPick;
+    return saved === null ? onlyModelOf(programs) : null;
+  });
   const program = $derived(programOf(programs, picked));
   const notice = $derived.by(() => {
     const receiver =
       program ?? programs.find(({ models }) => models.length > 0);
     return receiver === undefined ? null : textsNotice(receiver);
+  });
+  /** Why the saved model is not among the models that show, or null. */
+  const savedGap = $derived.by(() => {
+    if (saved === null || programOf(programs, saved) !== null) return null;
+    if (programs.some((shown) => shown.address === saved.address))
+      return modelGoneText(saved.model);
+    const isMissingHere =
+      place === "here" && savedPlace === "here" && found !== null;
+    return isMissingHere ? unreachableText(saved.address) : null;
   });
   /** The refusal is about the address in the field, not about a found program. */
   const isFieldRefused = $derived(
@@ -152,11 +166,9 @@
   function lookAgain(): void {
     if (found !== null) void look();
   }
-  onMount(async () => {
-    await look();
-    // An address that is none of the two default ones is offered again.
-    const isFound = found?.some((shown) => shown.address === first.address);
-    if (address === "" && isFound !== true) address = first.address ?? "";
+  onMount(() => {
+    void look();
+    if (savedPlace === "elsewhere") void showModels();
   });
 
   async function showModels(): Promise<void> {
@@ -165,7 +177,9 @@
     entered = [];
     const result = await controller.programsAt(asked);
     running = null;
-    if (address.trim() === asked) entered = show(result, "address") ?? [];
+    if (address.trim() !== asked) return;
+    if (place === "elsewhere") show(result, "address");
+    entered = result.kind === "done" ? result.answer : [];
   }
 
   /** The office says that the address leads somewhere else than shown. */
@@ -198,12 +212,16 @@
     // The pick stays when another answer changes the list.
     lastPick = picked;
     const { address: chosenAddress } = picked;
+    const chosenPlace = place;
     isAsking = false;
     const kept = await change(
       controller.switchOn(picked, program.reach),
       "switchOn",
     );
-    if (kept === null && refusal !== null) correctReach(refusal, chosenAddress);
+    if (kept !== null) return;
+    // The person can have gone to the other place while the request ran.
+    place = chosenPlace;
+    if (refusal !== null) correctReach(refusal, chosenAddress);
   }
 
   const switchOff = () => change(controller.switchOff(), "switchOff");
@@ -333,6 +351,7 @@
       {:else}
         {@render modelQuestion()}
       {/if}
+      {#if savedGap !== null}<p>{savedGap}</p>{/if}
       <ModelList
         {programs}
         {picked}

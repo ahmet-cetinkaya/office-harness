@@ -31,7 +31,7 @@
 {#if program.program === "ollama"}
   <p>
     Ollama has no model for this yet. Run this command in a terminal on the
-    computer of this Ollama ({PULL_SIZE_TEXT}), then look again.
+    computer of this Ollama ({PULL_SIZE_TEXT}), then look for the models again.
   </p>
   <div class="flex flex-wrap items-center gap-2">
     <code

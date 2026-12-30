@@ -84,14 +84,17 @@ const lockedSecretsText = (names: readonly string[]): string =>
 const LOST_SECRET_WARNING =
   "Before you delete or replace a lost secret, make sure that no memory entry holds its old value.";
 
+export const unreachableText = (address: string | null): string =>
+  `${address} is not reachable as a model program.`;
+export const modelGoneText = (model: string | null): string =>
+  `The model program does not offer ${model} any more.`;
+
 const REASON_TEXTS: Record<
   UnavailableReason,
   (overview: MeaningOverview) => string
 > = {
-  program_unreachable: ({ address }) =>
-    `${address} is not reachable as a model program.`,
-  model_unknown: ({ model }) =>
-    `The model program does not offer ${model} any more.`,
+  program_unreachable: ({ address }) => unreachableText(address),
+  model_unknown: ({ model }) => modelGoneText(model),
   answer_unusable: () =>
     "The model gives no numbers that the office can use. Choose another model.",
   address_public: ({ address }) =>

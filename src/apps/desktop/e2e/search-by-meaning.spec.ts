@@ -4,7 +4,10 @@
 // part B).
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { ModelProgram } from "../src/modules/search-by-meaning/models/meaning";
+import type {
+  MeaningOverview,
+  ModelProgram,
+} from "../src/modules/search-by-meaning/models/meaning";
 import {
   installMockMeaning,
   type MeaningMockOptions,
@@ -255,6 +258,112 @@ test("the end of the look keeps the refusal of an address (0120, States)", async
 });
 
 const SECOND_MODEL = "bge-m3";
+const OWN = "http://127.0.0.1:8080";
+const OWN_PROGRAM: ModelProgram = {
+  ...OLLAMA,
+  address: OWN,
+  program: "other",
+};
+const usedWith = ({
+  address,
+  program,
+  reach,
+}: ModelProgram): Partial<MeaningOverview> => ({
+  enabled: true,
+  address,
+  program,
+  reach,
+  model: MODEL,
+  state: "ready",
+});
+
+for (const used of [OWN_PROGRAM, FAR_OLLAMA])
+  test(`the dialog opens on the model in use at ${used.address} (0120/FR-008)`, async ({
+    page,
+  }) => {
+    await openDialog(page, {
+      found: [OLLAMA],
+      elsewhere: [used],
+      overview: usedWith(used),
+    });
+    await expect(place(page, "Another computer")).toBeChecked();
+    await expect(addressField(page)).toHaveValue(used.address);
+    await expect(model(dialog(page))).toBeChecked();
+    await expect(button(dialog(page), "Save")).toBeDisabled();
+
+    // The model that is found on this computer is another one.
+    await place(page, "This computer").click();
+    await expect(model(dialog(page))).not.toBeChecked();
+    await expect(button(dialog(page), "Save")).toBeDisabled();
+    expect(await setsOf(page)).toEqual([]);
+  });
+
+test("a program in use that does not answer is named, and no other model is picked (0120/FR-008)", async ({
+  page,
+}) => {
+  await openDialog(page, { found: [OLLAMA], overview: usedWith(OWN_PROGRAM) });
+  await expect(addressField(page)).toHaveValue(OWN);
+  await expect(addressField(page)).toHaveAccessibleDescription(
+    /Refused: program_unreachable/,
+  );
+  await expect(button(dialog(page), "Save")).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  await page.reload();
+  await openDialog(page, {
+    found: [{ ...OLLAMA, address: "http://127.0.0.1:1234" }],
+    overview: usedWith(OLLAMA),
+  });
+  await expect(place(page, "This computer")).toBeChecked();
+  await expect(dialog(page)).toContainText(
+    `${HERE} is not reachable as a model program.`,
+  );
+  await expect(model(dialog(page))).not.toBeChecked();
+  await expect(button(dialog(page), "Save")).toBeDisabled();
+});
+
+test("a model in use that its program lost is named, and no other one is picked (0120/FR-008)", async ({
+  page,
+}) => {
+  await openDialog(page, {
+    elsewhere: [
+      { ...OWN_PROGRAM, models: [{ name: SECOND_MODEL, size_bytes: null }] },
+    ],
+    overview: usedWith(OWN_PROGRAM),
+  });
+  await expect(dialog(page)).toContainText(
+    `The model program does not offer ${MODEL} any more.`,
+  );
+  await expect(
+    dialog(page).getByRole("radio", { name: SECOND_MODEL }),
+  ).not.toBeChecked();
+  await expect(button(dialog(page), "Save")).toBeDisabled();
+});
+
+test("a refusal shows only at the place that it is about (0120, States)", async ({
+  page,
+}) => {
+  await openDialog(page, {
+    found: [OLLAMA],
+    reachAtSwitchOn: "private_network",
+  });
+  await hold(page, "memory.meaning.models", FAR);
+  await showFarModels(page);
+  await place(page, "This computer").click();
+  await release(page);
+  await expect(button(dialog(page), "Switch on")).toBeEnabled();
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+
+  await hold(page, "memory.meaning.set", HERE);
+  await button(dialog(page), "Switch on").click();
+  await place(page, "Another computer").click();
+  await release(page);
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "Refused: confirm_needed",
+  );
+  await expect(place(page, "This computer")).toBeChecked();
+});
+
 const TWO_MODELS: ModelProgram = {
   ...OLLAMA,
   models: [...OLLAMA.models, { name: SECOND_MODEL, size_bytes: 1_200_000_000 }],
