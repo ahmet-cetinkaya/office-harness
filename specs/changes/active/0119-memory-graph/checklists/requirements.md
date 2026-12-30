@@ -25,14 +25,14 @@ Readiness:
 - [x] `[NEEDS CLARIFICATION]` markers: 0.
 - [x] No vague words and no placeholders. The brackets in `[[title]]` are what a person writes.
 - [x] Terminology is consistent across stories, requirements, entities, and criteria, and with 0100 and 0101. See Notes for the one text that says "note".
-- [x] Size: 13 new `FR-###` (5 in part A, 8 in part B), more than ten, so Out of scope records the split that was not made.
+- [x] Size: 14 new `FR-###` (5 in part A, 9 in part B), more than ten, so Out of scope records the split that was not made.
 
 ## Notes
 
 - Failing item, "one observable behavior": as in 0100 and 0101, one requirement holds the clauses of one topic. Example, FR-009: "SHALL offer in the Memory view one search and the filters [...]; SHALL show in the list only the entries that match [...]; WHEN the person presses a dot, SHALL open the entry". A split would give about 30 requirements for the same behavior.
 - The MODIFIED entries state only the clause that changes, as 0118 does. The spec contract asks for the complete text. The ship step writes the complete texts into the living specs.
 - FR-010 fixes the text "No entry with this title", as decided for this change. Every other text of the memory says "entry" ("No entry matches", "Add entry").
-- The owner picked the look on 2026-12-30 and asked for a graph that moves with push and pull. FR-007, FR-009, FR-012, FR-013, SC-009, SC-010, and A4 were read again against it: FR-007 now has one choice between graph and list, FR-012 and both criteria have the forces, and FR-013 stays.
+- The owner picked the look on 2026-12-30 and asked for a graph that moves with push and pull. FR-007, FR-009, FR-012, FR-013, SC-009, SC-010, and A4 were read again against it: FR-007 now has one choice between graph and list, FR-012 and both criteria have the forces, and FR-013 stays. The owner then found the feel of the moving mockup right and asked for its three values: FR-014 and SC-012.
 
 ## Hostile-reader pass
 
