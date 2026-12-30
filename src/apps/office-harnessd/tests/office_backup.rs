@@ -889,6 +889,7 @@ fn assert_notice_tells_what_the_file_lacks(prepared: &Value) {
         "switch for structure changes",
         "agent language",
         "limit of memory writes",
+        "search by meaning",
         "earlier versions of the memory entries",
     ] {
         assert!(

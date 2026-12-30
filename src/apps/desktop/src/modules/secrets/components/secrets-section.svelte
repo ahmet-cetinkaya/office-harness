@@ -12,11 +12,14 @@
     DELETE_OFF_REASON,
     grantStatus,
     LOCKED_RESET_NOTE,
+    lockedHelp,
+    lockedResetWarning,
     MAX_SECRETS,
     resetQuestion,
     lastChangeText,
     lastReadText,
     storeLine,
+    type Custody,
     type Secret,
   } from "../models/secrets";
   import {
@@ -207,6 +210,15 @@
   {/if}
 {/snippet}
 
+<!-- The way back to the secrets comes before the reset that deletes them. -->
+{#snippet lockedTexts(custody: Custody)}
+  {@const help = lockedHelp(custody)}
+  {#if help !== null}
+    <p class="text-ui text-fg">{help}</p>
+  {/if}
+  <p class="text-ui text-fg">{lockedResetWarning(custody)}</p>
+{/snippet}
+
 <SettingsCard title="Secrets" headingId={HEADING_ID} summary={SUMMARY}>
   {#snippet details()}
     <p>
@@ -237,15 +249,17 @@
   {/if}
   {#if isLocked || isKeyKept}
     <section aria-label="Reset the store" class="flex flex-col gap-2">
-      <p class="text-ui text-fg">
-        {#if isLocked}
-          Reads, saves, and deletes are refused while the store is locked. If
-          the key is gone, reset the store and save the secrets again.
-        {:else}
+      {#if view.store.kind === "locked"}
+        <p class="text-ui text-fg">
+          Reads, saves, and deletes are refused while the store is locked.
+        </p>
+        {@render lockedTexts(view.store.custody)}
+      {:else}
+        <p class="text-ui text-fg">
           No secret is saved, but the store may still keep its key. Reset the
           store to remove it; a new key is made at the next save.
-        {/if}
-      </p>
+        </p>
+      {/if}
       <div>
         <Button
           variant="secondary"
@@ -466,7 +480,8 @@
     <p class="text-mut">
       {resetQuestion(view.secrets.length)} Press Escape to cancel.
     </p>
-    {#if isLocked}
+    {#if view.store.kind === "locked"}
+      {@render lockedTexts(view.store.custody)}
       <p class="text-ui text-fg">{LOCKED_RESET_NOTE}</p>
     {/if}
     {@render failureInPlace()}
