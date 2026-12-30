@@ -79,6 +79,7 @@ fn an_import_names_what_to_set_again_because_the_file_does_not_hold_it() {
         "the CEO guide",
         "the agent language",
         "the limits of agents for structure changes and memory writes",
+        "search by meaning",
     ] {
         assert!(line.contains(kind), "{kind} is not named");
     }

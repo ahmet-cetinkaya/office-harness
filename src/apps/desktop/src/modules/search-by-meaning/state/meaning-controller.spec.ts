@@ -75,7 +75,7 @@ describe("the state of the search by meaning", () => {
     await controller.load();
     isBroken = true;
     await controller.load();
-    expect(shown()).toEqual({ overview: OFF, failure: "no answer" });
+    expect(shown()).toEqual({ overview: OFF, failure: "No answer" });
   });
 
   test("is read again after a change when an event came meanwhile", async () => {
@@ -109,13 +109,13 @@ describe("the state of the search by meaning", () => {
     expect(shown().overview).toEqual(OFF);
   });
 
-  test("a refusal names its field and what the address reaches now", async () => {
+  test("a refusal starts with a capital letter and names its field and what the address reaches now", async () => {
     const { controller, shown, requests } = openController(() => {
       throw new CoreRequestError("invalid", "invalid", [
         {
           field: "address",
           rule: "confirm_needed",
-          message: "another place",
+          message: "a public address is not supported; use one here",
           reach: "private_network",
         },
       ]);
@@ -127,7 +127,7 @@ describe("the state of the search by meaning", () => {
     expect(result).toEqual({
       kind: "refused",
       field: "address",
-      message: "another place",
+      message: "A public address is not supported; use one here",
       reach: "private_network",
     });
     expect(shown().overview).toBeNull();

@@ -12,6 +12,8 @@ import {
   NAME_PROBLEM,
   readResetNote,
   readSecretsView,
+  lockedHelp,
+  lockedResetWarning,
   resetQuestion,
   storeLine,
   valueProblem,
@@ -130,6 +132,22 @@ describe("the words of the dialog", () => {
     expect(readResetNote({ removed: 1 })).toBeNull();
     expect(readResetNote({ removed: 1, note: "" })).toBeNull();
     expect(readResetNote(undefined)).toBeNull();
+  });
+
+  test("a locked keyring store names the restart of the server before the reset", () => {
+    expect(lockedHelp("os_keyring")).toBe(
+      "If your keyring is running and unlocked, restart the office server: it can have lost its connection to the keyring. To do that, restart the computer, log in, and open this app again. This ends the running agents.",
+    );
+    expect(lockedResetWarning("os_keyring")).toBe(
+      "Reset deletes all saved secrets for good. It is only for a key that is lost.",
+    );
+  });
+
+  test("a locked key file store says nothing of a keyring", () => {
+    expect(lockedHelp("key_file")).toBeNull();
+    expect(lockedResetWarning("key_file")).toBe(
+      "Reset deletes all saved secrets for good. It is only for a key file that is lost.",
+    );
   });
 
   test("the reset question counts the secrets", () => {

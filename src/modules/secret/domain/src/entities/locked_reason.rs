@@ -16,9 +16,13 @@ impl fmt::Display for LockedReason {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::KeyringLocked => "the keyring is locked",
-            Self::KeyringNotRunning => "the keyring is not running",
+            Self::KeyringNotRunning => "the office cannot reach the keyring",
             Self::KeyringEntryMissing => "the keyring entry is missing",
             Self::KeyFileMissing => "key file missing",
         })
     }
 }
+
+#[cfg(test)]
+#[path = "locked_reason.tests.rs"]
+mod tests;
