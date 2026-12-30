@@ -62,7 +62,12 @@ chacha20poly1305 = "=0.11.0"
 # Clears the 0026 secret and store key buffers when they drop.
 zeroize = "=1.9.2"
 # The OS keyring (Keychain, Credential Manager, Secret Service) for the 0026 store key.
-keyring = "=4.2.0"
+# The stores are used without the `keyring` crate, which connects once for the life of
+# the process (0026/FR-019); features and versions are the ones of its 4.2.0.
+keyring-core = "=1.1.0"
+apple-native-keyring-store = { version = "=1.0.3", features = ["keychain"] }
+windows-native-keyring-store = "=1.1.0"
+zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
 tauri = { version = "=2.12.5", features = [] }
 tauri-build = "=2.7.4"
 # OS notifications for the 0003 panel (research R7, plan D7).
