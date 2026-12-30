@@ -9,6 +9,7 @@
 
 mod support;
 
+use std::path::Path;
 use std::time::Duration;
 
 use office_harnessd::bridges::ScheduleTime;
@@ -213,8 +214,10 @@ async fn a_server_that_was_off_for_days_checks_once() {
 
     let Fixture { office, client, .. } = fixture;
     drop(client);
-    clock.pass_days(5);
-    let office = Box::pin(office.restart_editing(Leave::Normally, options(clock), |_| ())).await;
+    // The days pass while no server runs: the one that stops must not start
+    // the check that is due for the next one.
+    let days_off = |_: &Path| clock.pass_days(5);
+    let office = Box::pin(office.restart_editing(Leave::Normally, options(clock), days_off)).await;
     let mut client = office.client().await;
     let after = checked(&mut client, &scope, clock).await;
     sleep(SEVERAL_ROUNDS).await;
