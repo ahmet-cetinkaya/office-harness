@@ -10,6 +10,8 @@
     hint?: string;
     /** The id of the message that refuses this field's value, when it does. */
     errorId?: string;
+    /** The id of a further text that belongs to the field. */
+    describedby?: string;
     /** More than one line of text, for example a prompt. */
     isMultiline?: boolean;
     /** Shows dots for the text, for a secret that is typed in (0026/FR-018). */
@@ -33,6 +35,7 @@
     value = $bindable(),
     hint = "",
     errorId,
+    describedby,
     isMultiline = false,
     isSecret = false,
     isMono = false,
@@ -51,7 +54,7 @@
   const id = $props.id();
   const hintId = `${id}-hint`;
   const describedBy = $derived(
-    [hint === "" ? null : hintId, errorId ?? null]
+    [hint === "" ? null : hintId, describedby ?? null, errorId ?? null]
       .filter((reference) => reference !== null)
       .join(" ") || undefined,
   );
