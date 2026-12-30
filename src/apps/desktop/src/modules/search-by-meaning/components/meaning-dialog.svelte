@@ -7,26 +7,34 @@
   import Dialog from "$shared/ui/dialog.svelte";
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import ReadMore from "$shared/ui/read-more.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import { ConfirmDialog } from "../../agent";
   import {
     isSamePick,
+    onlyModelOf,
     programOf,
     type MeaningOverview,
+    type ModelPlace,
     type ModelProgram,
     type PickedModel,
   } from "../models/meaning";
   import {
+    GAIN_TEXT,
+    HOW_IT_WORKS_TEXT,
     NO_PROGRAM_TEXT,
+    OTHER_PROGRAMS_TEXT,
     privateNetworkTexts,
-    THIS_COMPUTER_TEXTS,
+    PROGRAM_STEPS,
+    textsNotice,
   } from "../models/meaning-text";
   import type {
     ChangeResult,
     MeaningController,
     MeaningResult,
   } from "../state/meaning-controller";
-  import ProgramModels from "./program-models.svelte";
+  import ChoiceRow from "./choice-row.svelte";
+  import ModelList from "./model-list.svelte";
 
   interface Props {
     controller: MeaningController;
@@ -57,6 +65,10 @@
       "The office asks the model program. This can take up to about half a minute.",
     switchOff: "The office switches the search by meaning off.",
   };
+  const PLACES: { value: ModelPlace; label: string }[] = [
+    { value: "here", label: "This computer" },
+    { value: "elsewhere", label: "Another computer" },
+  ];
   type RunningRequest = keyof typeof RUNNING_TEXTS;
   type RequestName = keyof typeof FAILURE_LEADS;
   type Refusal = Extract<MeaningResult<never>, { kind: "refused" }> & {
@@ -65,7 +77,9 @@
 
   const uid = $props.id();
   const errorId = `${uid}-error`;
-  const warningId = `${uid}-warning`;
+  const noticeId = `${uid}-notice`;
+  const placeQuestionId = `${uid}-place`;
+  const modelQuestionId = `${uid}-model`;
 
   const first = untrack(() => current);
   let running = $state<RunningRequest | null>(null);
@@ -75,12 +89,15 @@
   const isChanging = $derived(
     running === "switchOn" || running === "switchOff",
   );
+  let place = $state<ModelPlace>(
+    first.reach === "private_network" ? "elsewhere" : "here",
+  );
   /** The programs of this computer; null while the office looks for them. */
   let found = $state.raw<ModelProgram[] | null>(null);
   /** The programs at the address that the person entered. */
   let entered = $state.raw<ModelProgram[]>([]);
   let address = $state("");
-  let picked = $state.raw<PickedModel | null>(
+  let lastPick = $state.raw<PickedModel | null>(
     first.address === null || first.model === null
       ? null
       : { address: first.address, model: first.model },
@@ -91,23 +108,21 @@
   );
   let isAsking = $state(false);
 
-  const enteredElsewhere = $derived(
-    entered.filter(
-      (program) => !found?.some((other) => other.address === program.address),
-    ),
+  /** The programs of the place that shows. */
+  const programs = $derived(place === "here" ? (found ?? []) : entered);
+  /** A model of the other place does not count; a single model needs no pick. */
+  const picked = $derived(
+    programOf(programs, lastPick) === null ? onlyModelOf(programs) : lastPick,
   );
-  const programs = $derived([...(found ?? []), ...enteredElsewhere]);
   const program = $derived(programOf(programs, picked));
-  const farAddress = $derived(
-    [program, ...enteredElsewhere].find(
-      (shown) => shown?.reach === "private_network",
-    )?.address ?? null,
-  );
+  const notice = $derived.by(() => {
+    const receiver =
+      program ?? programs.find(({ models }) => models.length > 0);
+    return receiver === undefined ? null : textsNotice(receiver);
+  });
   /** The refusal is about the address in the field, not about a found program. */
   const isFieldRefused = $derived(
-    refusal?.field === "address" &&
-      (refusal.request === "address" ||
-        enteredElsewhere.some(({ address }) => address === picked?.address)),
+    place === "elsewhere" && refusal?.field === "address",
   );
   const isPickedNow = $derived(
     current.enabled &&
@@ -125,7 +140,7 @@
     return result.kind === "done" ? result.answer : null;
   }
 
-  async function lookAgain(): Promise<void> {
+  async function look(): Promise<void> {
     found = null;
     const result = await controller.findPrograms();
     // The refusal of another request may have come while this one ran.
@@ -133,8 +148,12 @@
     if (result.kind === "refused" || isRefusalOfLook) show(result, "look");
     found = result.kind === "done" ? result.answer : [];
   }
+  /** The button stays enabled while the office looks, so it keeps the focus. */
+  function lookAgain(): void {
+    if (found !== null) void look();
+  }
   onMount(async () => {
-    await lookAgain();
+    await look();
     // An address that is none of the two default ones is offered again.
     const isFound = found?.some((shown) => shown.address === first.address);
     if (address === "" && isFound !== true) address = first.address ?? "";
@@ -176,6 +195,8 @@
 
   async function switchOn(): Promise<void> {
     if (picked === null || program === null) return;
+    // The pick stays when another answer changes the list.
+    lastPick = picked;
     const { address: chosenAddress } = picked;
     isAsking = false;
     const kept = await change(
@@ -193,54 +214,69 @@
   }
 
   function pick(next: PickedModel): void {
-    picked = next;
+    lastPick = next;
+    refusal = null;
+  }
+
+  function goTo(next: ModelPlace): void {
+    place = next;
     refusal = null;
   }
 </script>
 
-<Dialog title="Search by meaning" onclose={isChanging ? undefined : onclose}>
-  <p class="text-ui text-fg">
-    A model program that you run turns the entries and the searches of your
-    agents into numbers, so that an agent also finds an entry that says it in
-    other words.
-  </p>
-  {#if found === null}
-    <p role="status" class="text-ui text-mut">Looking for model programs</p>
-  {:else}
-    {#if found.length === 0}
-      <p class="text-ui text-fg">{NO_PROGRAM_TEXT}</p>
-    {/if}
-    {#each found as shown (shown.address)}
-      <ProgramModels
-        program={shown}
-        {picked}
-        groupName="{uid}-model"
-        onpick={pick}
-      />
-    {/each}
-    <div>
-      <Button
-        variant="secondary"
-        size="compact"
-        onclick={() => void lookAgain()}
-      >
-        Look again
-      </Button>
-    </div>
+{#snippet refusalText()}
+  {#if refusal !== null}
+    <FailureMessage
+      id={errorId}
+      lead={failureLead}
+      message={refusal.message}
+      isReportable={refusal.field === null}
+    />
   {/if}
+{/snippet}
 
+{#snippet modelQuestion()}
+  <h3 id={modelQuestionId} class="font-semibold">Which model?</h3>
+{/snippet}
+
+{#snippet modelsHere()}
+  <div class="flex items-center justify-between gap-3">
+    {@render modelQuestion()}
+    <Button
+      variant="secondary"
+      size="compact"
+      disabled={isBusy}
+      onclick={lookAgain}
+    >
+      Look again
+    </Button>
+  </div>
+  {#if found === null}
+    <p role="status" class="text-mut">Looking for model programs</p>
+  {:else if found.length === 0}
+    <p>{NO_PROGRAM_TEXT}</p>
+    <ol class="flex list-decimal flex-col gap-1 pl-5">
+      {#each PROGRAM_STEPS as step (step)}
+        <li>{step}</li>
+      {/each}
+    </ol>
+    <p class="text-xs text-mut">{OTHER_PROGRAMS_TEXT}</p>
+  {/if}
+{/snippet}
+
+{#snippet addressForm()}
   <form
-    class="flex flex-col gap-2 border-t border-hair pt-3"
+    class="mt-1 flex flex-col gap-2"
     onsubmit={(event) => {
       event.preventDefault();
       if (address.trim() !== "" && !isBusy) void showModels();
     }}
   >
     <TextField
-      label="Another address"
-      hint="On this computer or in your private network, such as http://192.168.1.20:11434."
+      label="Address of its model program"
+      hint="In your private network, such as http://192.168.1.20:11434."
       errorId={isFieldRefused ? errorId : undefined}
-      describedby={farAddress === null ? undefined : warningId}
+      describedby={notice === null ? undefined : noticeId}
       isMono
       bind:value={address}
       oninput={() => {
@@ -258,41 +294,69 @@
         </Button>
       {/snippet}
     </TextField>
-    {#if farAddress !== null}
-      <div
-        id={warningId}
-        class="flex flex-col gap-1 rounded-md border border-line p-3 text-ui [overflow-wrap:anywhere] text-fg"
-      >
-        {#each privateNetworkTexts(farAddress) as text (text)}
-          <p>{text}</p>
-        {/each}
-      </div>
-    {/if}
-    {#each enteredElsewhere as shown (shown.address)}
-      <ProgramModels
-        program={shown}
-        {picked}
-        groupName="{uid}-model"
-        onpick={pick}
-      />
-    {/each}
+    {#if isFieldRefused}{@render refusalText()}{/if}
   </form>
+{/snippet}
 
-  {#if program?.reach === "this_computer"}
-    <div class="flex flex-col gap-1 text-ui text-fg">
-      {#each THIS_COMPUTER_TEXTS as text (text)}
-        <p>{text}</p>
+<Dialog title="Search by meaning" onclose={isChanging ? undefined : onclose}>
+  <div class="flex flex-col gap-1 text-ui text-fg">
+    <p>{GAIN_TEXT}</p>
+    <ReadMore about="search by meaning"><p>{HOW_IT_WORKS_TEXT}</p></ReadMore>
+  </div>
+
+  <section class="flex flex-col gap-2 text-ui text-fg">
+    <h3 id={placeQuestionId} class="font-semibold">
+      Where does the model run?
+    </h3>
+    <div
+      role="radiogroup"
+      aria-labelledby={placeQuestionId}
+      class="grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-2"
+    >
+      {#each PLACES as { value, label } (value)}
+        <ChoiceRow
+          groupName={placeQuestionId}
+          checked={place === value}
+          onpick={() => goTo(value)}
+        >
+          {label}
+        </ChoiceRow>
       {/each}
     </div>
+    {#if place === "elsewhere"}{@render addressForm()}{/if}
+  </section>
+
+  {#if place === "here" || entered.length > 0}
+    <section class="flex min-w-0 flex-col gap-2 text-ui text-fg">
+      {#if place === "here"}
+        {@render modelsHere()}
+      {:else}
+        {@render modelQuestion()}
+      {/if}
+      <ModelList
+        {programs}
+        {picked}
+        labelledby={modelQuestionId}
+        onpick={pick}
+      />
+    </section>
   {/if}
-  {#if refusal !== null}
-    <FailureMessage
-      id={errorId}
-      lead={failureLead}
-      message={refusal.message}
-      isReportable={refusal.field === null}
-    />
+
+  {#if notice !== null}
+    <section
+      class="flex flex-col gap-1 rounded-md border border-line p-3 text-ui [overflow-wrap:anywhere] text-fg"
+    >
+      <h3 class="font-semibold">What happens with your texts</h3>
+      <p id={noticeId}>{notice.short}</p>
+      <ReadMore about="your texts">
+        {#each notice.details as detail (detail)}
+          <p>{detail}</p>
+        {/each}
+      </ReadMore>
+    </section>
   {/if}
+
+  {#if !isFieldRefused}{@render refusalText()}{/if}
   <p role="status" class="text-ui text-mut">
     {running === null ? "" : RUNNING_TEXTS[running]}
   </p>

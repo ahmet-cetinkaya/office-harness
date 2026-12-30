@@ -2,19 +2,26 @@
 
 import type {
   MeaningOverview,
+  ModelProgram,
   ProgramKind,
   UnavailableReason,
 } from "./meaning";
 
 export const HELP_TEXT =
   "Helps your agents find entries. Your own search finds by words.";
-/** Shows before the switch on for a program on this computer (0120/FR-009). */
-export const THIS_COMPUTER_TEXTS = [
-  "The texts go to the model program on this computer. What it does with them is set in that program.",
-  "While that program is not running, another program on this computer can take its place and receive these texts.",
+/** What the person gets, and how it works. */
+export const GAIN_TEXT =
+  "Your agents also find entries that say the same in other words.";
+export const HOW_IT_WORKS_TEXT =
+  "A model program that you run turns the entries and the searches of your agents into numbers, and the office compares them. Your own search still finds by words.";
+export const NO_PROGRAM_TEXT = "No model program was found on this computer.";
+/** The way to a program and its model (0120/FR-010). */
+export const PROGRAM_STEPS = [
+  'Install Ollama or LM Studio and start it. In LM Studio, also switch on "Start server" in the Developer tab.',
+  'Press "Look again". If the program has no model yet, you see here how to get one.',
 ];
-export const NO_PROGRAM_TEXT =
-  "No model program was found on this computer. Ollama, LM Studio, and other programs with the common embeddings interface work. You can also enter an address.";
+export const OTHER_PROGRAMS_TEXT =
+  'Other programs with the common embeddings interface work too. If yours has an address of its own, enter it under "Another computer".';
 export const LM_STUDIO_EMPTY_TEXT =
   "LM Studio holds no embedding model. Download one in LM Studio.";
 /** The command that gets the suggested model, and its size (0120 contract). */
@@ -35,6 +42,27 @@ export const privateNetworkTexts = (address: string): string[] => [
   `The texts of your memory entries and of your agents' searches go to ${address}. The connection is not encrypted: others in that network can read them.`,
   "They go to whatever computer has this address in the network you are in, so use it only in networks you trust.",
 ];
+
+/** Where the texts go in short, and what else to know (0120/FR-009). */
+export interface TextsNotice {
+  short: string;
+  details: string[];
+}
+
+export function textsNotice({ address, reach }: ModelProgram): TextsNotice {
+  if (reach === "private_network") {
+    const [short = "", ...details] = privateNetworkTexts(address);
+    return { short, details };
+  }
+  return {
+    short:
+      "The texts of your memory entries and of your agents' searches go to the model program on this computer.",
+    details: [
+      "What it does with them is set in that program.",
+      "While that program is not running, another program on this computer can take its place and receive these texts.",
+    ],
+  };
+}
 
 /** A size as the model programs tell it, such as "319 MB". */
 export const modelSizeText = (bytes: number): string =>

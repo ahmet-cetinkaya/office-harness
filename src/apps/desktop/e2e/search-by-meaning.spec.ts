@@ -31,7 +31,8 @@ const FAR_TEXTS = [
   "They go to whatever computer has this address in the network you are in, so use it only in networks you trust.",
 ];
 const HERE_TEXTS = [
-  "The texts go to the model program on this computer. What it does with them is set in that program.",
+  "The texts of your memory entries and of your agents' searches go to the model program on this computer.",
+  "What it does with them is set in that program.",
   "While that program is not running, another program on this computer can take its place and receive these texts.",
 ];
 
@@ -73,8 +74,14 @@ async function openDialog(
   await card(page).getByRole("button").click();
 }
 
+const place = (page: Page, name: string): Locator =>
+  dialog(page).getByRole("radio", { name, exact: true });
+const addressField = (page: Page): Locator =>
+  dialog(page).getByLabel("Address of its model program");
+
 async function showFarModels(page: Page): Promise<void> {
-  await dialog(page).getByLabel("Another address").fill(FAR);
+  await place(page, "Another computer").click();
+  await addressField(page).fill(FAR);
   await button(dialog(page), "Show models").click();
 }
 
@@ -112,9 +119,9 @@ test("another computer gets the texts only after the question (0120/FR-009)", as
   await expect(dialog(page)).toContainText("No model program was found");
   await showFarModels(page);
   await model(dialog(page)).click();
-  await expect(
-    dialog(page).getByLabel("Another address"),
-  ).toHaveAccessibleDescription(new RegExp(FAR_TEXTS[0]!.slice(0, 60)));
+  await expect(addressField(page)).toHaveAccessibleDescription(
+    new RegExp(FAR_TEXTS[0]!.slice(0, 60)),
+  );
 
   await button(dialog(page), "Switch on").click();
   for (const text of FAR_TEXTS)
@@ -206,11 +213,6 @@ test("a refused change lets the person close the dialog again (0120/FR-009)", as
   await model(dialog(page)).click();
   await button(dialog(page), "Switch on").click();
   await expect(dialog(page).getByRole("alert")).toBeVisible();
-  // The refusal is about the found program, not about the empty field.
-  await expect(dialog(page).getByLabel("Another address")).not.toHaveAttribute(
-    "aria-invalid",
-    "true",
-  );
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
 });
@@ -222,7 +224,7 @@ test("a late answer about another address than the typed one is dropped (0120, S
   await expect(dialog(page)).toContainText("No model program was found");
   await hold(page, "memory.meaning.models", FAR);
   await showFarModels(page);
-  const field = dialog(page).getByLabel("Another address");
+  const field = addressField(page);
   await field.fill("http://192.168.1.21:11434");
   await expect(button(dialog(page), "Show models")).toBeDisabled();
   await release(page);
@@ -241,8 +243,95 @@ test("the end of the look keeps the refusal of an address (0120, States)", async
   const alert = dialog(page).getByRole("alert");
   await expect(alert).toContainText("Refused: program_unreachable");
   await release(page);
-  await expect(dialog(page)).toContainText("No model program was found");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
   await expect(alert).toContainText("Refused: program_unreachable");
+  await place(page, "This computer").click();
+  await expect(dialog(page)).toContainText("No model program was found");
+});
+
+const SECOND_MODEL = "bge-m3";
+const TWO_MODELS: ModelProgram = {
+  ...OLLAMA,
+  models: [...OLLAMA.models, { name: SECOND_MODEL, size_bytes: 1_200_000_000 }],
+};
+
+test("a single model needs no pick, and two wait for one (0120/FR-008)", async ({
+  page,
+}) => {
+  await openDialog(page, { found: [OLLAMA] });
+  await expect(model(dialog(page))).toBeChecked();
+  await expect(button(dialog(page), "Switch on")).toBeEnabled();
+  await page.keyboard.press("Escape");
+
+  await page.reload();
+  await openDialog(page, { found: [TWO_MODELS] });
+  await expect(model(dialog(page))).not.toBeChecked();
+  await expect(button(dialog(page), "Switch on")).toBeDisabled();
+  // The whole row takes the press.
+  await dialog(page).getByText("1.2 GB").click();
+  await button(dialog(page), "Switch on").click();
+  await expect(card(page)).toContainText(`${SECOND_MODEL} at ${HERE}`);
+});
+
+test("only the chosen place shows, and only its model counts (0120/FR-008)", async ({
+  page,
+}) => {
+  await openDialog(page, { found: [OLLAMA], elsewhere: [FAR_OLLAMA] });
+  await expect(place(page, "This computer")).toBeChecked();
+  await expect(addressField(page)).toHaveCount(0);
+  await place(page, "Another computer").click();
+  await expect(model(dialog(page))).toHaveCount(0);
+  await expect(button(dialog(page), "Switch on")).toBeDisabled();
+  await expect(dialog(page)).not.toContainText("What happens with your texts");
+
+  await showFarModels(page);
+  await expect(dialog(page)).toContainText(FAR_TEXTS[0]!);
+  await place(page, "This computer").click();
+  await expect(dialog(page)).toContainText(HERE_TEXTS[0]!);
+  await expect(dialog(page)).not.toContainText(FAR);
+});
+
+test("the keyboard alone reaches another computer (0120, Accessibility)", async ({
+  page,
+}) => {
+  await openDialog(page, { elsewhere: [FAR_OLLAMA] });
+  await expect(place(page, "This computer")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(place(page, "Another computer")).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(addressField(page)).toBeFocused();
+  await page.keyboard.type(FAR);
+  await page.keyboard.press("Enter");
+  await expect(model(dialog(page))).toBeChecked();
+  const details = dialog(page).getByText(FAR_TEXTS[1]!);
+  await expect(details).toBeHidden();
+  await dialog(page).getByText("Read more about your texts").focus();
+  await page.keyboard.press("Enter");
+  await expect(details).toBeVisible();
+  await button(dialog(page), "Switch on").focus();
+  await page.keyboard.press("Enter");
+  await expect(question(page)).toBeVisible();
+});
+
+test("Look again keeps the focus while the office looks (0120, Accessibility)", async ({
+  page,
+}) => {
+  await openDialog(page);
+  await expect(dialog(page)).toContainText("No model program was found");
+  await hold(page, "memory.meaning.models");
+  const again = button(dialog(page), "Look again");
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toContainText("Looking for model programs");
+  await expect(again).toBeFocused();
+  await release(page);
+  await expect(dialog(page)).toContainText("No model program was found");
+  await expect(again).toBeFocused();
 });
 
 test("a model that its program names twice shows once (0120/FR-010)", async ({
@@ -259,7 +348,7 @@ test("an address without a program keeps what the person typed (0120, States)", 
 }) => {
   await openDialog(page);
   await showFarModels(page);
-  const field = dialog(page).getByLabel("Another address");
+  const field = addressField(page);
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(
     /Refused: program_unreachable/,

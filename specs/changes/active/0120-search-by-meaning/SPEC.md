@@ -88,9 +88,9 @@ This change builds on 0119, which changes 0100/FR-003 first.
 
 ### ADDED: part B
 
-- **FR-008** (B; US3): THE SYSTEM SHALL offer in the Settings view a card "Search by meaning" that shows as text whether it is off, ready, preparing with the number of entries done and the number of all, or on but searching by words with the reason, and the number of entries that could not be prepared WHERE there is one; that says "Helps your agents find entries. Your own search finds by words."; and a dialog that offers the models of the programs found at the two default addresses of this computer, a field for another address with an action that shows its models, the choice of one model, the switch on, and the switch off.
-- **FR-009** (B; US2): WHILE the picked address reaches the private network, THE SYSTEM SHALL show at the field "The texts of your memory entries and of your agents' searches go to <address>. The connection is not encrypted: others in that network can read them." and "They go to whatever computer has this address in the network you are in, so use it only in networks you trust.", and SHALL switch on only after a question with both sentences and the address that the person confirms; WHILE it reaches this computer, SHALL show, before the switch on, "The texts go to the model program on this computer. What it does with them is set in that program." and "While that program is not running, another program on this computer can take its place and receive these texts."
-- **FR-010** (B; US3): WHERE a found Ollama holds no model that can embed, THE SYSTEM SHALL show the one command that gets the model that the app suggests, with its size and a Copy action; WHERE a found LM Studio holds none, SHALL say that an embedding model is downloaded in LM Studio; WHERE no program is found, SHALL say which programs work and that the person can enter an address; and SHALL offer no download itself.
+- **FR-008** (B; US3): THE SYSTEM SHALL offer in the Settings view a card "Search by meaning" that shows as text whether it is off, ready, preparing with the number of entries done and the number of all, or on but searching by words with the reason, and the number of entries that could not be prepared WHERE there is one; that says "Helps your agents find entries. Your own search finds by words."; and a dialog that asks where the model runs, on this computer or on another one, and which model to use; that shows only the part of the chosen place: the models of the programs found at the two default addresses of this computer, or a field for an address with an action that shows its models; that counts only a model of the place that shows, and takes the only one that is offered without a pick; and that offers the switch on and the switch off.
+- **FR-009** (B; US2): WHILE the picked address reaches the private network, THE SYSTEM SHALL show under "What happens with your texts" the sentences "The texts of your memory entries and of your agents' searches go to <address>. The connection is not encrypted: others in that network can read them." and "They go to whatever computer has this address in the network you are in, so use it only in networks you trust.", the second one on request, and SHALL switch on only after a question with both sentences and the address that the person confirms; WHILE it reaches this computer, SHALL show there, before the switch on, "The texts of your memory entries and of your agents' searches go to the model program on this computer." and, on request, "What it does with them is set in that program." and "While that program is not running, another program on this computer can take its place and receive these texts."
+- **FR-010** (B; US3): WHERE a found Ollama holds no model that can embed, THE SYSTEM SHALL show the one command that gets the model that the app suggests, with its size and a Copy action; WHERE a found LM Studio holds none, SHALL say that an embedding model is downloaded in LM Studio; WHERE no program is found, SHALL say in steps how to get one, which programs work, and that one with an address of its own is entered under "Another computer"; and SHALL offer no download itself.
 
 ### MODIFIED
 
@@ -114,7 +114,7 @@ Each entry names only the clause that changes. The rest of the requirement stays
 
 ### Flow
 
-The person opens Settings, group "Agents", and presses "Set up" on the card "Search by meaning". The dialog shows what it found on this computer. The person picks a model and switches on. For a program on another computer, the person enters its address, presses "Show models", reads where the texts go, picks a model, switches on, and confirms. The card then shows the preparing and, when it is done, "Ready".
+The person opens Settings, group "Agents", and presses "Set up" on the card "Search by meaning". The dialog asks where the model runs, "This computer" first, and shows the models that it found there. The person picks one and switches on. For a program on another computer, the person chooses "Another computer", enters its address, presses "Show models", reads where the texts go, picks a model, switches on, and confirms. The card then shows the preparing and, when it is done, "Ready".
 
 ### States
 
@@ -122,7 +122,7 @@ The person opens Settings, group "Agents", and presses "Set up" on the card "Sea
 |---|---|---|
 | Off | "Off. Agents search by words." with "Set up" | FR-008 |
 | Looking for models | "Looking for model programs" in the dialog | FR-008 |
-| No program found | Which programs work, and the address field | FR-010 |
+| No program found | The steps to get one, and which programs work | FR-010 |
 | Program without an embedding model | The command with Copy, or the sentence for LM Studio | FR-010 |
 | Preparing | "Preparing 340 of 2,000. Searches use words until it is done." | FR-008 |
 | Ready | "Ready", the model, and the address | FR-008 |
@@ -134,7 +134,7 @@ The person opens Settings, group "Agents", and presses "Set up" on the card "Sea
 
 - The card, the dialog, and the question work with the keyboard alone and follow 0045 and 0033.
 - The state of the card is text. A change of the state is announced once, and the numbers of the preparing are not announced one by one.
-- The warning of FR-009 belongs to the address field, so a screen reader reads it with the field.
+- The first sentence of FR-009 belongs to the address field, so a screen reader reads it with the field. A sentence that shows on request is a "Read more" that the keyboard opens.
 
 ## Key entities
 
@@ -214,3 +214,4 @@ Each says today that office data stays on the machine. Each gets the exception: 
 ## Deviations
 
 - 2026-12-30: FR-005: said nothing about a locked store of the secrets → amended: no text goes out until the office can replace every stored value. After a start with a locked keyring, or when one secret cannot be opened, it would have sent an entry that holds such a value as it is. Found in the review of part A. Approved by delegated review, 2026-12-30.
+- 2026-12-30: FR-008, FR-009, FR-010, Flow, States, Accessibility: the dialog showed the programs of this computer and a free address one under the other, with every sentence about the texts in full → amended: two questions, only the part of the chosen place, and the first sentence about the texts with the others on request. The question before texts go to another computer keeps both sentences. The person asked for a form that is easier to understand. Approval: open.

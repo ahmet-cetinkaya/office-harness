@@ -56,6 +56,10 @@ export interface ModelProgram {
   models: OfferedModel[];
 }
 
+/** Where the person looks for a model: the programs that the office finds on
+ * this computer, or the address that the person enters. */
+export type ModelPlace = "here" | "elsewhere";
+
 /** One model of one program. */
 export interface PickedModel {
   address: string;
@@ -64,6 +68,16 @@ export interface PickedModel {
 
 export const isSamePick = (first: PickedModel | null, second: PickedModel) =>
   first?.address === second.address && first.model === second.model;
+
+/** The only model of these programs, or null when there is a choice or none. */
+export function onlyModelOf(
+  programs: readonly ModelProgram[],
+): PickedModel | null {
+  const offered = programs.flatMap(({ address, models }) =>
+    distinctModels(models).map(({ name }) => ({ address, model: name })),
+  );
+  return offered.length === 1 ? (offered[0] ?? null) : null;
+}
 
 /** The program of the model that the person picked, or null. */
 export const programOf = (
