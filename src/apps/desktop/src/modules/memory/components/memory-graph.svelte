@@ -3,7 +3,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import GraphSettings from "./graph-settings.svelte";
-  import { readGraphColors } from "../graph/graph-colors";
+  import { FORCED_COLORS, readGraphColors } from "../graph/graph-colors";
   import { GraphStage } from "../graph/graph-stage";
   import type { GraphStrengths } from "../models/graph-strengths";
   import type { GraphScene } from "../models/graph-scene";
@@ -86,13 +86,15 @@
     stage = started;
     const sizes = new ResizeObserver(measure);
     sizes.observe(frame);
-    const theme = new MutationObserver(() =>
-      started.recolor(readGraphColors(canvas)),
-    );
+    const recolor = () => started.recolor(readGraphColors(canvas));
+    const theme = new MutationObserver(recolor);
     theme.observe(document.documentElement, { attributes: true });
+    const forcedColors = matchMedia(FORCED_COLORS);
+    forcedColors.addEventListener("change", recolor);
     return () => {
       sizes.disconnect();
       theme.disconnect();
+      forcedColors.removeEventListener("change", recolor);
       started.end();
     };
   });
