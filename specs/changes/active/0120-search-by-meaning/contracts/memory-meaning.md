@@ -67,6 +67,10 @@ The answer is the one of `memory.meaning.get`. A refusal answers `invalid` with 
 | `answer_unusable` | The test text gives no usable vector (FR-007) |
 | `confirm_needed` | `confirmed_reach` is not the reach of the address |
 
+## The command of FR-010
+
+WHERE Ollama holds no model that can embed, the window shows `ollama pull embeddinggemma-2:270m`, with Copy, and the size text `about 300 MB`. The office runs no command.
+
 ## Event memory.meaning.changed
 
 Body: the answer of `memory.meaning.get`. Sent when the setting or the state changes, and while preparing at most once a second.
