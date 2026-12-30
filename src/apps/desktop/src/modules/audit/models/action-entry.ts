@@ -90,6 +90,9 @@ const ACTION_TEXT: Record<string, string> = {
   memory_proposal_approve_edited: "Edited and approved a memory proposal",
   memory_proposal_reject: "Rejected a memory proposal",
   memory_undo: "Undid the memory writes of an agent",
+  memory_meaning_on: "Switched search by meaning on",
+  memory_meaning_off: "Switched search by meaning off",
+  memory_meaning_change: "Changed search by meaning",
   private_files_not_hidden: "Started while agents can read the private files",
 };
 
@@ -142,6 +145,9 @@ const DETAIL_ACTIONS: readonly string[] = [
   "memory_proposal_approve_edited",
   "memory_proposal_reject",
   "memory_undo",
+  "memory_meaning_on",
+  "memory_meaning_off",
+  "memory_meaning_change",
 ];
 
 /**

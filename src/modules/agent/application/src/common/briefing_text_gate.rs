@@ -9,6 +9,10 @@ use kernel::TextRedactor;
 /// It must not wait for a person.
 pub trait SecretValuesSource: Send + Sync {
     fn learn_when_unknown(&self);
+
+    /// The names of the stored secrets whose value is not known now; `None`
+    /// when nobody can say it. It asks no keyring.
+    fn unknown_names(&self) -> Option<Vec<String>>;
 }
 
 /// The one gate of the briefing texts (0096 D1): the CEO guide, the system
@@ -50,6 +54,20 @@ impl BriefingTextGate {
     #[must_use]
     pub fn redactor(&self) -> &Arc<dyn TextRedactor> {
         &self.shared.redactor
+    }
+
+    /// The stored secrets that the redactor cannot replace now, by name;
+    /// `None` when nobody can say it.
+    #[must_use]
+    pub fn unknown_names(&self) -> Option<Vec<String>> {
+        self.shared.source.get()?.unknown_names()
+    }
+
+    /// Whether the redactor can replace every stored value now. A text that
+    /// leaves the office must not go out before (0120).
+    #[must_use]
+    pub fn knows_values(&self) -> bool {
+        self.unknown_names().is_some_and(|names| names.is_empty())
     }
 
     /// Holds the gate for a writer of a text.

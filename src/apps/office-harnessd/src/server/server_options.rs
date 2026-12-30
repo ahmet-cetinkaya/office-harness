@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::bridges::{PERSON_TYPING_PAUSE, ScheduleTime, WORK_BOUND_EXTRA};
+use crate::bridges::{MeaningOptions, PERSON_TYPING_PAUSE, ScheduleTime, WORK_BOUND_EXTRA};
 
 /// How many connections may be in the handshake at once. Each can buffer up
 /// to one maximum frame before it proves anything, so this bounds that memory.
@@ -66,6 +66,9 @@ pub struct ServerOptions {
     pub resume_check_period: Duration,
     /// How often the daily check of the memories looks; tests shorten it.
     pub memory_check_tick: Duration,
+    /// The usual addresses and the waits of the search by meaning; tests
+    /// change them. Borrowed, as the waits below.
+    pub meaning: &'static MeaningOptions,
     /// How often the idle sleep looks at the agents; tests shorten it.
     pub idle_sleep_tick: Duration,
     /// One minute of the idle time setting; tests shorten it so a 5-minute
@@ -92,8 +95,6 @@ pub struct ServerOptions {
     pub silent_status_channel_gives_up: bool,
     /// How long an open upload waits for its next part; tests shorten it.
     pub upload_idle_timeout: Duration,
-    /// How many uploads one connection may have open.
-    pub max_open_uploads: usize,
     /// How often the keep-awake loop looks; tests shorten it.
     pub keep_awake_tick: Duration,
     /// The waits after 0, 1, and 2 short runs; tests shorten them. Borrowed,
@@ -110,6 +111,7 @@ impl Default for ServerOptions {
             max_concurrent_handshakes: MAX_CONCURRENT_HANDSHAKES,
             resume_check_period: RESUME_CHECK_PERIOD,
             memory_check_tick: MEMORY_CHECK_TICK,
+            meaning: &MeaningOptions::USUAL,
             idle_sleep_tick: IDLE_SLEEP_TICK,
             idle_sleep_minute: IDLE_SLEEP_MINUTE,
             temp_tick: TEMP_TICK,
@@ -120,7 +122,6 @@ impl Default for ServerOptions {
             schedule_time: None,
             silent_status_channel_gives_up: cfg!(windows),
             upload_idle_timeout: UPLOAD_IDLE_TIMEOUT,
-            max_open_uploads: MAX_OPEN_UPLOADS,
             keep_awake_tick: KEEP_AWAKE_TICK,
             keep_awake_waits: &KEEP_AWAKE_WAITS,
             keep_awake_healthy_run: KEEP_AWAKE_HEALTHY_RUN,

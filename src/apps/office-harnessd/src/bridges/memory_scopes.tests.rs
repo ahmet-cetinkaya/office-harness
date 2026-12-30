@@ -5,7 +5,7 @@ use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::H
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use kernel::NoRedaction;
 use memory_application::services::{MemoryLock, PersonView};
-use memory_infrastructure::persistence::MemoryRepository;
+use memory_infrastructure::persistence::{MeaningRepository, MemoryRepository};
 
 use super::*;
 use crate::bootstrap::{migrate_all, open_log, prepare_folders};
@@ -35,8 +35,17 @@ fn left_after_sweep(damage: &str) -> usize {
     let store = Arc::new(MemoryRepository::new(connection.handle()));
     let log = open_log(&config).expect("log");
     let view = PersonView::new(store.clone(), MemoryLock::default(), Arc::new(NoRedaction));
+    let meaning = MeaningEntries::new(
+        store.clone(),
+        Arc::new(MeaningRepository::new(connection.handle())),
+        MemoryLock::default(),
+        Arc::new(NoRedaction),
+    );
     let scopes = MemoryScopes::new(
-        DeleteScopes::new(store, MemoryLock::default()),
+        (
+            DeleteScopes::new(store.clone(), MemoryLock::default()),
+            Arc::new(meaning),
+        ),
         Arc::new(tree),
         Arc::new(ProjectRepository::new(connection)),
         MemoryNews::new(Arc::new(view), EventHub::new(), log.clone()),

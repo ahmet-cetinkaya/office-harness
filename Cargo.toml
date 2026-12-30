@@ -27,6 +27,11 @@ rusqlite = { version = "=0.43.0", features = ["bundled"] }
 serde_json = "1"
 tokio = { version = "=1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+# The HTTP client of the search by meaning (0120): one connection for one request
+# to an address that the office checked. The versions are the ones axum brings.
+hyper = { version = "=1.12.0", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
+http-body-util = "=0.1.5"
 hmac = "=0.13.0"
 sha2 = "=0.11.1"
 hex = "0.4"
