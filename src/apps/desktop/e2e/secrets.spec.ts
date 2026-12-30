@@ -444,6 +444,8 @@ test.describe("the Secrets section", () => {
     test(`the view and each of its 6 dialogs have no serious violation in the ${scheme} theme (0049/SC-009)`, async ({
       page,
     }) => {
+      // Slow on a loaded machine: 7 accessibility scans.
+      test.slow();
       await page.emulateMedia({ colorScheme: scheme });
       const section = await openSecrets(page, {
         store: { state: "ready", custody: "os_keyring" },

@@ -395,13 +395,16 @@ test.describe("US2: the diff follows the agent", () => {
       .toBe(2);
   });
 
-  test("a part that does not show, or a tab that is hidden, loads nothing by itself", async ({
+  test("a part that does not show loads nothing by itself", async ({
     page,
   }) => {
     await openWorkspace(page);
     await page.waitForTimeout(QUIET_MS);
     expect(await countRequests(page, CHANGES_REQUEST)).toBe(0);
+  });
 
+  test("a tab that is hidden loads nothing by itself", async ({ page }) => {
+    await openWorkspace(page);
     await showChangesPart(page);
     await expect(page.getByText(UPDATED_LINE)).toBeVisible();
     await expect

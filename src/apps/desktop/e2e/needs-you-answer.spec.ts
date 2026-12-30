@@ -610,6 +610,8 @@ test.describe("the waiting list", () => {
 test("the Needs you section has no serious accessibility violation in each answer state", async ({
   page,
 }) => {
+  // Slow on a loaded machine: 7 accessibility scans.
+  test.slow();
   await openNeedsYou(page, {
     needsYou: [
       reportItem("Ada", 4 * SECOND_MS),

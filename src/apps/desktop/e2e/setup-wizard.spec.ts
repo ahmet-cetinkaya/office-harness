@@ -327,15 +327,14 @@ test.describe("SC-005: a return finds the same step and values, and nothing is m
   }
 });
 
-test("SC-006: Skip setup works on all 6 screens and starts nothing", async ({
-  page,
-}) => {
-  const made = { ceoId: "ceo" };
-  const steps = ["welcome", "cli", "ceo", "project", "look", "done"];
-  let shown = page;
-  for (const [index, step] of steps.entries()) {
+const STEPS = ["welcome", "cli", "ceo", "project", "look", "done"];
+for (const [index, step] of STEPS.entries()) {
+  const title = STEP_TITLES[index];
+  test(`SC-006: Skip setup works on the ${title} screen and starts nothing`, async ({
+    page,
+  }) => {
     await openWindow(
-      shown,
+      page,
       {
         agents: [agent("ceo", "Ada", "stopped")],
         hierarchy: {
@@ -344,24 +343,27 @@ test("SC-006: Skip setup works on all 6 screens and starts nothing", async ({
           unassigned: [],
         },
       },
-      { setupState: JSON.stringify({ state: "in_progress", step, made }) },
+      {
+        setupState: JSON.stringify({
+          state: "in_progress",
+          step,
+          made: { ceoId: "ceo" },
+        }),
+      },
     );
-    await expect(wizard(shown, STEP_TITLES[index])).toBeVisible();
-    await button(shown, "Skip setup").click();
-    await expect(wizard(shown)).toHaveCount(0);
-    expect((await keptState(shown)).state).toBe("skipped");
-    expect(await requestsOf(shown, "agent.start")).toEqual([]);
-    expect((await kept(shown)).agents).toHaveLength(1);
+    await expect(wizard(page, title)).toBeVisible();
+    await button(page, "Skip setup").click();
+    await expect(wizard(page)).toHaveCount(0);
+    expect((await keptState(page)).state).toBe("skipped");
+    expect(await requestsOf(page, "agent.start")).toEqual([]);
+    expect((await kept(page)).agents).toHaveLength(1);
 
-    shown = await startAgain(shown);
+    const shown = await startAgain(page);
     await expect(shown.locator("main").first()).toBeVisible();
     await shown.waitForTimeout(SAVE_WAIT_MS);
     await expect(wizard(shown)).toHaveCount(0);
-    const next = await shown.context().newPage();
-    await shown.close();
-    shown = next;
-  }
-});
+  });
+}
 
 test.describe("SC-007: the Setup guide card", () => {
   const cases = [

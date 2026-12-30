@@ -317,6 +317,8 @@ test("a failed read shows the reason and offers Try again", async ({
 test("the whole flow works by keyboard, the count is spoken near the limit, and every state passes the accessibility check", async ({
   page,
 }) => {
+  // Slow on a loaded machine: 6 accessibility scans.
+  test.slow();
   const card = await openCard(page);
   await expectNoSeriousViolations(page);
 

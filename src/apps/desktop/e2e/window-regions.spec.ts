@@ -434,20 +434,27 @@ test.describe("with agents", () => {
     ).toBeVisible();
   });
 
-  test("every region is axe clean: each of the 12 views and each of the 3 agent tabs", async ({
-    page,
-  }) => {
-    await page.getByRole("button", { name: /^Ada,/ }).click();
-    for (const tab of ["Terminal", "Details", "Settings"] as const) {
+  for (const tab of ["Terminal", "Details", "Settings"] as const) {
+    test(`every region is axe clean with the ${tab} tab of an agent`, async ({
+      page,
+    }) => {
+      await page.getByRole("button", { name: /^Ada,/ }).click();
       await openAgentTab(page, tab);
       await expectNoViolations(page);
-    }
-    for (const name of NAVIGATION_ORDER) {
+    });
+  }
+
+  for (const name of NAVIGATION_ORDER) {
+    test(`every region is axe clean in the ${name} view with an open agent`, async ({
+      page,
+    }) => {
+      await page.getByRole("button", { name: /^Ada,/ }).click();
+      await openAgentTab(page, "Settings");
       await navigationRow(page, name).click();
       await expect(shownView(page, name)).toBeVisible();
       await expectNoViolations(page);
-    }
-  });
+    });
+  }
 });
 
 test.describe("edge cases", () => {

@@ -168,6 +168,8 @@ for (const scheme of SCHEMES) {
     test("SC-002: the focus shortcut returns to the origin in 10 of 10 trials", async ({
       page,
     }) => {
+      // Slow on a loaded machine: 11 fresh windows.
+      test.slow();
       await openFresh(page);
       const nameOf = (id: string) =>
         AGENTS.find((candidate) => candidate.id === id)?.name ?? "";
@@ -259,10 +261,10 @@ for (const scheme of SCHEMES) {
       await expect(page.getByRole("main", { name: "Office" })).toBeVisible();
     });
 
-    test("SC-004: every width shows no sideways scroll and reaches 11 views and the agent region", async ({
-      page,
-    }) => {
-      for (const size of WIDTHS) {
+    for (const size of WIDTHS) {
+      test(`SC-004: ${size.width} px shows no sideways scroll and reaches every view and the agent region`, async ({
+        page,
+      }) => {
         await page.setViewportSize(size);
         await openFresh(page);
         for (const view of VIEWS) {
@@ -277,25 +279,38 @@ for (const scheme of SCHEMES) {
             document.documentElement.scrollWidth >
             document.documentElement.clientWidth,
         );
-        expect(isSideways, `${size.width} px`).toBe(false);
+        expect(isSideways).toBe(false);
         await desk(page, "agent-ada").click();
         await expect(agentRegion(page)).toBeVisible();
         await page.keyboard.press(FOCUS_SHORTCUT);
         await expect(desk(page, "agent-ada")).toBeFocused();
-      }
-    });
+      });
+    }
 
-    test("SC-005: axe finds no contrast violation in any view, and the focus mark is 2 px", async ({
+    for (const view of VIEWS) {
+      test(`SC-005: axe finds no contrast violation in the ${view} view`, async ({
+        page,
+      }) => {
+        await openFresh(page);
+        await openView(page, view);
+        await expectNoViolations(page);
+      });
+    }
+
+    test("SC-005: axe finds no contrast violation with an open agent and a tab for every view, and the focus mark is 2 px", async ({
       page,
     }) => {
       await openFresh(page);
-      for (const view of VIEWS) {
-        await openView(page, view);
-        await expectNoViolations(page);
-      }
+      for (const view of VIEWS) await openView(page, view);
       await openView(page, "Office");
       await desk(page, "agent-ada").click();
       await expect(terminalInput(page, "Ada")).toBeFocused();
+      // The tabs need more room than the bar has, so the scan sees its buttons.
+      for (const side of ["left", "right"]) {
+        await expect(
+          page.getByRole("button", { name: `Scroll views ${side}` }),
+        ).toBeVisible();
+      }
       await expectNoViolations(page);
 
       // F6 is a key, so the focus mark shows as it does for a keyboard user.
