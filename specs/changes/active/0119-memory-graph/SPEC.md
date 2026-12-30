@@ -8,7 +8,7 @@ capability: project-team-memory
 
 ## Intent
 
-The memory of projects and teams (0100, 0101) stands behind the tab of one project or one team, so few people find it, and nobody sees the memory of the whole office. This change gives it a screen of its own: a network graph of every project, team, and entry, with the list and the open entry on the same screen. An entry can name another one as `[[title]]` in its text, and the graph shows these links. Agents get two small helps: a search that finds the nearest entries when none has every word, and a reminder after a finished task.
+The memory of projects and teams (0100, 0101) stands behind the tab of one project or one team, so few people find it, and nobody sees the memory of the whole office. This change gives it a screen of its own: a network graph of every project, team, and entry, that moves with push and pull, with the list and the open entry on the same screen. An entry can name another one as `[[title]]` in its text, and the graph shows these links. Agents get two small helps: a search that finds the nearest entries when none has every word, and a reminder after a finished task.
 
 ## Parts
 
@@ -40,6 +40,7 @@ Their exact form is in the [contract](contracts/memory-graph.md). Part B works o
 | Graph | The network graph of the Memory view. |
 | Hub | The point of the graph that stands for one project or one team. |
 | Dot | The point of the graph that stands for one entry. |
+| Settle | Each line pulls the two points that it joins together, all points push each other away, and the graph moves until these forces balance. Then it rests: nothing in it moves. |
 | Waiting entry | A proposed entry, or an active entry with a proposed change or a removal proposal that waits for the person. |
 
 ## User stories
@@ -52,8 +53,9 @@ Their exact form is in the [contract](contracts/memory-graph.md). Part B works o
 
 - **S1:** Given an office with entries, When the person presses the Memory row, Then the graph shows each project and team as a hub and each entry as a dot at its hub, and the list holds the same entries.
 - **S2:** Given 2 proposals that wait, When the person looks at the Memory row, Then it says 2, and the waiting entries are marked in the graph and in the list.
-- **S3:** Given the open view, When an agent adds an entry to its team, Then its dot appears at the hub of the team, and the other dots stay in place.
+- **S3:** Given the open view, When an agent adds an entry to its team, Then its dot appears at the hub of the team, the dots around it move softly aside, and then the graph rests.
 - **S4:** Given an office without entries, When the view opens, Then it says what the memory is and offers Add entry.
+- **S5:** Given a graph at rest, When the person drags a dot, Then the dots that are joined to it follow, the others make room, and after the person lets go the graph rests again.
 
 ### US2: Entries lead to each other (Priority: P1)
 
@@ -105,12 +107,12 @@ Their exact form is in the [contract](contracts/memory-graph.md). Part B works o
 ### ADDED: part B
 
 - **FR-006** (B; US1): THE SYSTEM SHALL offer the middle view Memory with its own row in the navigation region, after Tasks, and its own view tab, under the rules of the other middle views (0031/FR-003, 0082, 0033/FR-004); SHALL show in the row, as text, the number of proposals that wait for the person in all projects and teams that are not archived, WHILE there is one; and SHALL show in the view the memory of the whole office, whatever the project choice of the window is.
-- **FR-007** (B; US1, US4): WHILE the Memory view shows, THE SYSTEM SHALL show the graph, the list, and, WHILE one is open, the entry, as one screen; SHALL list each active and each proposed entry in one row with its title, kind, memory, author, time, and marks as text, the newest change first; SHALL offer the choice of all memories, which is the first, or of one; WHILE one memory is chosen, SHALL offer everything that 0101 offers in the Memory tab of that project or team, with the archived and rejected entries behind the same switch and only in the list; whatever the choice is, SHALL offer Add entry, which asks for the memory WHILE none is chosen, and on an open entry each action of 0101/FR-002 and 0101/FR-003; and SHALL count a memory as seen (0101/FR-006) only WHEN the person chose it and its list has loaded, never because of the list, the graph, or an open entry of the whole office.
+- **FR-007** (B; US1, US4): WHILE the Memory view shows, THE SYSTEM SHALL show the graph or the list, as the person chooses with one action, the graph first; SHALL show beside it the open entry, or, WHILE none is open, each entry that waits, the newest entries, and those with the mark Needs a look (0101/FR-001), or the matches WHILE a search or a filter is set; SHALL list each active and each proposed entry in one row with its title, kind, memory, author, time, and marks as text, the newest change first; SHALL offer the choice of all memories, which is the first, or of one; WHILE one memory is chosen, SHALL offer everything that 0101 offers in the Memory tab of that project or team, with the archived and rejected entries behind the same switch and only in the list; whatever the choice is, SHALL offer Add entry, which asks for the memory WHILE none is chosen, and on an open entry each action of 0101/FR-002 and 0101/FR-003; and SHALL count a memory as seen (0101/FR-006) only WHEN the person chose it and its list has loaded, never because of the list, the graph, or an open entry of the whole office.
 - **FR-008** (B; US1, US2): THE SYSTEM SHALL draw in the graph one hub with its name for each project and each team that is not archived, also for one without entries; one dot for each active and each proposed entry, joined to the hub of its memory; a line from the hub of each team that has a project to the hub of that project; and one line without a direction between two entries WHERE at least one links to the other; SHALL draw a pinned entry larger than the others, and a waiting entry as a ring that is not filled; SHALL tell the four kinds apart by a shape or a sign, and a project from a team in the same way, never by color alone; and SHALL give each dot a name with its title, kind, memory, and marks as words.
-- **FR-009** (B; US3): THE SYSTEM SHALL offer in the Memory view one search and the filters for the kind, Waiting, Needs a look, Pinned, and the memory, which all hold together; SHALL show in the list only the entries that match, and SHALL dim or hide in the graph each entry that does not, so that both always show the same matches; SHALL say the number of matches and offer one action that clears the search and the filters; WHILE the pointer is on a dot, or keyboard focus is on the row of an entry in the list, SHALL show the name of its dot, light it and the entries that a line joins to it, and dim the rest; WHEN the person presses a dot, SHALL open the entry; and WHEN the person presses a hub, SHALL choose its memory.
+- **FR-009** (B; US3): THE SYSTEM SHALL offer in the Memory view one search and the filters for the kind, Waiting, Needs a look, Pinned, and the memory, which all hold together; SHALL show in the list only the entries that match, and SHALL dim or hide in the graph each entry that does not, so that both always show the same matches; SHALL say the number of matches and offer one action that clears the search and the filters; WHILE the pointer is on a dot, or keyboard focus is on the row of an entry beside the graph, SHALL show the name of its dot, light it and the entries that a line joins to it, and dim the rest; WHEN the person presses a dot, SHALL open the entry; and WHEN the person presses a hub, SHALL choose its memory.
 - **FR-010** (B; US2): WHILE an active entry is open in the Memory view, THE SYSTEM SHALL show each link with a target as its written words, as a control that opens the target; each link without a target as plain words with "No entry with this title"; and a link of the entry to itself and each link past the first 50 as plain words alone; SHALL list under the text "Links to" and "Linked from", each entry once with its title of now and its memory, as a control that opens it, and "and <k> more" for those past the 100 of FR-004; and SHALL show the brackets as they were written in an edit.
 - **FR-011** (B; US4): THE SYSTEM SHALL let the person zoom in, zoom out, move the graph, and choose "Show all" with the pointer, with buttons, and with the keyboard; SHALL make the graph itself one stop in the Tab order that Tab and Shift+Tab leave, with an accessible name and a text that gives the number of memories, entries, and links and says that the list holds the same entries; and SHALL offer everything that the graph tells or does also through the list, the search, the filters, and the open entry.
-- **FR-012** (B; US1): WHEN an entry, a link, a project, or a team comes, changes, or goes, THE SYSTEM SHALL show it in the open graph without an action of the person, SHALL keep the zoom, the place of the picture, and the open entry, and SHALL keep the other dots at their places within the limit of SC-009; WHEN the person goes to another view and back in the same window, SHALL keep the chosen memory, the search, the filters, and the open entry; WHEN the view or the app is closed and opened again and the office is the same, SHALL show the same picture at the same size of the graph; WHILE nothing changes and the person does nothing, and WHILE the window is hidden, SHALL draw no frame; and WHERE the system asks to reduce motion, SHALL show each change at once, with nothing that moves by itself.
+- **FR-012** (B; US1): WHEN an entry, a link, a project, or a team comes, changes, or goes, THE SYSTEM SHALL show it in the open graph without an action of the person, SHALL let the graph settle from the places that its points have, so that no point jumps, and SHALL keep the zoom, the place of the picture, and the open entry; WHILE the person drags a dot or a hub, SHALL keep it at the pointer and let the others follow and make room, and WHEN the person lets go, SHALL let the graph settle; SHALL open and choose nothing because of a drag, and store nothing of it; WHEN the person goes to another view and back in the same window, SHALL keep the choice of graph or list, the chosen memory, the search, the filters, and the open entry; WHILE the graph rests and the person does nothing, and WHILE the window is hidden, SHALL draw no frame; and WHERE the system asks to reduce motion, SHALL show the graph at rest at once after each change and each drag, with nothing that moves by itself.
 - **FR-013** (B; US4): WHILE the window is 960 CSS px wide or more, THE SYSTEM SHALL let the Memory view also take the place of the agent region; WHEN the person opens an agent by any route, SHALL show the agent region there again until the person opens an entry; and WHEN the person leaves the view, SHALL show the agent region as it was, which is no open of an agent. WHILE the view itself is less than 720 CSS px wide, SHALL show the list first, the graph behind one action, and an open entry in the place of both with Back. IF the graph cannot be drawn on this computer, THEN SHALL show the list alone with one line that says so. SHALL show each state of the table States.
 
 ### MODIFIED
@@ -148,14 +150,14 @@ Part B:
 
 ### Flow
 
-The person presses Memory in the navigation region. The screen shows the graph of the whole office and the list of its entries. A press on a dot or on a row opens the entry. From there a link in the text, "Links to", and "Linked from" lead on to other entries. The person can choose one memory and then has the checks, the review, the undo, and the export of that project or team. In the Organization view the Memory tab leads to the same place with its memory chosen.
+The person presses Memory in the navigation region. The screen shows the graph of the whole office and, beside it, what waits, what is new, and what needs a look. One action shows the list of all entries in the place of the graph. A press on a dot or on a row opens the entry. From there a link in the text, "Links to", and "Linked from" lead on to other entries. The person can choose one memory and then has the checks, the review, the undo, and the export of that project or team. In the Organization view the Memory tab leads to the same place with its memory chosen.
 
 ### States
 
 | State | What shows | Covered by |
 |---|---|---|
-| Loading | "Loading memory" in the place of the graph and the list | FR-013 |
-| Success | The graph and the list, or the open entry | FR-007, FR-008 |
+| Loading | "Loading memory" in the place of the graph or the list | FR-013 |
+| Success | The graph or the list, and beside it the open entry or what waits, is new, or needs a look | FR-007, FR-008 |
 | No entry in the office | One sentence that says what the memory is, that agents add what they learn, and that the person can add an entry, with Add entry | US1/S4 |
 | No project and no team | The same sentence, and that a memory belongs to a project or a team. Add entry is unavailable. | FR-013 |
 | No match | "No entry matches" with the action that clears the search and the filters | FR-009 |
@@ -173,7 +175,8 @@ The person presses Memory in the navigation region. The screen shows the graph o
 - Opening an entry moves the focus to its heading. Back returns it to the row of the entry, or to the next one when the entry left the list.
 - The number of matches and each result of an action are announced once. Entries that arrive are announced as a number, not one by one.
 - The view follows 0033 for contrast, focus, text size, and zoom, in the light and in the dark theme and in a forced-colors mode, with no sideways scrolling down to 360 CSS px.
-- **No design link yet:** the owner picks the look on a mockup. This spec fixes the content and the behavior, not where the parts of the screen stand.
+- A drag of a dot changes only the picture and tells nothing, so it needs no other way with the keyboard.
+- **Design:** the owner picked the look on a mockup on 2026-12-30, with the change that the graph moves with push and pull: the graph with its search and filters in the middle, and the open entry in the place of the agent region.
 
 ## Key entities
 
@@ -198,8 +201,8 @@ Part B:
 - **SC-006:** From the Office view, the person opens a waiting entry in any of 10 memories with at most 3 actions (10 of 10), and the number in the Memory row equals the number of proposals that wait. Opening the view changes the marks of 0 memories, and choosing one memory those of 1.
 - **SC-007:** With the graph unavailable and with the keyboard alone, a test does 15 of 15 actions: search, filter, open, follow a link, go back along "Linked from", add, edit, pin, confirm, archive, restore, approve, undo an agent, export, and start a review.
 - **SC-008:** For 10 pairs of a search and filters over 2,000 entries, the entries that the graph shows as matches are those of the list (10 of 10), one of them found by a word that stands only in the text, and each result shows within 1 second.
-- **SC-009:** With 10 memories of 200 entries each and 4,000 links, on the reference computer (0051/A8): the first picture shows within 2 seconds after the press on the Memory row (10 of 10); in 10 seconds of moving and zooming, 95 percent of the frames take 17 ms or less, measured in the app window as for 0051/SC-008; an entry that an agent adds shows within 2 seconds, and at least 95 percent of the other dots stay within 24 CSS px of their place at the same zoom; 10 seconds without a change draw 0 frames; and a second open of the same office puts every dot at the same place.
-- **SC-010:** With "reduce motion" on, 5 changes of the memory give 0 elements that move by themselves.
+- **SC-009:** With 10 memories of 200 entries each and 4,000 links, on the reference computer (0051/A8): the first picture shows within 2 seconds after the press on the Memory row (10 of 10); in 10 seconds of moving, zooming, and dragging a dot, 95 percent of the frames take 17 ms or less, measured in the app window as for 0051/SC-008; an entry that an agent adds shows within 2 seconds; after 5 of 5 added entries and 5 of 5 drags, the graph rests within 5 seconds, no point moves more than 24 CSS px between two frames while it settles, and the zoom, the place of the picture, and the open entry are as before; and 10 seconds at rest draw 0 frames.
+- **SC-010:** With "reduce motion" on, 5 changes of the memory and 5 drags give 0 elements that move by themselves.
 - **SC-011:** At widths of 1440, 1300, 960, and 360 CSS px and at 200% zoom, in both themes, an automated accessibility scan of the view, an open entry with links, and the empty state finds 0 serious or critical violations, and the window has 0 sideways scrolling and 0 clipped texts.
 
 ## Edge cases
@@ -216,6 +219,7 @@ Part B:
 | An entry changes from waiting to active. | Concurrent | Its links, and links to it, count from the approval on. A proposed change counts from its approval on; until then the current text counts. |
 | The open entry is archived or deleted in another window. | Concurrent | The entry says so, as in the Memory tab, and links to it have no target. |
 | The memory changes while the window reads it. | Concurrent | The window reads again, at most 5 times, and then shows the error with Try again, so that no picture mixes two moments. |
+| The memory changes while the person drags a dot. | Concurrent | The dot stays at the pointer. When its entry leaves the graph, the drag ends and the graph settles. |
 | An archived team is restored, or a project is deleted. | Concurrent | Its hub and its entries come or go within 2 seconds, and the choice goes back to all memories when its memory is gone. |
 | The office was imported. | Boundary | Links work by the titles of now. Earlier titles are not in the backup (0100/FR-008), so a link to an old title has no target. |
 | The text of an entry holds orders, HTML, or an address. | Unauthorized | It shows as plain text. Only a link of FR-001 becomes a control, and it opens only an entry. |
@@ -230,7 +234,7 @@ Part B:
 - **A1:** The Memory row stands after Tasks, because these rows are about the work, and the rows after them are about setting it up.
 - **A2:** A title of now wins over an earlier title, also when the earlier one is in the own memory of the entry. The person sees the titles of now, so a link goes where its words stand.
 - **A3:** "Had it last" means that this entry gave the title up later than the others.
-- **A4:** The Memory view takes the place of the agent region, as the detail of Needs you does (0107/FR-009), so that the graph, the list, and the entry have room in any look that the owner picks.
+- **A4:** The Memory view takes the place of the agent region, as the detail of Needs you does (0107/FR-009), so that the graph and the entry have room side by side, as in the look that the owner picked.
 - **A5:** The number in the Memory row counts proposals, as the memory line of 0101 does. An entry with two proposed changes counts twice there and is one dot.
 - **A6:** Archived and rejected entries show only WHILE one memory is chosen, because the reading of the whole office does not hold them.
 - **A7:** SC-009 counts 4,000 links, two for each entry. More links are drawn too, without a promised speed.
@@ -238,6 +242,7 @@ Part B:
 - **A9:** 0100/PB-7 fixes what an agent sees by 0100/FR-003 itself, so a change of that requirement is a change of the contract by its own rule. Requests, fields, ids, limits, and refusals stay, and PB-7 keeps its text.
 - **A10:** A continued session is the same session for FR-005 (0018/FR-007).
 - **A11:** The reminder does not look at the caps of 0100/FR-006. An agent whose proposals have reached a cap gets the line and then the refusal of the cap.
+- **A12:** The same office gives the same picture at the next open only as far as the forces do so. It is good to have and not promised, and a place that the person gave a dot is not kept over a close.
 
 ## Out of scope
 
