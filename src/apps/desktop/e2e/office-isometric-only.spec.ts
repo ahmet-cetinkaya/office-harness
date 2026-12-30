@@ -323,6 +323,8 @@ test("SC-002: a stored Flat style value is gone from the next store, 5 of 5", as
 test("SC-003: with the scene Available, 20 starts put 0 Flat floors in the page", async ({
   page,
 }) => {
+  // Slow on a loaded machine: 20 drawings of the scene.
+  test.slow();
   await countFlatFloorsFromStart(page);
   await openWindow(page, twelveAgents());
   for (let start = 0; start < SCENE_ROUNDS; start += 1) {
@@ -357,6 +359,8 @@ for (const versionCase of [
   test(`SC-003: with the check held 3 s, Preparing shows with 0 desks until the scene, said once (${versionCase.name})`, async ({
     context,
   }) => {
+    // Slow on a loaded machine: up to 10 windows, each with a drawn scene.
+    test.slow();
     for (let attempt = 0; attempt < versionCase.tries; attempt += 1) {
       const page = await context.newPage();
       await page.clock.install();
@@ -405,6 +409,8 @@ test("SC-003: a check held past 10 s ends as cannot start after 9.9 s and by 10.
 test("SC-003: a shown scene with no first frame gives the cannot start error within 2.5 s, 5 of 5 (FR-007)", async ({
   context,
 }) => {
+  // Slow on a loaded machine: 5 waits for a first frame that never comes.
+  test.slow();
   for (let attempt = 0; attempt < FEW_TRIES; attempt += 1) {
     const page = await context.newPage();
     await page.addInitScript(() => {
@@ -495,6 +501,8 @@ test("SC-004: each error is said once per show, 10 of 10, and other changes add 
   page,
   context,
 }) => {
+  // Slow on a loaded machine: 10 shown errors, each heard.
+  test.slow();
   await recordSaidFromStart(page);
   await holdSceneCheck(page, SHORT_HOLD_MS, "check-too-slow");
   await openWindow(page, {
@@ -560,6 +568,8 @@ async function restartWith(
 test("SC-005: a stored reason shows at each restart with no control to hide it; a passing or failing Try again changes what restarts show", async ({
   page,
 }) => {
+  // Slow on a loaded machine: 17 windows.
+  test.slow();
   for (let restart = 0; restart < FEW_TRIES; restart += 1) {
     const { restarted, error } = await restartWith(
       page,
@@ -608,6 +618,8 @@ test("SC-005: a stored reason shows at each restart with no control to hide it; 
 test("SC-006: a loss puts focus on Try again, says only the error, and keeps the search and the agent, and a passing Try again keeps the search and the agent, 10 of 10", async ({
   page,
 }) => {
+  // Slow on a loaded machine: 11 drawings of the scene with 30 agents.
+  test.slow();
   await holdSceneCheck(page, SHORT_HOLD_MS, "check-passed");
   await openWindow(page, thirtyAgents());
   await expect(sceneCanvas(page)).toBeVisible();

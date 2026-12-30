@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use agent_application::common::interfaces::SleepGate;
 use kernel::AgentId;
 use office_harnessd::bootstrap::LoginSetup;
+use office_harnessd::bridges::{NotHiddenReason, Protection};
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -172,6 +173,22 @@ impl Office {
             .agent
             .sleep_gate
             .blocking_reason_except_idle(AgentId::from_str(agent_id).expect("agent id"))
+    }
+
+    /// Waits until the office knows how the running session started. Until
+    /// then the shim of the session has its pid file in the hooks folder
+    /// (0080 D3), beside the files that a test counts there.
+    pub async fn wait_for_start_status(&self) {
+        let confinement = &self.serving.office.services.confinement;
+        let not_known_yet = Protection::NotHidden(NotHiddenReason::CheckTimedOut);
+        wait_for("the status of the start", || {
+            confinement
+                .running()
+                .iter()
+                .any(|(_, protection)| *protection != not_known_yet)
+                .then_some(())
+        })
+        .await;
     }
 
     pub async fn client(&self) -> Client {

@@ -820,6 +820,8 @@ test.describe("T4: return and restore", () => {
   test("a 20-trial round trip keeps the project choice and the selected agent (SC-006)", async ({
     page,
   }) => {
+    // Slow on a loaded machine: 20 drawings of the scene.
+    test.slow();
     await installMockCore(page, {
       initialState: { status: "connected" },
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },

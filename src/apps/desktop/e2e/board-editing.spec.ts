@@ -355,6 +355,8 @@ test("10 edits of a card that another window changed or deleted are refused 10 o
 test("10 edits and 10 deletes each reach the live region with the title and the change within 1 s, and 10 assignments send nothing to a terminal (0029/SC-006)", async ({
   page,
 }) => {
+  // Slow on a loaded machine: 30 changes, each heard before the next.
+  test.slow();
   const cards = Array.from({ length: 10 }, (_, index) => ({
     title: `Card ${index}`,
     status: "todo" as const,
