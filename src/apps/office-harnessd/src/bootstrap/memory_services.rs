@@ -5,6 +5,7 @@ use std::sync::Arc;
 use agent_application::common::briefing_text_gate::BriefingTextGate;
 use agent_application::common::interfaces::{AgentStore, ProjectStore};
 use agent_infrastructure::persistence::{ProjectRepository, SharedConnection};
+use audit_infrastructure::persistence::ActionRepository;
 use hierarchy_application::queries::tree::TreeQuery;
 use memory_application::common::interfaces::MemoryStore;
 use memory_application::services::{
@@ -17,7 +18,9 @@ use memory_presentation::{
 };
 
 use super::{ServerLog, StorageAlerts};
-use crate::bridges::{MemoryNews, MemoryReach, MemoryRefusals, MemoryReviews, MemoryScopes};
+use crate::bridges::{
+    MemoryNews, MemoryReach, MemoryRefusals, MemoryReminder, MemoryReviews, MemoryScopes,
+};
 use crate::server::EventHub;
 
 /// The memory of the projects and the teams (0100).
@@ -31,6 +34,7 @@ pub struct MemoryServices {
     pub checks: Arc<CheckScopes>,
     pub reach: Arc<MemoryReach>,
     pub reviews: Arc<MemoryReviews>,
+    pub reminder: Arc<MemoryReminder>,
     pub refusals: Arc<MemoryRefusals>,
     /// Runs before a change of a secret.
     pub replace_values: Arc<ReplaceValues>,
@@ -87,6 +91,10 @@ pub fn build_memory_services(
         news.clone(),
         log.clone(),
     ));
+    let reminder = Arc::new(MemoryReminder::new(
+        ActionRepository::new(connection.handle()),
+        Arc::clone(&reach),
+    ));
     MemoryServices {
         handlers: Arc::new(AgentMemoryHandlers::new(
             entries,
@@ -109,6 +117,7 @@ pub fn build_memory_services(
         checks,
         reach,
         reviews,
+        reminder,
         refusals: Arc::default(),
         replace_values: Arc::new(ReplaceValues::new(store, lock)),
         texts,

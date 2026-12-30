@@ -12,6 +12,7 @@ use super::person_json::content_json;
 use crate::handlers::{AgentCaller, NOT_AN_ORDER};
 
 const NO_MATCH: &str = "No entry matches";
+const NEAREST: &str = "No entry has every word. These have some of them.";
 
 pub(crate) fn found_json(found: &Found, caller: &AgentCaller) -> Value {
     let entries: Vec<Value> = found
@@ -32,6 +33,8 @@ pub(crate) fn found_json(found: &Found, caller: &AgentCaller) -> Value {
     let mut answer = json!({"note": NOT_AN_ORDER, "entries": entries, "more": found.more});
     if entries.is_empty() {
         answer["message"] = json!(NO_MATCH);
+    } else if found.is_nearest {
+        answer["message"] = json!(NEAREST);
     }
     answer
 }

@@ -43,7 +43,7 @@ pub use link_targets::{EarlierTitle, LinkTarget, LinkTargets};
 pub use links::{COUNTED_LINK_CAP, WrittenLink, counted_links};
 pub use memory_id::MemoryId;
 pub use memory_rule::{MemoryField, MemoryRule, UnknownWord};
-pub use query::{QUERY_MAX_CHARS, Query};
+pub use query::{QUERY_MAX_CHARS, Query, WordMatch};
 pub use replaced_text::{cut_to, free_title, replaced_content};
 pub use scope::{Scope, ScopeKind};
 pub use scope_news::{ListedEntry, ScopeNews};

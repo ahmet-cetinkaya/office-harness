@@ -343,3 +343,38 @@ fn replaced_words_change_nothing_else_of_an_entry() {
     );
     assert_eq!(repository.replace_words(&replace).expect("replace"), 0);
 }
+
+#[test]
+fn the_newest_action_and_the_own_details_leave_out_refusals_and_others() {
+    let repository = repository();
+    let (ada, ben) = (AgentId::generate(), AgentId::generate());
+    let add = |actor: AgentId, target: AgentId, action, result, detail: &str| {
+        let entry = ActionRecord {
+            actor: Actor::Agent(actor),
+            detail: Some(detail.to_owned()),
+            ..record(target, action, result)
+        };
+        repository.append(&entry).expect("append").id
+    };
+    let refused = || ActionResult::Failed("no".to_owned());
+    let first = add(ada, ben, ActionKind::Report, ActionResult::Ok, "done: a");
+    let write = add(ada, ada, ActionKind::MemoryEntryAdd, ActionResult::Ok, "t");
+    add(ada, ada, ActionKind::MemoryEntryAdd, refused(), "t");
+    add(ada, ada, ActionKind::Report, refused(), "done: b");
+    add(ben, ada, ActionKind::Report, ActionResult::Ok, "done: c");
+    let writes = [ActionKind::MemoryEntryReplace, ActionKind::MemoryEntryAdd];
+
+    assert_eq!(
+        repository.newest_of(ada, &writes).expect("read"),
+        Some(write)
+    );
+    assert_eq!(repository.newest_of(ben, &writes).expect("read"), None);
+    let has = |detail: &str, after| {
+        repository
+            .has_detail_by_after(ada, ActionKind::Report, after, |found| found == detail)
+            .expect("read")
+    };
+    assert!(has("done: a", 0));
+    assert!(!has("done: a", first));
+    assert!(!has("done: b", 0) && !has("done: c", 0));
+}

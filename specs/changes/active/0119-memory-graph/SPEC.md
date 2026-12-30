@@ -197,7 +197,7 @@ Part A:
 - **SC-002:** After the reading of an office with 20 links and the open of each linked entry, 0 texts, versions, states, and pins have changed, 0 memories count as seen, and an export of each memory holds the same files as before. Of 3 such requests of an agent (the reading, the search, one entry with its links), a CEO included, 3 are refused and recorded, and 0 titles are in the answers.
 - **SC-003:** For 10 searches of an agent, each with the words of one entry and one word that no entry has, 10 of 10 answers hold that entry and say that no entry has every word. The same 10 with a page mark find 0 entries, and 10 searches with an entry that has every word give the answers of before.
 - **SC-004:** The line of the reminder comes in 4 of 4 cases: a member, a lead, and a CEO without a memory write since the last `done` report, and an agent without an earlier `done` report and without a write in its session. It comes in 0 of 9 others: after an add, after a replace, after a removal proposal, after a proposal for a project, for a temp, for an agent without a project and a team, and for a `question`, a `blocked`, and an `info` report.
-- **SC-005:** Of the briefings of a lead, a member, a temp, and a CEO, 4 of 4 name the link in a memory part of at most 1,000 characters, and an update of the office to this change queues 0 briefing updates.
+- **SC-005:** Of the briefings of a lead, a member, a temp, and a CEO, 4 of 4 name the link in a memory part of at most 1,000 characters, and an update of the office to this change queues 0 briefing updates, except that a program that takes its briefing only as typed text gets one change note when its session goes on after the update.
 
 Part B:
 
@@ -265,3 +265,4 @@ This change ends the line "A list of the memory of the whole office in one place
 
 - 2026-12-30: SC-009: 95 percent of the frames take 17 ms or less → amended: at least 95 percent of the frames that the screen can show are drawn. The clock of the app window counts whole milliseconds, and an empty screen reads 16 and 17 already. Approved by delegated review, 2026-12-30.
 - 2026-12-30: FR-013: the view shows the list first below 720 CSS px → amended: below 560. In a window of 1100 px the view is 628 px wide, so the approved look with the graph would have opened as a list. Approved by delegated review, 2026-12-30.
+- 2026-12-30: SC-005: 0 briefing updates after the update of the office → amended: with one exception, one change note for a program that takes its briefing only as typed text. Each change of the briefing reaches such a program in this way when its session goes on. Approved by delegated review, 2026-12-30.
