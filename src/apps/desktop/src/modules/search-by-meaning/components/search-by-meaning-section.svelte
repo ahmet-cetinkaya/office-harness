@@ -68,30 +68,27 @@
       </Button>
     </div>
   {:else}
-    <div class="flex flex-col gap-1 text-ui">
-      <p class="font-medium text-fg">{stateText(overview)}</p>
-      {#if reason !== null}
-        <p class="[overflow-wrap:anywhere] text-fg">{reason}</p>
-      {/if}
-      {#if overview.enabled}
-        <p class="[overflow-wrap:anywhere] text-mut">
-          {overview.model} at {overview.address}
-        </p>
-      {/if}
-      {#if overview.failed > 0}
-        <p class="text-fg">{failedText(overview.failed)}</p>
-      {/if}
-    </div>
-    <div class="flex justify-end">
+    <div class="flex flex-wrap items-center justify-between gap-3 text-ui">
+      <p class="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere] text-mut">
+        <span class="font-medium text-fg">{stateText(overview)}</span>
+        {#if overview.enabled}
+          <span class="block">{overview.model} at {overview.address}</span>
+        {/if}
+      </p>
       <Button
-        variant="secondary"
-        size="compact"
+        variant={overview.enabled ? "secondary" : "primary"}
         onclick={() => (isDialogOpen = true)}
       >
         {overview.enabled ? "Change" : "Set up"}
         <span class="sr-only">search by meaning</span>
       </Button>
     </div>
+    {#if reason !== null}
+      <p class="text-ui [overflow-wrap:anywhere] text-fg">{reason}</p>
+    {/if}
+    {#if overview.failed > 0}
+      <p class="text-ui text-fg">{failedText(overview.failed)}</p>
+    {/if}
   {/if}
 </SettingsCard>
 

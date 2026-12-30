@@ -5,9 +5,11 @@ import type { MeaningOverview } from "./meaning";
 import {
   failedText,
   modelSizeText,
+  privateNetworkTexts,
   reasonText,
   spokenStateText,
   stateText,
+  textsNotice,
 } from "./meaning-text";
 
 const ON: MeaningOverview = {
@@ -62,6 +64,29 @@ describe("the texts of the search by meaning", () => {
     expect(spokenStateText({ ...ON, state: "ready" })).not.toBe(
       spokenStateText(ON),
     );
+  });
+
+  test("say where the texts go, and keep every warning (0120/FR-009)", () => {
+    const program = { program: "ollama" } as const;
+    const far = textsNotice({
+      ...program,
+      models: [],
+      address: "http://box:1",
+      reach: "private_network",
+    });
+    expect([far.short, ...far.details]).toEqual(
+      privateNetworkTexts("http://box:1"),
+    );
+    expect(far.short).toContain("not encrypted");
+    const here = textsNotice({
+      ...program,
+      models: [],
+      address: "http://127.0.0.1:1",
+      reach: "this_computer",
+    });
+    expect(here.short).toContain("on this computer");
+    expect(here.details.join(" ")).toContain("is set in that program");
+    expect(here.details.join(" ")).toContain("can take its place");
   });
 
   test("count entries and sizes", () => {
