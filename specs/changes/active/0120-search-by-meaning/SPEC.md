@@ -213,4 +213,4 @@ Each says today that office data stays on the machine. Each gets the exception: 
 
 ## Deviations
 
-- 2026-12-30: FR-005: said nothing about a locked store of the secrets → amended: no text goes out until the office can replace the values. After a start with a locked keyring the office knows no value, so it would have sent an entry that holds one as it is. Found in the review of part A.
+- 2026-12-30: FR-005: said nothing about a locked store of the secrets → amended: no text goes out until the office can replace the values. After a start with a locked keyring the office knows no value, so it would have sent an entry that holds one as it is. Found in the review of part A. Approved by delegated review, 2026-12-30.
