@@ -31,6 +31,7 @@ const NAVIGATION_ORDER = [
   "Organization",
   "Needs you",
   "Tasks",
+  "Memory",
   "Templates",
   "Temps",
   "Schedules",
@@ -376,7 +377,7 @@ test.describe("with agents", () => {
     }
   });
 
-  test("the navigation lists the 13 views in the fixed order, and the Office view shows at the start", async ({
+  test("the navigation lists the 11 views in the fixed order, and the Office view shows at the start", async ({
     page,
   }) => {
     const links = page

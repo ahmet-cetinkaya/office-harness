@@ -41,7 +41,9 @@
   import {
     clampAgentWidth,
     DEFAULT_AGENT_WIDTH,
+    DEFAULT_MEMORY_WIDTH,
     maxAgentWidth,
+    MIN_GRAPH_WIDTH,
     NAVIGATION_WIDTH,
   } from "./agent-width";
   import {
@@ -63,6 +65,7 @@
     CARD_PANEL_MIN_WINDOW,
     followLayoutMode,
     layoutModeNow,
+    MIN_REGION,
     type LayoutMode,
   } from "./layout-mode";
   import LiveAnnouncer from "./live-announcer.svelte";
@@ -94,11 +97,13 @@
     trays: TrayStore;
     actions: AgentActions;
     needsYouCount: number;
+    /** The memory proposals that wait for the person. */
+    memoryCount: number;
     /** The screen of the shown middle view, given the building it shows. */
     middle: Snippet<[Building]>;
     /** The open card page, which takes the agent region's place (0104). */
     cardPage?: Snippet | null;
-    /** The detail of the Needs you view, or null while it has none. */
+    /** The detail of the middle view, or null while it has none. */
     detail?: Snippet | null;
     /** A notice above every middle view, inside the main region. */
     banner?: Snippet;
@@ -119,6 +124,10 @@
   // The name shows until the core answers, and when it cannot.
   const MACHINE_NAME_FALLBACK = "This computer";
   const NO_PROJECT_TEXT = "no project";
+  const DETAIL_NAMES: Partial<Record<MiddleView, string>> = {
+    "needs-you": "Item detail",
+    memory: "Memory detail",
+  };
   const NEEDS_YOU_ITEM = "needs-you-item";
   const TRAYS_REMOVED_TEXT =
     "The reference tray of a deleted or archived agent was removed.";
@@ -130,6 +139,7 @@
     trays,
     actions,
     needsYouCount,
+    memoryCount,
     middle,
     cardPage = null,
     detail = null,
@@ -172,6 +182,7 @@
     organization: visibleAgents(office.agents, choice).length,
     agents: visibleAgents(office.agents, choice).length,
     "needs-you": needsYouCount,
+    ...(memoryCount > 0 ? { memory: memoryCount } : {}),
     notifications: unreadCount(notifications.rows),
   });
   const needsYouRows = $derived(
@@ -214,12 +225,31 @@
   const isOneRegion = $derived(layoutMode === "one");
   const shownRegion = $derived(windowStore.state.shownRegion);
 
+  // The detail of the middle view covers the agent region, which stays
+  // mounted under it, with its terminal and unsaved settings (0107/FR-009).
+  const isDetailCovering = $derived(
+    detail !== null &&
+      isDetailShown(windowStore.state) &&
+      (!isOneRegion || shownRegion === "agent"),
+  );
   // The agent region's width belongs to the window and is not stored (0033/A5).
   let windowWidth = $state(window.innerWidth);
   let requestedAgentWidth = $state(DEFAULT_AGENT_WIDTH);
+  let requestedMemoryWidth = $state(DEFAULT_MEMORY_WIDTH);
+  const isMemoryDetail = $derived(
+    isDetailCovering && windowStore.state.middleView === "memory",
+  );
   const sideBySideMode = $derived(layoutMode === "one" ? "icons" : layoutMode);
+  const minMiddleWidth = $derived(
+    isMemoryDetail ? MIN_GRAPH_WIDTH : MIN_REGION,
+  );
   const agentWidth = $derived(
-    clampAgentWidth(requestedAgentWidth, windowWidth, sideBySideMode),
+    clampAgentWidth(
+      isMemoryDetail ? requestedMemoryWidth : requestedAgentWidth,
+      windowWidth,
+      sideBySideMode,
+      minMiddleWidth,
+    ),
   );
   const columns = $derived(
     `${NAVIGATION_WIDTH[sideBySideMode]}px minmax(0, 1fr)`,
@@ -244,17 +274,10 @@
       ? `${beside} border-l`
       : `${beside} col-start-2 row-span-2 row-start-1 rounded-[10px] border`;
   });
-  // The detail of the Needs you view covers the agent region, which stays
-  // mounted under it, with its terminal and unsaved settings (0107/FR-009).
   $effect(() => {
     const hasDetail = detail !== null;
     untrack(() => windowStore.setHasDetail(hasDetail));
   });
-  const isDetailCovering = $derived(
-    detail !== null &&
-      isDetailShown(windowStore.state) &&
-      (!isOneRegion || shownRegion === "agent"),
-  );
   const isAgentShownAlone = $derived(shownRegion === "agent" && !isCardShown);
 
   // The selected agent's part switch shows in the top bar, above the agent
@@ -697,7 +720,9 @@
       role={agentRegionRole}
       data-region="agent"
       tabindex="-1"
-      aria-label={isDetailCovering ? "Item detail" : "Agent"}
+      aria-label={isDetailCovering
+        ? DETAIL_NAMES[windowStore.state.middleView]
+        : "Agent"}
       class={isCardShown
         ? "hidden"
         : isOneRegion
@@ -720,8 +745,11 @@
       {#if !isOneRegion}
         <Separator
           value={agentWidth}
-          max={maxAgentWidth(windowWidth, sideBySideMode)}
-          onchange={(width) => (requestedAgentWidth = width)}
+          max={maxAgentWidth(windowWidth, sideBySideMode, minMiddleWidth)}
+          onchange={(width) => {
+            if (isMemoryDetail) requestedMemoryWidth = width;
+            else requestedAgentWidth = width;
+          }}
         />
       {/if}
       {#if isDetailCovering}

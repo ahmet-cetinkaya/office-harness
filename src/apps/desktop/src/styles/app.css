@@ -45,6 +45,10 @@
   --color-term-dim: var(--term-dim);
   --color-plate: var(--plate);
   --color-plate-line: var(--plate-line);
+  --color-kind-fact: var(--kind-fact);
+  --color-kind-decision: var(--kind-decision);
+  --color-kind-how-to: var(--kind-how-to);
+  --color-kind-warning: var(--kind-warning);
   --color-floor: var(--floor);
   --color-tile: var(--tile);
   --color-carpet: var(--carpet);

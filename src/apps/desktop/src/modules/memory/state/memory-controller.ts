@@ -2,6 +2,7 @@
 
 import type { CoreClient, ServerEvent } from "../../../core/api";
 import type { MemoryScope, NewsByScope } from "../models/memory-scope";
+import { createMemoryViewController } from "./memory-view-controller";
 import { createMemoryService } from "../services/memory-service";
 import {
   createMemoryTabController,
@@ -26,9 +27,12 @@ export const NO_NEWS: NewsByScope = new Map();
  */
 export function createMemoryController(client: CoreClient) {
   const service = createMemoryService(client);
+  const view = createMemoryViewController(service);
   let snapshot: NewsByScope = NO_NEWS;
   const listeners = new Set<(snapshot: NewsByScope) => void>();
   const openTabs = new Set<MemoryTabController>();
+  /** Nothing reads the whole office before the Memory view shows once. */
+  let isViewUsed = false;
   // Reads can overlap; only the newest one may publish.
   let newestRead = 0;
 
@@ -47,10 +51,18 @@ export function createMemoryController(client: CoreClient) {
   function handleEvent(event: ServerEvent): void {
     if (NEWS_EVENTS.includes(event.type)) void load();
     for (const tab of openTabs) tab.handleEvent(event);
+    if (isViewUsed) view.handleEvent(event);
   }
 
   return {
     load,
+    /** The state of the Memory view, one for each window, so that its choices
+     * stay while another view shows (0119/FR-012). */
+    view,
+    loadView(): Promise<void> {
+      isViewUsed = true;
+      return view.load();
+    },
     watch: async (): Promise<void> => {
       try {
         await client.watchEvents(handleEvent);

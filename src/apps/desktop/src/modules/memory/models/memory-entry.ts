@@ -6,6 +6,7 @@ import type {
   MemoryAuthor,
   MemoryFlag,
 } from "./memory-item";
+import type { MemoryScope } from "./memory-scope";
 
 /** What a person or an agent writes in an entry. */
 export interface EntryContent {
@@ -53,8 +54,32 @@ export interface EntryHead extends EntryContent {
   last_read_at: number | null;
 }
 
+/** Another entry of the office, as a link shows it. */
+export interface LinkedEntry {
+  entry_id: string;
+  title: string;
+  scope: MemoryScope;
+}
+
+/** A `[[title]]` in the text of an entry (0119 contract). */
+export interface EntryLink {
+  /** The words between the brackets, exactly as the text has them. */
+  written: string;
+  /** The entry links to itself. */
+  is_self: boolean;
+  /** Null when no active entry has this title. */
+  target: LinkedEntry | null;
+}
+
+export interface EntryLinks {
+  links: EntryLink[];
+  linked_from: LinkedEntry[];
+  /** How many more entries link to this one. */
+  linked_from_more: number;
+}
+
 /** One entry with everything that the page of the entry shows. */
-export interface MemoryEntry extends EntryHead {
+export interface MemoryEntry extends EntryHead, EntryLinks {
   /** Newest version first. */
   versions: EntryVersion[];
   /** Oldest proposal first, so that the first asked is the first decided. */
@@ -65,13 +90,17 @@ export interface MemoryEntry extends EntryHead {
 
 /** Puts an entry together from its first page and the parts of all pages. */
 export function entryOf(
-  head: EntryHead,
+  head: EntryHead & Partial<EntryLinks>,
   parts: readonly EntryPart[],
 ): MemoryEntry {
   const proposals = parts
     .filter((part) => part.part_kind === "proposal")
     .sort((first, second) => first.made_at - second.made_at);
   return {
+    // An office from before the links sends none.
+    links: [],
+    linked_from: [],
+    linked_from_more: 0,
     ...head,
     versions: parts
       .filter((part) => part.part_kind === "version")

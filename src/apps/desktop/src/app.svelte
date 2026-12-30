@@ -15,6 +15,13 @@
     VersionMismatchView,
   } from "./core/connection";
   import { AboutView } from "./modules/about";
+  import {
+    memoryPlaces,
+    MemorySide,
+    MemoryView,
+    NO_NEWS,
+    waitingIn,
+  } from "./modules/memory";
   import { LoginStartPanel, NotAuthorizedView } from "./modules/access";
   import {
     createPanelStore,
@@ -70,6 +77,7 @@
     INITIAL_HIERARCHY,
   } from "./modules/hierarchy";
   import { commandsOf, TemplatesView } from "./modules/template";
+  import { hasRoomBesideGraph } from "./shell/agent-width";
   import { createAgentActions } from "./shell/agent-actions";
   import { whenWindowFocused } from "./shell/when-window-focused";
   import { refuseFileDrag, refuseFileDrop } from "./shell/file-drop-guard";
@@ -510,6 +518,29 @@
     void tick().then(() => middleHeading()?.focus());
   }
 
+  // The graph and what stands beside it live in two regions (0119/FR-013).
+  let memoryNews = $state.raw(NO_NEWS);
+  $effect(() => panel.memory.subscribe((next) => (memoryNews = next)));
+  const places = $derived(
+    memoryPlaces(panel.office.snapshot.projects, treeSnapshot.tree.teams),
+  );
+  const memoryCount = $derived(waitingIn(places, memoryNews));
+  let pointedEntryId = $state<string | null>(null);
+  const isMemoryShown = $derived(
+    windowStore.state.middleView === "memory" &&
+      windowStore.state.shownFileTab === null,
+  );
+  $effect(() => {
+    if (!isMemoryShown) return;
+    untrack(() => {
+      if (hasMemorySide) windowStore.showDetail();
+    });
+  });
+  let windowWidth = $state(window.innerWidth);
+  const hasMemorySide = $derived(
+    hasRoomBesideGraph(windowWidth, windowStore.state.layoutMode),
+  );
+
   // Requests that wait for a decision count too (0107/SC-007).
   const needsYouCount = $derived(needsYouEntries.length);
   // The window starts without a count, so a first count of 0 sends nothing.
@@ -613,6 +644,22 @@
   />
 {/snippet}
 
+{#snippet agentFace(agentId: string)}
+  {@const agent = panel.office.snapshot.agents.find(
+    (known) => known.id === agentId,
+  )}
+  {#if agent !== undefined}{@render character(agent)}{/if}
+{/snippet}
+
+{#snippet memorySide()}
+  <MemorySide
+    memory={panel.memory}
+    {places}
+    onpoint={(entryId) => (pointedEntryId = entryId)}
+    onback={null}
+  />
+{/snippet}
+
 {#snippet middle(building: Building)}
   {#if boardSnapshot.notice !== null}
     <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
@@ -682,6 +729,17 @@
       {choiceChangeText}
       oncardpage={(page) => (cardPage = page)}
     />
+  {:else if shownView === "memory"}
+    <MemoryView
+      memory={panel.memory}
+      {places}
+      arePlacesKnown={panel.office.snapshot.phase === "ready" &&
+        treeSnapshot.phase === "ready"}
+      pointedKey={pointedEntryId}
+      hasSide={hasMemorySide}
+      face={agentFace}
+      onshowside={windowStore.showDetail}
+    />
   {:else if shownView === "needs-you"}
     <NeedsYouView
       entries={needsYouEntries}
@@ -722,9 +780,14 @@
     {trays}
     {actions}
     {needsYouCount}
+    {memoryCount}
     {middle}
     {cardPage}
-    detail={hasNeedsYouDetail ? needsYouDetail : null}
+    detail={isMemoryShown && hasMemorySide
+      ? memorySide
+      : hasNeedsYouDetail
+        ? needsYouDetail
+        : null}
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
@@ -793,7 +856,11 @@
     count={boardSnapshot.announcementCount}
   />
 {/if}
-<svelte:window ondragover={refuseFileDrag} ondrop={refuseFileDrop} />
+<svelte:window
+  bind:innerWidth={windowWidth}
+  ondragover={refuseFileDrag}
+  ondrop={refuseFileDrop}
+/>
 <!-- Outside the window and the connection states, so that it can ask from
   every view and without a connection (0104/FR-010). -->
 <CardLeaveQuestion

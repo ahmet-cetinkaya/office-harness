@@ -56,6 +56,12 @@
   let needsYouSnapshot = $state(INITIAL_NEEDS_YOU);
   $effect(() => store.needsYou.subscribe((next) => (needsYouSnapshot = next)));
 
+  async function openMemoryView(): Promise<void> {
+    windowStore.openView("memory");
+    await tick();
+    focusMiddleHeading();
+  }
+
   const office = $derived(store.office.snapshot);
   let root = $state<HTMLElement | null>(null);
 
@@ -160,6 +166,7 @@
         needsYouItems={needsYouSnapshot.items}
         isOneRegion={windowStore.state.layoutMode === "one"}
         onselectplace={(next) => windowStore.selectPlace(next)}
+        onopenmemory={() => void openMemoryView()}
       />
     {/key}
   {:else if view.kind === "selected"}

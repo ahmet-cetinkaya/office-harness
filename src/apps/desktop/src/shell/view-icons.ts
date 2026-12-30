@@ -15,6 +15,9 @@ export const VIEW_ICON_PATHS: Record<MiddleView, string> = {
   "needs-you": "M5 14v-4.5a5 5 0 0 1 10 0V14l1.5 2h-13zM8.5 18h3",
   tasks:
     "M3.5 3h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 3h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14.5 3h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+  // Three points that lines join, as in the graph of the view.
+  memory:
+    "M7 5a2.2 2.2 0 1 1-4.4 0A2.2 2.2 0 0 1 7 5zM17.4 8a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0zM10.2 15.5a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 0 1 4.4 0zM7 5.6l6.1 1.8M5.4 7.1l2 6.3M13.6 9.6l-4.2 4.3",
   templates:
     "M4.5 3h6A1.5 1.5 0 0 1 12 4.5v8a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 12.5v-8A1.5 1.5 0 0 1 4.5 3zM8 17h8V7",
   temps: "M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 6v4.2l2.5 1.6",

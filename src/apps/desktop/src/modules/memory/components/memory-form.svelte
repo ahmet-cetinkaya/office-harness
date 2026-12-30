@@ -8,6 +8,7 @@
   import type { EntryContent } from "../models/memory-entry";
   import type { EntryKind } from "../models/memory-item";
   import { KIND_OPTIONS } from "../models/memory-text";
+  import { isSameContent } from "../models/typed-entry";
   import type { ActionResult } from "../state/memory-tab-controller";
 
   interface Props {
@@ -20,16 +21,29 @@
     save: (content: EntryContent) => Promise<ActionResult>;
     onsaved: () => void;
     oncancel: () => void;
+    /** What the person typed before the form showed again. */
+    typed?: EntryContent | null;
+    /** The fields hold something else than at first, or no longer (null). */
+    ontyped?: (content: EntryContent | null) => void;
   }
 
-  let { heading, initial, current, saveLabel, save, onsaved, oncancel }: Props =
-    $props();
+  let {
+    heading,
+    initial,
+    current,
+    saveLabel,
+    save,
+    onsaved,
+    oncancel,
+    typed = null,
+    ontyped,
+  }: Props = $props();
 
   const uid = $props.id();
   const headingId = `${uid}-heading`;
   const errorId = `${uid}-error`;
 
-  const first = untrack(() => initial);
+  const first = untrack(() => typed ?? initial);
   let title = $state(first.title);
   let text = $state(first.text);
   let kind = $state<string>(first.kind);
@@ -39,18 +53,24 @@
     null,
   );
 
+  const content = $derived<EntryContent>({
+    title,
+    text,
+    kind: kind as EntryKind,
+    source: source.trim() === "" ? null : source,
+  });
+  $effect(() => {
+    const changed = isSameContent(content, initial) ? null : content;
+    untrack(() => ontyped?.(changed));
+  });
+
   const errorIdOf = (field: string) =>
     refusal?.field === field ? errorId : undefined;
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     isSaving = true;
-    const result = await save({
-      title,
-      text,
-      kind: kind as EntryKind,
-      source: source.trim() === "" ? null : source,
-    });
+    const result = await save(content);
     isSaving = false;
     if (result.kind === "done") onsaved();
     else refusal = result;

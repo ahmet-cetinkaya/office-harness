@@ -4742,7 +4742,12 @@ export async function installMockCore(
         kind.startsWith("memory.") &&
         !kind.startsWith("memory.delete_question.")
       ) {
-        return window.__mockMemory?.answer(kind, fields) ?? { scopes: [] };
+        return (
+          window.__mockMemory?.answer(kind, fields) ??
+          (kind === "memory.graph"
+            ? { revision: "1", next: null, entries: [] }
+            : { scopes: [] })
+        );
       }
       switch (kind) {
         case "office.protection":
