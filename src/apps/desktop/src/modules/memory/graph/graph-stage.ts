@@ -292,14 +292,13 @@ export class GraphStage {
 
   #askForSteps(now: number): void {
     if (this.#askedAt !== null || this.#options.isStill()) return;
-    const due =
-      this.#lastStep === null
-        ? 1
-        : Math.round((now - this.#lastStep) / STEP_MS);
+    this.#lastStep ??= now - STEP_MS;
+    const due = Math.round((now - this.#lastStep) / STEP_MS);
     if (due === 0) return;
     const count = Math.min(MOST_STEPS, due);
     const missed = Math.min(MOST_MISSED_STEPS, due - count);
-    this.#lastStep = now;
+    // Not `now`: the rest of the time counts for the next step.
+    this.#lastStep += due * STEP_MS;
     this.#holdPointed();
     this.#order({ kind: "step", count, missed });
     this.#askedAt = this.#heatSerial;
