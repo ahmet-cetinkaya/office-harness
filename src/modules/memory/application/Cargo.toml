@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 kernel = { path = "../../../kernel" }
 memory-domain = { path = "../domain" }
+# The mark of a text that was sent to a model (0120).
+sha2.workspace = true
 thiserror.workspace = true
 
 [lints]

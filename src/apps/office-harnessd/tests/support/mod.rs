@@ -15,6 +15,7 @@ pub mod hook_client;
 pub mod kept_lab;
 pub mod lead;
 pub mod memory_office;
+pub mod model_program;
 pub mod office_client;
 pub mod running_office;
 pub mod scratch_office;

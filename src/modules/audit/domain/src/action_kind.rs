@@ -158,10 +158,18 @@ pub enum ActionKind {
     MemoryUndo,
     /// An agent asked the person to remove an entry (0101/FR-007).
     MemoryRemovalPropose,
+    /// The person switched the search by meaning on; the detail holds the
+    /// model and its address (0120).
+    MemoryMeaningOn,
+    /// The person switched the search by meaning off (0120).
+    MemoryMeaningOff,
+    /// The person changed the model or its address, or confirmed it again
+    /// (0120).
+    MemoryMeaningChange,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 72] = [
+    pub const ALL: [Self; 75] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -234,6 +242,9 @@ impl ActionKind {
         Self::MemoryProposalReject,
         Self::MemoryUndo,
         Self::MemoryRemovalPropose,
+        Self::MemoryMeaningOn,
+        Self::MemoryMeaningOff,
+        Self::MemoryMeaningChange,
     ];
 
     /// The stored and wire name.
@@ -312,6 +323,9 @@ impl ActionKind {
             Self::MemoryProposalReject => "memory_proposal_reject",
             Self::MemoryUndo => "memory_undo",
             Self::MemoryRemovalPropose => "memory_removal_propose",
+            Self::MemoryMeaningOn => "memory_meaning_on",
+            Self::MemoryMeaningOff => "memory_meaning_off",
+            Self::MemoryMeaningChange => "memory_meaning_change",
         }
     }
 }

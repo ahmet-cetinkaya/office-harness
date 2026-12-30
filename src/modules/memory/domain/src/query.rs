@@ -9,6 +9,7 @@ pub const QUERY_MAX_CHARS: usize = 200;
 /// with no word matches every entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Query {
+    text: String,
     words: Vec<String>,
 }
 
@@ -36,7 +37,21 @@ impl Query {
                 words.push(word);
             }
         }
-        Ok(Self { words })
+        Ok(Self {
+            text: text.to_owned(),
+            words,
+        })
+    }
+
+    /// The query as the agent wrote it.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    #[must_use]
+    pub const fn has_words(&self) -> bool {
+        !self.words.is_empty()
     }
 
     #[must_use]

@@ -31,6 +31,8 @@ mod keep_awake_ends;
 mod keep_awake_rules;
 mod keep_awake_run;
 mod keep_awake_state;
+mod meaning_requests;
+mod meaning_run;
 mod memory_check_run;
 mod memory_requests;
 mod memory_review_run;

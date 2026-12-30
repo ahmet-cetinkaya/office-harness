@@ -14,7 +14,7 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::event_hub::EventHub;
-use super::server_options::ServerOptions;
+use super::server_options::{MAX_OPEN_UPLOADS, ServerOptions};
 use super::upload_registry::ConnectionUploads;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::bridges::{DataFolderGuard, WorkingFolder, open_agent_file};
@@ -98,7 +98,7 @@ impl BoardGateway {
         ConnectionUploads::new(
             Arc::clone(&self.files),
             self.log.clone(),
-            options.max_open_uploads,
+            MAX_OPEN_UPLOADS,
             options.upload_idle_timeout,
         )
     }

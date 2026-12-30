@@ -3,6 +3,7 @@
 mod check_scopes;
 mod delete_scopes;
 mod entry_rules;
+mod meaning_entries;
 mod memory_lock;
 mod office_view;
 mod open_reviews;
@@ -17,6 +18,7 @@ mod undo_agent;
 
 pub use check_scopes::{CheckScopes, SourceFolder, SourceLook};
 pub use delete_scopes::{DeleteFault, DeleteQuestion, DeleteScopes};
+pub use meaning_entries::{EntryToPrepare, MeaningEntries, MeaningProgress};
 pub use memory_lock::MemoryLock;
 pub use office_view::{
     EntryLinks, LINKED_FROM_CAP, LinkedEntry, OfficeEntries, OfficeEntry, OfficeMatches,
@@ -25,7 +27,9 @@ pub use office_view::{
 pub use open_reviews::{Review, ReviewRequest};
 pub use person_changes::{ChangedEntry, Decision, EntryAtVersion, PersonChanges};
 pub use person_view::{EntryView, PersonView, ScopeView};
-pub use read_entries::{Found, ReadEntries, ReadEntry, SEARCH_RESULT_CAP, SearchOrder};
+pub use read_entries::{
+    Found, MeaningSearch, Nearest, ReadEntries, ReadEntry, SEARCH_RESULT_CAP, SearchOrder,
+};
 pub use replace_values::ReplaceValues;
 pub use review_scopes::{ReviewScopes, Reviewer};
 pub use save_entry::{AddRequest, RemovalRequest, ReplaceRequest, SaveEntry, Saved};
