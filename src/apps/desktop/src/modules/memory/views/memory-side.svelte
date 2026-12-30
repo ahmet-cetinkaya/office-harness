@@ -95,7 +95,11 @@
     if (openedId !== null) void tick().then(() => entryPage?.focusHeading());
   });
 
-  const open = (entryId: string) => void view.openEntry(entryId);
+  function open(entryId: string): void {
+    // The row goes, and with it the event that says that the pointer left it.
+    onpoint(null);
+    void view.openEntry(entryId);
+  }
   function close(): void {
     const entryId = snapshot.open?.entryId ?? null;
     view.leaveForm(() => {

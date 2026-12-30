@@ -733,6 +733,8 @@
     <MemoryView
       memory={panel.memory}
       {places}
+      arePlacesKnown={panel.office.snapshot.phase === "ready" &&
+        treeSnapshot.phase === "ready"}
       pointedKey={pointedEntryId}
       hasSide={hasMemorySide}
       face={agentFace}

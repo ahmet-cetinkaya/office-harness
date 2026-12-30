@@ -37,9 +37,11 @@
     /** What the person looks for in the bar of the Memory view, which then
      * stands in the place of the own search and filters. */
     outerLook?: GraphLook;
+    /** Opens the Memory view with this memory chosen (0101/FR-001). */
+    onopenview?: () => void;
   }
 
-  let { memory, scope, onopenentry, outerLook }: Props = $props();
+  let { memory, scope, onopenentry, outerLook, onopenview }: Props = $props();
 
   /** The most archived, and the most rejected, entries that a memory keeps. */
   const PUT_AWAY_CAP = 200;
@@ -56,10 +58,18 @@
 
   const tab = untrack(() => memory.openTab(scope));
   let snapshot = $state.raw(INITIAL_MEMORY_TAB);
+  let root: HTMLElement;
   onMount(() => {
     const stop = tab.subscribe((next) => (snapshot = next));
     void tab.load();
+    // The tab stays while another part of the window hides it, and what nobody
+    // saw does not count as seen (0119/FR-007).
+    const observer = new IntersectionObserver((changes) =>
+      tab.setOnScreen(changes.at(-1)!.isIntersecting),
+    );
+    observer.observe(root);
     return () => {
+      observer.disconnect();
       stop();
       tab.close();
     };
@@ -190,7 +200,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-3 p-3 text-ui">
+<div bind:this={root} class="flex flex-col gap-3 p-3 text-ui">
   {#if snapshot.phase === "loading"}
     <p role="status" class="text-mut">Loading memory</p>
   {:else if snapshot.phase === "failed"}
@@ -321,6 +331,11 @@
         Show archived ({snapshot.counts.archived} of {PUT_AWAY_CAP}) and
         rejected ({snapshot.counts.rejected} of {PUT_AWAY_CAP})
       </label>
+      {#if onopenview !== undefined}
+        <Button variant="secondary" size="compact" onclick={onopenview}>
+          Show in the Memory view
+        </Button>
+      {/if}
     </div>
     {#if resultText !== null}
       <p class="[overflow-wrap:anywhere] text-mut">{resultText}</p>

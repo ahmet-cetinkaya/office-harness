@@ -34,6 +34,8 @@
   interface Props {
     memory: MemoryController;
     places: MemoryPlace[];
+    /** False until the projects and the teams are loaded once. */
+    arePlacesKnown: boolean;
     /** The entry whose row beside the graph the person points at. */
     pointedKey: string | null;
     /** The window has room for the entry beside the graph (0119/FR-013). */
@@ -44,8 +46,15 @@
     face: Snippet<[agentId: string]>;
   }
 
-  let { memory, places, pointedKey, hasSide, onshowside, face }: Props =
-    $props();
+  let {
+    memory,
+    places,
+    arePlacesKnown,
+    pointedKey,
+    hasSide,
+    onshowside,
+    face,
+  }: Props = $props();
 
   const HEADING_ID = "memory-heading";
   const QUERY_MAX_LENGTH = 200;
@@ -78,6 +87,9 @@
   $effect(() => {
     void placesKey;
     void untrack(() => memory.loadView());
+  });
+  $effect(() => {
+    if (arePlacesKnown) view.keepChoiceAmong(places.map(({ scope }) => scope));
   });
 
   /** False when this computer cannot draw the graph. */
@@ -125,22 +137,21 @@
 
   function choose(key: string): void {
     const place = places.find(({ scope }) => scopeKey(scope) === key);
-    view.leaveForm(() => {
-      if (snapshot.isAdding) view.endAdding(null);
-      view.closeEntry();
-      void view.look({ scope: place?.scope ?? null });
-    });
+    view.choose(place?.scope ?? null);
   }
   function open(entryId: string): void {
-    view.leaveForm(() => {
-      void view.openEntry(entryId);
-      if (hasSide) onshowside();
-    });
+    if (hasSide) onshowside();
+    if (snapshot.open?.entryId === entryId) return;
+    view.leaveForm(() => void view.openEntry(entryId));
   }
   /** Without room beside it, an entry stands in the place of the graph. */
   const isEntryInPlace = $derived(
     !hasSide && (snapshot.open !== null || snapshot.isAdding),
   );
+  function showAs(next: MemoryShape): void {
+    if (!isEntryInPlace) return view.showAs(next);
+    view.leaveDetail(() => view.showAs(next));
+  }
   let root: HTMLElement;
   async function backFrom(entryId: string | null): Promise<void> {
     await tick();
@@ -176,6 +187,10 @@
       announcement = `${entryCountText(entryIds.length)} came in.`;
       announcementCount += 1;
     });
+  });
+  // Apart from the readings, which come at any time and mostly without news.
+  $effect(() => {
+    if (news === null) return;
     const timer = setTimeout(() => (news = null), NEWS_MS);
     return () => clearTimeout(timer);
   });
@@ -201,7 +216,7 @@
             variant="secondary"
             size="compact"
             pressed={shape === value}
-            onclick={() => view.showAs(value)}
+            onclick={() => showAs(value)}
           >
             {label}
           </Button>
@@ -279,9 +294,8 @@
       <SelectField
         label="Memory"
         size="compact"
-        value={chosenKey}
+        bind:value={() => chosenKey, choose}
         options={memoryOptions}
-        onchange={choose}
       />
       {#each KIND_OPTIONS as { value, label } (value)}
         <Button

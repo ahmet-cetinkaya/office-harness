@@ -78,10 +78,11 @@ function newUndoPreview(rejection: unknown): UndoPreview | null {
 }
 
 /**
- * Owns the list and the open entry of one Memory tab while it is open. It reads both
- * again after each change, and tells the office what the person has now seen. An
- * entry that was new or changed at one reading keeps that mark here until the
- * tab closes, although the office counts it as seen (0101/FR-006).
+ * Owns the list and the open entry of one Memory tab while it is open. It reads
+ * both again after each change, and tells the office what the person has now
+ * seen, which is only what stood on the screen. An entry that was new or
+ * changed at one reading keeps that mark here until the tab closes, although
+ * the office counts it as seen (0101/FR-006).
  */
 export function createMemoryTabController(
   service: MemoryService,
@@ -95,6 +96,9 @@ export function createMemoryTabController(
   let isOpen = true;
   let newestRead = 0;
   let seenChange = -1;
+  /** The newest change of the list that shows. */
+  let shownChange = -1;
+  let isOnScreen = false;
 
   function publish(changes: Partial<MemoryTabSnapshot>): void {
     snapshot = { ...snapshot, ...changes };
@@ -120,11 +124,11 @@ export function createMemoryTabController(
       : { ...item, marks: [kept, ...item.marks] };
   }
 
-  async function markSeen(newestChange: number): Promise<void> {
-    if (newestChange <= seenChange) return;
-    seenChange = newestChange;
+  async function markSeen(): Promise<void> {
+    if (!isOnScreen || shownChange <= seenChange) return;
+    seenChange = shownChange;
     try {
-      await service.markSeen(scope, newestChange);
+      await service.markSeen(scope, shownChange);
     } catch {
       // The mark then stays in the tree; the next reading tells the office.
       seenChange = -1;
@@ -155,7 +159,8 @@ export function createMemoryTabController(
         review: list.review,
         arrival: { count: countArrived(list.items) },
       });
-      await markSeen(list.newest_change);
+      shownChange = list.newest_change;
+      await markSeen();
     } catch (rejection) {
       if (isStale()) return;
       // A list that shows stays, with the reason above it, so that no typed
@@ -179,6 +184,11 @@ export function createMemoryTabController(
   return {
     load,
     handleEvent,
+    /** The list came on the screen, or something hides it now. */
+    setOnScreen(next: boolean): void {
+      isOnScreen = next;
+      void markSeen();
+    },
     openEntry: openEntry.open,
     reloadEntry: openEntry.reload,
     closeEntry: openEntry.close,

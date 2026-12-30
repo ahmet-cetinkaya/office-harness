@@ -57,6 +57,7 @@ function open(
   });
   let shown: MemoryTabSnapshot | undefined;
   list.subscribe((next) => (shown = next));
+  list.setOnScreen(true);
   return {
     list,
     seen,
@@ -94,6 +95,18 @@ describe("memory tab controller", () => {
 
     expect(snapshot().items[0].marks).toEqual(["new", "pinned"]);
     expect(seen).toEqual([7]);
+  });
+
+  test("a list that something hides counts as seen once it shows again (0119/FR-007)", async () => {
+    const { list, seen } = open([listOf([], 7), listOf([], 9)]);
+    await list.load();
+    list.setOnScreen(false);
+
+    await list.load();
+    expect(seen).toEqual([7]);
+
+    list.setOnScreen(true);
+    expect(seen).toEqual([7, 9]);
   });
 
   test("a change of another scope reads nothing", async () => {

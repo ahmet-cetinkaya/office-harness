@@ -29,6 +29,8 @@ const NARROW = { width: 360, height: 800 };
 /** The graph has 5 seconds to rest (0119/SC-009). */
 const REST_BUDGET_MS = 5_000;
 const REST_WATCH_MS = 1_000;
+/** The notice of a new entry shows for 7 seconds. */
+const NEWS_BUDGET_MS = 8_000;
 
 const PORT: MemoryItemSeed = {
   item_id: "port",
@@ -81,6 +83,20 @@ const memoryField = (within: Locator): Locator =>
   within.getByLabel("Memory", { exact: true }).and(within.locator("button"));
 const rowOf = (within: Locator, entryId: string): Locator =>
   within.locator(`[data-graph-entry="${entryId}"]`);
+const marksOfBuild = (page: Page) =>
+  page.evaluate(
+    (scope) =>
+      window
+        .__mockMemory!.items(scope)
+        .find((item) => item.item_id === "build")!.marks,
+    WEB_SCOPE,
+  );
+const addAsAgent = (page: Page, itemId: string, title: string) =>
+  page.evaluate(
+    ([scope, item_id, title]) =>
+      window.__mockMemory!.addAsAgent(scope, { item_id, title }),
+    [WEB_SCOPE, itemId, title] as const,
+  );
 const navigationRow = (page: Page): Locator =>
   page.getByRole("navigation").getByRole("link", { name: /^Memory/ });
 
@@ -210,21 +226,16 @@ test.describe("with room beside the graph", () => {
     page,
   }) => {
     await openMemory(page);
-    const marksOfBuild = () =>
-      page.evaluate(
-        (scope) => window.__mockMemory!.items(scope)[0]!.marks,
-        WEB_SCOPE,
-      );
     await rowOf(side(page), "build").click();
     await button(side(page), "Close").click();
     await chooseOption(memoryField(view(page)), { label: "Web, Shop" });
     await expect(view(page).getByText("1 of 3 entries found")).toBeVisible();
-    expect(await marksOfBuild()).toEqual(["new"]);
+    expect(await marksOfBuild(page)).toEqual(["new"]);
 
     await button(side(page), "Show its list, checks, and actions").click();
     await expect(view(page).locator("[data-memory-item]")).toHaveCount(1);
     await expect(button(view(page), "More")).toBeVisible();
-    await expect.poll(marksOfBuild).toEqual([]);
+    await expect.poll(() => marksOfBuild(page)).toEqual([]);
   });
 
   test("the person decides on a waiting entry and adds one (0119/FR-007)", async ({
@@ -251,14 +262,7 @@ test.describe("with room beside the graph", () => {
   }) => {
     await openMemory(page);
     await expectRest(page);
-    await page.evaluate(
-      (scope) =>
-        window.__mockMemory!.addAsAgent(scope, {
-          item_id: "phones",
-          title: "Test phones are in the box",
-        }),
-      WEB_SCOPE,
-    );
+    await addAsAgent(page, "phones", "Test phones are in the box");
 
     await expect(
       view(page).getByText(
@@ -267,6 +271,62 @@ test.describe("with room beside the graph", () => {
     ).toBeVisible();
     await expect(graph(page)).toHaveAccessibleDescription(/^4 entries/);
     await expectRest(page);
+  });
+
+  test("the notice of a new entry goes by itself, also when the office changes again (0119)", async ({
+    page,
+  }) => {
+    await openMemory(page);
+    await addAsAgent(page, "phones", "Test phones are in the box");
+    const notice = view(page).getByText("Bo wrote “Test phones");
+    await expect(notice).toBeVisible();
+    await page.evaluate(
+      (scope) =>
+        window.__mockMemory!.changeAsAgent(scope, "build", "Run make."),
+      WEB_SCOPE,
+    );
+    await expect(notice).toHaveCount(0, { timeout: NEWS_BUDGET_MS });
+  });
+
+  test("the choice goes back to all memories when its memory is gone (0119)", async ({
+    page,
+  }) => {
+    await openMemory(page);
+    await chooseOption(memoryField(view(page)), { label: "Web, Shop" });
+    await expect(memoryField(view(page))).toHaveText(/Web, Shop/);
+    await page.evaluate(() => {
+      window.__mockCore.setHierarchy({ ceo: null, teams: [], unassigned: [] });
+      window.__mockCore.pushEvent({ type: "hierarchy.changed" });
+    });
+    await expect(memoryField(view(page))).toHaveText(/All memories/);
+  });
+
+  test("a press on the open entry asks nothing and keeps the text (0119)", async ({
+    page,
+  }) => {
+    await openMemory(page);
+    await button(view(page), "List").click();
+    await rowOf(view(page), "build").click();
+    await button(side(page), "Edit").click();
+    await side(page).getByLabel("Title").fill("Build with make");
+    await rowOf(view(page), "build").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(side(page).getByLabel("Title")).toHaveValue("Build with make");
+  });
+
+  test("the Memory tab of a team opens the view with the team chosen (0101/FR-001)", async ({
+    page,
+  }) => {
+    await openMemory(page);
+    await openView(page, "Organization");
+    await page.getByRole("treeitem", { name: /^Team Web,/ }).click();
+    const region = page.locator("[data-region='agent']");
+    await region.getByRole("tab", { name: "Memory", exact: true }).click();
+    await button(region, "Show in the Memory view").click();
+    await expect(memoryField(view(page))).toHaveText(/Web, Shop/);
+    await expect(
+      view(page).getByRole("heading", { name: "Memory", exact: true }),
+    ).toBeFocused();
   });
 
   test("a drag moves the graph, opens nothing, and ends in rest (0119/FR-012)", async ({
@@ -385,16 +445,17 @@ test.describe("with room beside the graph", () => {
       );
       await button(question, "Cancel").click();
       await expect(title).toHaveValue("Build with make");
+      await expect(memoryField(view(page))).toHaveText(/All memories/);
     }
 
     await openView(page, "Tasks");
     await openView(page, "Memory");
     await expect(title).toHaveValue("Build with make");
-    await rowInView("port").click();
+    await chooseOption(memoryField(view(page)), { label: "Shop" });
     await button(question, "Discard changes").click();
-    await expect(
-      side(page).getByRole("heading", { name: "Port of the test server" }),
-    ).toBeVisible();
+    await expect(memoryField(view(page))).toHaveText(/Shop/);
+    await expect(title).toHaveCount(0);
+    await rowOf(side(page), "port").click();
     await button(side(page), "Edit").click();
     await expect(title).toHaveValue("Port of the test server");
   });
@@ -463,6 +524,53 @@ test("a narrow window shows the list first, and an entry in its place (0119/FR-0
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(sideways).toBeLessThanOrEqual(0);
+});
+
+test("a list behind an open entry does not count as seen (0119/FR-007)", async ({
+  page,
+}) => {
+  await page.setViewportSize(NARROW);
+  await openMemory(page);
+  await rowOf(view(page), "build").click();
+  await expect(
+    view(page).getByRole("heading", { name: "Build command" }),
+  ).toBeVisible();
+  await openView(page, "Tasks");
+  await openView(page, "Memory");
+  await button(view(page), "Back").click();
+  await chooseOption(memoryField(view(page)), { label: "Web, Shop" });
+  await expect.poll(() => marksOfBuild(page)).toEqual([]);
+
+  const row = view(page).locator('[data-memory-item="build"]');
+  await row.click();
+  await openView(page, "Tasks");
+  await addAsAgent(page, "phones", "Test phones are in the box");
+  await openView(page, "Memory");
+  await expect(
+    view(page).getByRole("heading", { name: "Build command" }),
+  ).toBeVisible();
+  const marksOfPhones = () =>
+    page.evaluate(
+      (scope) => window.__mockMemory!.items(scope).at(-1)!.marks,
+      WEB_SCOPE,
+    );
+  // The hidden list has loaded by then.
+  await expect(row).toHaveCount(1);
+  await page.waitForTimeout(300);
+  expect(await marksOfPhones()).toEqual(["new"]);
+  await button(view(page), "Back").click();
+  await expect.poll(marksOfPhones).toEqual([]);
+});
+
+test("Graph and List leave the entry that stands in their place (0119/FR-013)", async ({
+  page,
+}) => {
+  await page.setViewportSize(NARROW);
+  await openMemory(page);
+  await rowOf(view(page), "port").click();
+  await button(view(page), "Graph").click();
+  await expect(graph(page)).toBeVisible();
+  await expect(button(view(page), "Back")).toHaveCount(0);
 });
 
 test("without a canvas the list shows alone and says so (0119/FR-013)", async ({

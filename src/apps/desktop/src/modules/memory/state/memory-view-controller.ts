@@ -7,6 +7,7 @@ import {
   type GraphEntry,
   type GraphLook,
 } from "../models/memory-graph";
+import { scopeKey, type MemoryScope } from "../models/memory-scope";
 import type { TypedEntry } from "../models/typed-entry";
 import type { MemoryService } from "../services/memory-service";
 import {
@@ -163,6 +164,28 @@ export function createMemoryViewController(service: MemoryService) {
     await load();
   }
 
+  function endAdding(resultText: string | null): void {
+    typed = null;
+    publish({ isAdding: false, resultText });
+  }
+
+  /** Runs `leave`, which takes the form away. With text that is not saved it
+   * runs only once the person agrees to discard it. */
+  function leaveForm(leave: () => void): void {
+    if (typed === null) return leave();
+    pendingLeave = leave;
+    publish({ isAskingToDiscard: true });
+  }
+
+  /** Takes away the open entry or the form for a new one, then runs `next`. */
+  function leaveDetail(next: () => void): void {
+    leaveForm(() => {
+      if (snapshot.isAdding) endAdding(null);
+      openEntry.close();
+      next();
+    });
+  }
+
   return {
     load,
     handleEvent(event: ServerEvent): void {
@@ -182,6 +205,18 @@ export function createMemoryViewController(service: MemoryService) {
       publish({ look: { ...WHOLE_OFFICE, scope: snapshot.look.scope } });
       return search();
     },
+    /** Null chooses the whole office. */
+    choose: (scope: MemoryScope | null): void =>
+      leaveDetail(() => publish({ look: { ...snapshot.look, scope } })),
+    /** Goes back to the whole office when the chosen memory is none of these;
+     * an open entry or form stays (0119, edge cases). */
+    keepChoiceAmong(scopes: readonly MemoryScope[]): void {
+      const { scope } = snapshot.look;
+      if (scope === null) return;
+      if (scopes.some((known) => scopeKey(known) === scopeKey(scope))) return;
+      publish({ look: { ...snapshot.look, scope: null } });
+    },
+    leaveDetail,
     searchAgain: search,
     showAs: (chosenShape: MemoryShape) => publish({ chosenShape }),
     startAdding(): void {
@@ -190,23 +225,14 @@ export function createMemoryViewController(service: MemoryService) {
       publish({ isAdding: true, addedTo: null, resultText: null });
     },
     addTo: (addedTo: string) => publish({ addedTo }),
-    endAdding(resultText: string | null): void {
-      typed = null;
-      publish({ isAdding: false, resultText });
-    },
+    endAdding,
     /** What the form held when it last showed, so that a look at another view
      * takes no text away. */
     typedText: () => typed,
     keepTyped(next: TypedEntry | null): void {
       typed = next;
     },
-    /** Runs `leave`, which takes the form away. With text that is not saved it
-     * runs only once the person agrees to discard it. */
-    leaveForm(leave: () => void): void {
-      if (typed === null) return leave();
-      pendingLeave = leave;
-      publish({ isAskingToDiscard: true });
-    },
+    leaveForm,
     keepWriting(): void {
       pendingLeave = null;
       publish({ isAskingToDiscard: false });

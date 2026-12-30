@@ -200,4 +200,19 @@ describe("the Memory view", () => {
       open: { entryId: "a" },
     });
   });
+
+  test("goes back to the whole office when the chosen memory is gone, and keeps the open entry", async () => {
+    const { view, shown } = openView([graphEntry("a")]);
+    const web = { kind: "team", id: "web" } as const;
+    const shop = { kind: "project", id: "shop" } as const;
+    await view.load();
+    view.choose(web);
+    await view.openEntry("a");
+
+    view.keepChoiceAmong([shop, web]);
+    expect(shown().look.scope).toEqual(web);
+    view.keepChoiceAmong([shop]);
+    expect(shown().look.scope).toBeNull();
+    expect(shown().open).toMatchObject({ entryId: "a" });
+  });
 });
