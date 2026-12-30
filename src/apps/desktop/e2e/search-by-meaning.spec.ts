@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The card "Search by meaning" of the Settings view and its dialog (0120,
+// part B).
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { ModelProgram } from "../src/modules/search-by-meaning/models/meaning";
+import {
+  installMockMeaning,
+  type MeaningMockOptions,
+} from "./support/mock-meaning";
+import { openView } from "./support/navigation";
+import { expectNoViolations, openWindow } from "./support/window-fixtures";
+
+const HERE = "http://127.0.0.1:11434";
+const FAR = "http://192.168.1.20:11434";
+const MODEL = "embeddinggemma-2:270m";
+const OLLAMA: ModelProgram = {
+  address: HERE,
+  program: "ollama",
+  reach: "this_computer",
+  models: [{ name: MODEL, size_bytes: 319_000_000 }],
+};
+const FAR_OLLAMA: ModelProgram = {
+  ...OLLAMA,
+  address: FAR,
+  reach: "private_network",
+};
+const FAR_TEXTS = [
+  `The texts of your memory entries and of your agents' searches go to ${FAR}. The connection is not encrypted: others in that network can read them.`,
+  "They go to whatever computer has this address in the network you are in, so use it only in networks you trust.",
+];
+const HERE_TEXTS = [
+  "The texts go to the model program on this computer. What it does with them is set in that program.",
+  "While that program is not running, another program on this computer can take its place and receive these texts.",
+];
+
+const card = (page: Page): Locator =>
+  page.getByRole("region", { name: "Search by meaning", exact: true });
+const dialog = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "Search by meaning", exact: true });
+const question = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "Send the texts to another computer?" });
+const button = (within: Locator, name: string): Locator =>
+  within.getByRole("button", { name, exact: true });
+const model = (within: Locator): Locator =>
+  within.getByRole("radio", { name: MODEL });
+const setsOf = (page: Page) => page.evaluate(() => window.__mockMeaning!.sets);
+
+async function openSettings(
+  page: Page,
+  options: MeaningMockOptions = {},
+): Promise<void> {
+  await installMockMeaning(page, options);
+  await openWindow(page);
+  await openView(page, "Settings");
+}
+
+async function openDialog(
+  page: Page,
+  options: MeaningMockOptions = {},
+): Promise<void> {
+  await openSettings(page, options);
+  await card(page).getByRole("button").click();
+}
+
+async function showFarModels(page: Page): Promise<void> {
+  await dialog(page).getByLabel("Another address").fill(FAR);
+  await button(dialog(page), "Show models").click();
+}
+
+test("a model of this computer is on after three presses (0120/SC-007)", async ({
+  page,
+}) => {
+  await openSettings(page, { found: [OLLAMA] });
+  await expect(card(page)).toContainText("Off. Agents search by words.");
+  await expect(card(page)).toContainText(
+    "Helps your agents find entries. Your own search finds by words.",
+  );
+  await button(card(page), "Set up search by meaning").click();
+  await model(dialog(page)).click();
+  for (const text of HERE_TEXTS) await expect(dialog(page)).toContainText(text);
+  await button(dialog(page), "Switch on").click();
+
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(card(page)).toContainText(
+    "Preparing 0 of 2,000. Searches use words until it is done.",
+  );
+  expect(await setsOf(page)).toEqual([
+    {
+      enabled: true,
+      address: HERE,
+      model: MODEL,
+      confirmed_reach: "this_computer",
+    },
+  ]);
+});
+
+test("another computer gets the texts only after the question (0120/FR-009)", async ({
+  page,
+}) => {
+  await openDialog(page, { elsewhere: [FAR_OLLAMA] });
+  await expect(dialog(page)).toContainText("No model program was found");
+  await showFarModels(page);
+  await model(dialog(page)).click();
+  await expect(
+    dialog(page).getByLabel("Another address"),
+  ).toHaveAccessibleDescription(new RegExp(FAR_TEXTS[0]!.slice(0, 60)));
+
+  await button(dialog(page), "Switch on").click();
+  for (const text of FAR_TEXTS)
+    await expect(question(page)).toContainText(text);
+  await button(question(page), "Cancel").click();
+  expect(await setsOf(page)).toEqual([]);
+
+  await button(dialog(page), "Switch on").click();
+  await button(question(page), "Switch on").click();
+  await expect(card(page)).toContainText(`${MODEL} at ${FAR}`);
+  expect(await setsOf(page)).toMatchObject([
+    { address: FAR, confirmed_reach: "private_network" },
+  ]);
+});
+
+test("an address that leads elsewhere at the switch on is asked about first (0120/FR-002)", async ({
+  page,
+}) => {
+  await openDialog(page, {
+    found: [OLLAMA],
+    reachAtSwitchOn: "private_network",
+  });
+  await model(dialog(page)).click();
+  await button(dialog(page), "Switch on").click();
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "refused: confirm_needed",
+  );
+  await expect(model(dialog(page))).toBeChecked();
+  await button(dialog(page), "Switch on").click();
+  await button(question(page), "Switch on").click();
+  await expect(card(page)).toContainText("Preparing");
+});
+
+test("an address without a program keeps what the person typed (0120, States)", async ({
+  page,
+}) => {
+  await openDialog(page);
+  await showFarModels(page);
+  const field = dialog(page).getByLabel("Another address");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription(
+    /refused: program_unreachable/,
+  );
+  await expect(field).toHaveValue(FAR);
+  await expect(button(dialog(page), "Switch on")).toBeDisabled();
+});
+
+test("programs without a model say how to get one (0120/FR-010)", async ({
+  page,
+}) => {
+  await openDialog(page, {
+    found: [
+      { ...OLLAMA, models: [] },
+      {
+        address: "http://127.0.0.1:1234",
+        program: "lm_studio",
+        reach: "this_computer",
+        models: [],
+      },
+    ],
+  });
+  await expect(dialog(page)).toContainText("ollama pull embeddinggemma-2:270m");
+  await expect(dialog(page)).toContainText("about 300 MB");
+  await expect(dialog(page)).toContainText("Download one in LM Studio.");
+  await button(dialog(page), "Copy").click();
+  await expect(dialog(page)).toContainText("Copied");
+  await expect(button(dialog(page), "Switch on")).toBeDisabled();
+});
+
+test("the card follows the office and the person switches it off (0120/FR-008)", async ({
+  page,
+}) => {
+  await openSettings(page, {
+    found: [OLLAMA],
+    overview: {
+      enabled: true,
+      address: HERE,
+      program: "ollama",
+      model: MODEL,
+      reach: "this_computer",
+      state: "preparing",
+      prepared: 340,
+      total: 2000,
+    },
+  });
+  await expect(card(page)).toContainText("Preparing 340 of 2,000.");
+  const change = (
+    changes: Parameters<NonNullable<Window["__mockMeaning"]>["change"]>[0],
+  ) => page.evaluate((next) => window.__mockMeaning!.change(next), changes);
+  await change({ state: "ready", prepared: 1997, failed: 3 });
+  await expect(card(page)).toContainText("Ready");
+  await expect(card(page)).toContainText(`${MODEL} at ${HERE}`);
+  await expect(card(page)).toContainText("3 entries could not be prepared.");
+  await change({ state: "unavailable", reason: "program_unreachable" });
+  await expect(card(page)).toContainText("On, but searching by words");
+  await expect(card(page)).toContainText(
+    `${HERE} is not reachable as a model program.`,
+  );
+
+  await button(card(page), "Change search by meaning").click();
+  await button(dialog(page), "Switch off").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(card(page)).toContainText("Off. Agents search by words.");
+  expect(await setsOf(page)).toEqual([{ enabled: false }]);
+});
+
+for (const width of [1440, 360])
+  test(`the card, the dialog, and the question pass the scan at ${width} px (0120/SC-008)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openSettings(page, { found: [OLLAMA], elsewhere: [FAR_OLLAMA] });
+    await expect(card(page)).toBeVisible();
+    await expectNoViolations(page);
+    await card(page).getByRole("button").click();
+    await expect(model(dialog(page))).toBeVisible();
+    await expectNoViolations(page);
+    await showFarModels(page);
+    await expect(dialog(page)).toContainText(FAR_TEXTS[1]!);
+    await model(dialog(page)).last().click();
+    await expectNoViolations(page);
+    await button(dialog(page), "Switch on").click();
+    await expect(question(page)).toBeVisible();
+    await expectNoViolations(page);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(sideways).toBeLessThanOrEqual(0);
+  });

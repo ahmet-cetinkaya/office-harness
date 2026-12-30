@@ -14,6 +14,7 @@ import { createMemoryController } from "../../memory";
 import { createNeedsYouController } from "../../needs-you";
 import { createResumeController } from "../../resume";
 import { createSweepController } from "../../sweep";
+import { createMeaningController } from "../../search-by-meaning";
 import { createSecretsController } from "../../secrets";
 import { createSetupController } from "../../setup-wizard";
 import { createSleepController } from "../../sleep";
@@ -31,7 +32,7 @@ import { createWorktreeDependenciesController } from "../../worktree-dependencie
  * (0008), the resume of interrupted agents (0013), the orphan sweep (0017),
  * the templates (0009), the waiting lists (0058), and the office backup
  * (0061), the CEO guide (0073), the first-run setup (0078), and the
- * memory of the projects and teams (0101).
+ * memory of the projects and teams (0101) with its search by meaning (0120).
  * `terminalAgentId` names the agent whose Terminal tab shows, which the
  * attention rule needs (0031 D9).
  */
@@ -81,6 +82,7 @@ export function createPanelStore(
   const protection = createProtectionController(client);
   const backup = createOfficeBackupController(client);
   const memory = createMemoryController(client);
+  const meaning = createMeaningController(client);
   let projectChoice = $state<string | null>(null);
 
   return {
@@ -119,6 +121,7 @@ export function createPanelStore(
     cardPage,
     backup,
     memory,
+    meaning,
     client,
   };
 }

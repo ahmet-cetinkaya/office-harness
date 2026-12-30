@@ -269,6 +269,7 @@ test("the Settings view holds its cards in five groups, with no open form, and s
       "Idle sleep",
       "Status from CLI hooks",
       "Worktree dependencies",
+      "Search by meaning",
     ],
     "Editor and terminal": ["Code editor", "Terminal appearance", "Shortcuts"],
     Appearance: ["App icon color"],

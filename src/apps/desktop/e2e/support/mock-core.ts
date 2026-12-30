@@ -4738,6 +4738,23 @@ export async function installMockCore(
         setupRefusals.delete(kind);
         refuse("invalid", setupRefusal);
       }
+      if (kind.startsWith("memory.meaning.")) {
+        return (
+          window.__mockMeaning?.answer(kind, fields) ?? {
+            enabled: false,
+            address: null,
+            program: null,
+            model: null,
+            reach: null,
+            state: "off",
+            reason: null,
+            prepared: 0,
+            total: 0,
+            failed: 0,
+            unknown_secrets: [],
+          }
+        );
+      }
       if (
         kind.startsWith("memory.") &&
         !kind.startsWith("memory.delete_question.")
