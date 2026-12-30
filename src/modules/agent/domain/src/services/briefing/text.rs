@@ -353,7 +353,7 @@ fn memory_requests(facts: &BriefingFacts) -> Vec<RequestPart> {
         },
         RequestPart {
             line:
-                "- memory.add: keeps what the next agent should know; the kind is fact, decision, how-to, or warning."
+                "- memory.add: keeps what the next agent should know; the kind is fact, decision, how-to, or warning; [[title]] in the text links another entry."
                     .to_owned(),
             example: call("memory.add", add_fields),
         },

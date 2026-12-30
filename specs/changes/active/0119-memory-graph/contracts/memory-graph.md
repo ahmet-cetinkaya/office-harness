@@ -64,6 +64,7 @@ The first page also holds:
 ```
 
 - `written` is the text between the brackets exactly as the entry shows it. Two forms that differ only in case or in the spaces at their ends are one link of the 50 that count (FR-002), but each form has its own row here, so that the window finds each `[[written]]` in the text by its exact characters.
+- A link also takes the Turkish letters ı, i, I and İ as one letter. Two entries of one memory whose titles differ only by them are two entries, but a link reaches only one of them. Another title for one of them makes both reachable.
 - With a target, the words are a control that opens it. With `null`, they are plain words with "No entry with this title", and with `is_self` true they are plain words alone. A link in the text that has no row here is past the 50 and shows as plain words alone.
 - "Links to" shows each target once, in the order of the rows.
 - `title` is the title that the target has now, which can be another one than `written`.

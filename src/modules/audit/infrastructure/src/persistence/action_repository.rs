@@ -165,6 +165,72 @@ impl ActionRepository {
         replace_words(&mut self.connection(), replace).map_err(|error| storage_failure(&error))
     }
 
+    /// The id of the newest accepted action of these kinds on the agent.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    pub fn newest_of(
+        &self,
+        agent_id: AgentId,
+        actions: &[ActionKind],
+    ) -> Result<Option<i64>, AuditError> {
+        let connection = self.connection();
+        let read = || {
+            let mut statement = connection.prepare(
+                "SELECT MAX(id) FROM audit_actions \
+                 WHERE target_agent_id = ?1 AND action = ?2 AND result = ?3",
+            )?;
+            let mut newest = None;
+            for action in actions {
+                let found: Option<i64> = statement.query_row(
+                    params![
+                        agent_id.to_string(),
+                        action.as_str(),
+                        ActionResult::Ok.as_text()
+                    ],
+                    |row| row.get(0),
+                )?;
+                newest = newest.max(found);
+            }
+            Ok(newest)
+        };
+        read().map_err(|error| storage_failure(&error))
+    }
+
+    /// Whether an accepted action of this kind that the agent did after the
+    /// entry with this id, on whatever agent, has such a detail.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    pub fn has_detail_by_after(
+        &self,
+        agent_id: AgentId,
+        action: ActionKind,
+        after: i64,
+        is_sought: impl Fn(&str) -> bool,
+    ) -> Result<bool, AuditError> {
+        let connection = self.connection();
+        let find = || {
+            let mut statement = connection.prepare(
+                "SELECT detail FROM audit_actions WHERE id > ?1 AND actor = ?2 \
+                 AND action = ?3 AND result = ?4 AND detail IS NOT NULL ORDER BY id DESC",
+            )?;
+            let mut rows = statement.query(params![
+                after,
+                actor_text(Actor::Agent(agent_id)),
+                action.as_str(),
+                ActionResult::Ok.as_text()
+            ])?;
+            while let Some(row) = rows.next()? {
+                if is_sought(&row.get::<_, String>(0)?) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        find().map_err(|error| storage_failure(&error))
+    }
+
     fn connection(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic in another call leaves SQLite consistent, so a poisoned
         // lock is safe to reuse.

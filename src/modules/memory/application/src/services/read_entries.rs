@@ -19,6 +19,7 @@ pub const SEARCH_RESULT_CAP: usize = 5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchOrder {
     /// Those with every word in the title first, then the newest change first.
+    /// When no entry has every word, those with the most words.
     BestFirst,
     /// In the order of the ids, those after this one, so that a reader gets
     /// every match in several searches also while entries change.
@@ -30,6 +31,8 @@ pub enum SearchOrder {
 pub struct Found {
     pub entries: Vec<MemoryEntry>,
     pub more: usize,
+    /// No entry has every word; these have some of them (0119).
+    pub is_nearest: bool,
 }
 
 /// An entry and the changes of it that the reader proposed.
@@ -64,7 +67,8 @@ impl ReadEntries {
         }
     }
 
-    /// The active entries of the scopes that match, in this order.
+    /// The active entries of the scopes that match, in this order, or, in the
+    /// order `BestFirst`, the nearest ones when none matches.
     ///
     /// # Errors
     /// `Storage`.
@@ -79,23 +83,37 @@ impl ReadEntries {
         for scope in scopes {
             entries.extend(self.store.active_entries(scope)?);
         }
-        entries.retain(|entry| {
-            kind.is_none_or(|kind| entry.content.kind == kind) && query.matches(&entry.content)
-        });
-        // Twice, so that a word of a secret value finds nothing, and so that
-        // only the matches cost a replacement.
+        entries.retain(|entry| kind.is_none_or(|kind| entry.content.kind == kind));
+        // Before any match: a stored text can still hold the value of a
+        // secret, and an answer that depends on it would give it away.
         for entry in &mut entries {
             entry.content = self.replaced(&entry.content);
         }
-        entries.retain(|entry| query.matches(&entry.content));
+        let is_candidate = |content: &Content| match order {
+            SearchOrder::BestFirst => query.matches(content) || query.count_in(content).words > 0,
+            SearchOrder::ById { .. } => query.matches(content),
+        };
+        entries.retain(|entry| is_candidate(&entry.content));
+        let is_nearest =
+            !entries.is_empty() && !entries.iter().any(|entry| query.matches(&entry.content));
         match order {
-            SearchOrder::BestFirst => entries.sort_by_cached_key(|entry| {
+            SearchOrder::BestFirst if is_nearest => entries.sort_by_cached_key(|entry| {
                 (
-                    !query.is_in_title(&entry.content),
+                    Reverse(query.count_in(&entry.content)),
                     Reverse(entry.changed_at),
                     entry.id,
                 )
             }),
+            SearchOrder::BestFirst => {
+                entries.retain(|entry| query.matches(&entry.content));
+                entries.sort_by_cached_key(|entry| {
+                    (
+                        !query.is_in_title(&entry.content),
+                        Reverse(entry.changed_at),
+                        entry.id,
+                    )
+                });
+            }
             SearchOrder::ById { after } => {
                 entries.retain(|entry| after.is_none_or(|after| entry.id > after));
                 entries.sort_by_key(|entry| entry.id);
@@ -103,7 +121,11 @@ impl ReadEntries {
         }
         let more = entries.len().saturating_sub(SEARCH_RESULT_CAP);
         entries.truncate(SEARCH_RESULT_CAP);
-        Ok(Found { entries, more })
+        Ok(Found {
+            entries,
+            more,
+            is_nearest,
+        })
     }
 
     /// Reads an active entry in the reach of the agent, or one that it
