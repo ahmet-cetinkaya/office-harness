@@ -50,7 +50,9 @@ Request: `{}` asks `http://127.0.0.1:11434` and `http://127.0.0.1:1234`. `{"addr
 
 Request: `{"enabled": true, "address": "…", "model": "…", "confirmed_reach": "this_computer"}` or `{"enabled": false}`.
 
-`confirmed_reach` is what the person saw and confirmed. Another reach at this moment is refused with `confirm_needed`, and the error data holds `reach`.
+`confirmed_reach` is what the person saw and confirmed (the window knows the reach from `memory.meaning.models`). Another reach at this moment is refused with `confirm_needed`, and that entry of `fields` also holds `reach`.
+
+`address` comes back in every answer in one form: `http://`, the host, the port, and the path without a closing `/`.
 
 The answer is the one of `memory.meaning.get`. A refusal answers `invalid` with `field` (`address` or `model`), `rule`, and `message` in `fields`, and changes nothing:
 
@@ -73,14 +75,25 @@ Body: the answer of `memory.meaning.get`. Sent when the setting or the state cha
 
 | Entered | Result |
 |---|---|
-| `127.0.0.1:11434`, `http://[::1]:1234`, `http://localhost:11434` | this computer |
-| `http://10.0.0.5:11434`, `http://172.16.4.2`, `http://192.168.1.20:11434`, `http://100.64.1.1:11434`, `http://169.254.10.1`, `http://[fe80::1]`, `http://[fd00::5]:11434` | private network |
+| `127.0.0.1:11434`, `http://[::1]:1234`, `http://localhost:11434`, `http://[::ffff:127.0.0.1]` | this computer |
+| `http://10.0.0.5:11434`, `http://172.16.4.2`, `http://192.168.1.20:11434`, `http://100.64.1.1:11434`, `http://169.254.10.1`, `http://[fd00::5]:11434`, `http://[::ffff:192.168.1.20]` | private network |
 | `http://8.8.8.8`, `http://[2001:4860:4860::8888]`, `http://[::ffff:8.8.8.8]`, `http://0.0.0.0:11434`, `http://[::]` | refused, `address_public` |
 | a name that resolves to `192.168.1.20` and `8.8.8.8` | refused, `address_public` |
 | `https://192.168.1.20` | refused, `https_not_supported` |
-| `http://user:pass@192.168.1.20`, `ftp://192.168.1.20`, `http://192.168.1.20?x=1`, 201 characters | refused, `address_invalid` |
+| `http://user:pass@192.168.1.20`, `ftp://192.168.1.20`, `http://192.168.1.20?x=1`, `http://[fe80::1%eth0]` (no network card names), 201 characters | refused, `address_invalid` |
 
 A name is judged by what it resolves to at each connection, and the office connects to the address that it judged.
+
+## What an agent gets (`memory.search`)
+
+No field changes. Where 0100/FR-003 as changed by 0120 adds entries, `message` is:
+
+| Case | `message` |
+|---|---|
+| No entry has every word | `No entry has every word. These may be near in meaning, or have some of the words.` |
+| Some have every word; `<n>` added ones do not | `<n> of these do not have every word. They may be near in meaning.` |
+
+`entries` then holds at most 10. `more` is as FR-003 says. In every other case the answer is the one of 0119, its `message` included.
 
 ## What the office sends to a model program
 
@@ -88,18 +101,18 @@ All under the entered address. No proxy, no redirect, no header with a secret or
 
 | Use | Request | Read from the answer |
 |---|---|---|
-| Which program, and its models | `GET /api/tags`, and `POST /api/show` for each model: Ollama | `name`, `size`, `digest`, `remote_host`, `capabilities` with `embedding` |
+| Which program, and its models | `GET /api/tags`: Ollama. `POST /api/show` only for a model whose entry has no `capabilities` | `name`, `size`, `digest`, `remote_host`, `capabilities` with `embedding` |
 | | else `GET /api/v1/models`: LM Studio | entries with `type` = `embedding`: `key`, `size_bytes` |
 | | else `GET /v1/models`: other | `data[].id` |
 | Vectors | `POST /v1/embeddings` with `{"model": "…", "input": ["…"]}` | `data[].embedding` by `data[].index` |
 
-One entry is sent as its title, a line break, and its text. A batch has at most 16 texts.
+One entry is sent as its title, a line break, and its text, unless the table below gives another form. A batch has at most 16 texts and never none.
 
 Words before the text, by the start of the model name; a model that matches no row gets none:
 
 | Model name starts with | Before a query | Before an entry |
 |---|---|---|
-| `embeddinggemma` | `task: search result \| query: ` | `title: none \| text: ` |
+| `embeddinggemma` | `task: search result \| query: ` | the whole entry as `title: <title> \| text: <text>` |
 | `nomic-embed-text` | `search_query: ` | `search_document: ` |
 | `qwen3-embedding` | `Instruct: Given a search query, retrieve relevant notes\nQuery: ` | none |
 | `mxbai-embed-large` | `Represent this sentence for searching relevant passages: ` | none |

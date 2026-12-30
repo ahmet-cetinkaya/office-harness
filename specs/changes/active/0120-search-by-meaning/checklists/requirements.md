@@ -25,6 +25,6 @@ Readiness:
 - [x] `[NEEDS CLARIFICATION]` markers: 0.
 - [x] No vague words and no placeholders.
 - [x] Terminology is consistent across stories, requirements, entities, and criteria, and with 0100 and 0119.
-- [x] Size: 10 new `FR-###` (7 in part A, 3 in part B).
+- [x] Size: 12 new `FR-###` (9 in part A, 3 in part B), more than ten: the two added ones are the guarantees that the review asked for.
 
-Not done: no trial with a real model program; no measurement of search quality or speed.
+Tried with a real model program (Ollama 0.40.26, `embeddinggemma-2:270m` and `qwen3-embedding:0.6b`): the requests of the contract, preparing times, and a small test of worth. Not tried: LM Studio, a second computer, a cloud model.
