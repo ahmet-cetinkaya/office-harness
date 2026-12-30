@@ -14,6 +14,9 @@ import {
   type OpenEntry,
 } from "./open-entry-controller";
 
+/** The two ways to see the same entries. */
+export type MemoryShape = "graph" | "list";
+
 export interface MemoryViewSnapshot {
   phase: "loading" | "ready" | "failed";
   /** Why the last reading failed, or null. The last picture stays. */
@@ -23,6 +26,12 @@ export interface MemoryViewSnapshot {
   /** Those that match the search and the filters, the newest change first. */
   matches: GraphEntry[];
   look: GraphLook;
+  /** What the person chose to see; null until then. */
+  chosenShape: MemoryShape | null;
+  /** The form for a new entry is open. */
+  isAdding: boolean;
+  /** What the last change did. */
+  resultText: string | null;
   isSearching: boolean;
   /** Why the last search failed, or null. The matches before it stay. */
   searchFailure: string | null;
@@ -38,6 +47,9 @@ export const INITIAL_MEMORY_VIEW: MemoryViewSnapshot = {
   entries: [],
   matches: [],
   look: WHOLE_OFFICE,
+  chosenShape: null,
+  isAdding: false,
+  resultText: null,
   isSearching: false,
   searchFailure: null,
   arrival: { entryIds: [] },
@@ -159,7 +171,18 @@ export function createMemoryViewController(service: MemoryService) {
       return search();
     },
     searchAgain: search,
-    openEntry: openEntry.open,
+    showAs: (chosenShape: MemoryShape) => publish({ chosenShape }),
+    startAdding(): void {
+      openEntry.close();
+      publish({ isAdding: true, resultText: null });
+    },
+    endAdding: (resultText: string | null) =>
+      publish({ isAdding: false, resultText }),
+    showResult: (resultText: string) => publish({ resultText }),
+    openEntry(entryId: string): Promise<void> {
+      publish({ isAdding: false, resultText: null });
+      return openEntry.open(entryId);
+    },
     reloadEntry: openEntry.reload,
     closeEntry: openEntry.close,
     add: openEntry.add,

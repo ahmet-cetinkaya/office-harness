@@ -94,6 +94,7 @@ export async function installMockMemory(
     const ACTIVE_CAP = 200;
     const TEXT_MAX_LENGTH = 2000;
     const DEFAULT_PAGE_SIZE = 100;
+    const GRAPH_PAGE_SIZE = 500;
     const pageSize = mock.pageSize ?? DEFAULT_PAGE_SIZE;
     let listFailure = mock.listFailure ?? null;
     const NO_UNDO: UndoPreview = {
@@ -277,6 +278,110 @@ export async function installMockMemory(
       author: item.author,
       made_at: item.changed_at,
     });
+    /** The words between double brackets, each once (0119/FR-002). */
+    const linksIn = (text: string) => [
+      ...new Set(
+        [...text.matchAll(/\[\[([^[\]]+)\]\]/g)].map(([, word]) => word!),
+      ),
+    ];
+    const isShown = (item: MemoryItem) =>
+      item.proposal_id === null &&
+      (item.state === "active" || item.state === "proposed");
+    /** The entry with the title: of the same memory first, then the oldest. */
+    const targetOf = (from: Memory, title: string) => {
+      const wanted = title.trim().toLowerCase();
+      const found = [...memories.values()].flatMap((memory) =>
+        memory.items
+          .filter(
+            (item) =>
+              isShown(item) &&
+              item.state === "active" &&
+              item.title.toLowerCase() === wanted,
+          )
+          .map((item) => ({ memory, item })),
+      );
+      return found.find(({ memory }) => memory === from) ?? found[0] ?? null;
+    };
+    const linkedEntry = (memory: Memory, item: MemoryItem) => ({
+      entry_id: item.entry_id,
+      title: item.title,
+      scope: memory.scope,
+    });
+    const targetIdsOf = (memory: Memory, item: MemoryItem) => {
+      if (item.state !== "active") return [];
+      const ids = linksIn(item.text)
+        .map((word) => targetOf(memory, word)?.item.entry_id)
+        .filter((id) => id !== undefined && id !== item.entry_id);
+      return [...new Set(ids)] as string[];
+    };
+    const officeRevision = () =>
+      [...memories.values()].map(({ revision }) => revision).join("-");
+    const graphEntries = () =>
+      [...memories.values()].flatMap((memory) =>
+        memory.items.filter(isShown).map((item) => ({
+          entry_id: item.entry_id,
+          scope: memory.scope,
+          title: item.title,
+          kind: item.kind,
+          state: item.state,
+          author: item.author,
+          changed_at: item.changed_at,
+          marks: memory.items.some(
+            (other) =>
+              other.entry_id === item.entry_id &&
+              other.marks.includes("waiting"),
+          )
+            ? [...new Set([...item.marks, "waiting"])]
+            : item.marks,
+          links: targetIdsOf(memory, item),
+        })),
+      );
+    const graphPage = (after: string | undefined) => {
+      const entries = graphEntries()
+        .sort((first, second) => (first.entry_id < second.entry_id ? -1 : 1))
+        .filter((entry) => after === undefined || entry.entry_id > after);
+      const page = entries.slice(0, GRAPH_PAGE_SIZE);
+      return {
+        revision: officeRevision(),
+        entries: structuredClone(page),
+        next: entries.length > page.length ? page.at(-1)!.entry_id : null,
+      };
+    };
+    const graphMatches = (query: string) => {
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const found = [...memories.values()].flatMap((memory) =>
+        memory.items.filter((item) => {
+          const text = `${item.title} ${item.text}`.toLowerCase();
+          return words.every((word) => text.includes(word));
+        }),
+      );
+      return {
+        revision: officeRevision(),
+        entry_ids: [...new Set(found.map((item) => item.entry_id))],
+      };
+    };
+    const linkFields = (memory: Memory, entry: MemoryItem) => {
+      if (entry.state !== "active")
+        return { links: [], linked_from: [], linked_from_more: 0 };
+      const from = [...memories.values()].flatMap((other) =>
+        other.items
+          .filter((item) => targetIdsOf(other, item).includes(entry.entry_id))
+          .map((item) => linkedEntry(other, item)),
+      );
+      return {
+        links: linksIn(entry.text).map((written) => {
+          const target = targetOf(memory, written);
+          return {
+            written,
+            is_self: target?.item === entry,
+            target:
+              target === null ? null : linkedEntry(target.memory, target.item),
+          };
+        }),
+        linked_from: from,
+        linked_from_more: 0,
+      };
+    };
     const entryPage = (entryId: unknown) => {
       const [memory, entry] = findEntry(entryId);
       const parts: EntryPart[] = [
@@ -304,6 +409,7 @@ export async function installMockMemory(
         flags: entry.flags,
         last_read_at: null,
         parts: structuredClone(parts),
+        ...linkFields(memory, entry),
         next: null,
         revision: memory.revision,
       };
@@ -627,6 +733,10 @@ export async function installMockMemory(
           };
         }
         switch (kind) {
+          case "memory.graph":
+            return graphPage(fields.after as string | undefined);
+          case "memory.graph.search":
+            return graphMatches(String(fields.query));
           case "memory.entry":
             return entryPage(fields.entry_id);
           case "memory.review.end":

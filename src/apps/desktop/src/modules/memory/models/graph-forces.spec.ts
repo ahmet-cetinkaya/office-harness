@@ -27,7 +27,7 @@ const FAR = HUBS.length + DOTS.length - 1;
 
 function planOf(dots: GraphDot[]): GraphPlan {
   const links = [[0, 1] as const, [1, 5] as const];
-  return { hubs: HUBS, dots, links, aspect: 1.4 };
+  return { hubs: HUBS, dots, links, aspect: 1.4, nameScale: 1 };
 }
 
 function restingGraph(): GraphForces {

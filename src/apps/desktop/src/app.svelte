@@ -15,6 +15,13 @@
     VersionMismatchView,
   } from "./core/connection";
   import { AboutView } from "./modules/about";
+  import {
+    memoryPlaces,
+    MemorySide,
+    MemoryView,
+    NO_NEWS,
+    waitingIn,
+  } from "./modules/memory";
   import { LoginStartPanel, NotAuthorizedView } from "./modules/access";
   import {
     createPanelStore,
@@ -510,6 +517,29 @@
     void tick().then(() => middleHeading()?.focus());
   }
 
+  // The graph and what stands beside it live in two regions (0119/FR-013).
+  let memoryNews = $state.raw(NO_NEWS);
+  $effect(() => panel.memory.subscribe((next) => (memoryNews = next)));
+  const places = $derived(
+    memoryPlaces(panel.office.snapshot.projects, treeSnapshot.tree.teams),
+  );
+  const memoryCount = $derived(waitingIn(places, memoryNews));
+  let pointedEntryId = $state<string | null>(null);
+  const isMemoryShown = $derived(
+    windowStore.state.middleView === "memory" &&
+      windowStore.state.shownFileTab === null,
+  );
+  $effect(() => {
+    if (!isMemoryShown) return;
+    untrack(() => {
+      if (windowStore.state.layoutMode !== "one") windowStore.showDetail();
+    });
+  });
+  function backToMemory(): void {
+    windowStore.showMiddleRegion();
+    void tick().then(() => middleHeading()?.focus());
+  }
+
   // Requests that wait for a decision count too (0107/SC-007).
   const needsYouCount = $derived(needsYouEntries.length);
   // The window starts without a count, so a first count of 0 sends nothing.
@@ -613,6 +643,15 @@
   />
 {/snippet}
 
+{#snippet memorySide()}
+  <MemorySide
+    memory={panel.memory}
+    {places}
+    onpoint={(entryId) => (pointedEntryId = entryId)}
+    onback={windowStore.state.layoutMode === "one" ? backToMemory : null}
+  />
+{/snippet}
+
 {#snippet middle(building: Building)}
   {#if boardSnapshot.notice !== null}
     <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
@@ -682,6 +721,13 @@
       {choiceChangeText}
       oncardpage={(page) => (cardPage = page)}
     />
+  {:else if shownView === "memory"}
+    <MemoryView
+      memory={panel.memory}
+      {places}
+      pointedKey={pointedEntryId}
+      onshowside={windowStore.showDetail}
+    />
   {:else if shownView === "needs-you"}
     <NeedsYouView
       entries={needsYouEntries}
@@ -722,9 +768,14 @@
     {trays}
     {actions}
     {needsYouCount}
+    {memoryCount}
     {middle}
     {cardPage}
-    detail={hasNeedsYouDetail ? needsYouDetail : null}
+    detail={isMemoryShown
+      ? memorySide
+      : hasNeedsYouDetail
+        ? needsYouDetail
+        : null}
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}

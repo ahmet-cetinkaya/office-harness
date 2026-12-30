@@ -4,6 +4,8 @@ import { MIN_REGION, type LayoutMode } from "./layout-mode";
 
 /** The width of the agent region when the window opens; it is not stored. */
 export const DEFAULT_AGENT_WIDTH = 500;
+/** The width of the detail of the Memory view: the graph needs the room. */
+export const DEFAULT_MEMORY_WIDTH = 372;
 /** What one arrow key press on the separator changes. */
 export const SEPARATOR_STEP = 20;
 

@@ -1,0 +1,245 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- What stands beside the graph: the open entry, the chosen memory, or what
+  waits, is new, and needs a look (0119/FR-007). -->
+<script lang="ts">
+  import { tick } from "svelte";
+  import Announcer from "$shared/ui/announcer.svelte";
+  import Button from "$shared/ui/button.svelte";
+  import FailureMessage from "$shared/ui/failure-message.svelte";
+  import SelectField from "$shared/ui/select-field.svelte";
+  import GraphEntryRow from "../components/graph-entry-row.svelte";
+  import MemoryEntryPage from "../components/memory-entry-page.svelte";
+  import MemoryForm from "../components/memory-form.svelte";
+  import type { MemoryPlace } from "../models/graph-scene";
+  import {
+    isLooking,
+    isWaiting,
+    type GraphEntry,
+  } from "../models/memory-graph";
+  import { placeText } from "../models/memory-places";
+  import { scopeKey } from "../models/memory-scope";
+  import type { MemoryController } from "../state/memory-controller";
+  import { INITIAL_MEMORY_VIEW } from "../state/memory-view-controller";
+  import MemoryTab from "./memory-tab.svelte";
+
+  interface Props {
+    memory: MemoryController;
+    places: MemoryPlace[];
+    /** The person points at the row of an entry, or leaves it (null). */
+    onpoint: (entryId: string | null) => void;
+    /** Goes back to the graph or the list; null while it stands beside. */
+    onback: (() => void) | null;
+  }
+
+  let { memory, places, onpoint, onback }: Props = $props();
+
+  const LATEST_COUNT = 6;
+  const MOST_ROWS = 60;
+  const EMPTY_CONTENT = { title: "", text: "", kind: "fact", source: null };
+
+  let snapshot = $state.raw(INITIAL_MEMORY_VIEW);
+  $effect(() => memory.view.subscribe((next) => (snapshot = next)));
+  const view = $derived(memory.view);
+
+  const look = $derived(snapshot.look);
+  const waiting = $derived(snapshot.entries.filter(isWaiting));
+  const newest = $derived(
+    snapshot.entries
+      .filter((entry) => !isWaiting(entry))
+      .sort((first, second) => second.changed_at - first.changed_at)
+      .slice(0, LATEST_COUNT),
+  );
+  const needsLook = $derived(
+    snapshot.entries.filter((entry) => entry.marks.includes("needs_look")),
+  );
+  const placeNames = $derived(
+    new Map(places.map((place) => [scopeKey(place.scope), placeText(place)])),
+  );
+  const nameOfPlace = (entry: GraphEntry) =>
+    placeNames.get(scopeKey(entry.scope)) ?? null;
+  const titleOf = (entryId: string) =>
+    snapshot.entries.find((entry) => entry.entry_id === entryId)?.title ?? null;
+  const openPlace = $derived.by(() => {
+    const opened = snapshot.entries.find(
+      (entry) => entry.entry_id === snapshot.open?.entryId,
+    );
+    return opened === undefined ? "Entry" : (nameOfPlace(opened) ?? "Entry");
+  });
+
+  let addedTo = $state("");
+  const addTarget = $derived(
+    places.find((place) => scopeKey(place.scope) === addedTo) ??
+      places.find(
+        (place) =>
+          look.scope !== null && scopeKey(place.scope) === scopeKey(look.scope),
+      ) ??
+      places[0],
+  );
+
+  let announcement = $state<string | null>(null);
+  let announcementCount = $state(0);
+  function showResult(text: string): void {
+    view.showResult(text);
+    announcement = text;
+    announcementCount += 1;
+  }
+
+  let entryPage = $state<ReturnType<typeof MemoryEntryPage>>();
+  // The heading of an entry takes the focus when the entry opens (0119 UX).
+  const openedId = $derived(
+    snapshot.open?.phase === "ready" ? snapshot.open.entryId : null,
+  );
+  $effect(() => {
+    if (openedId !== null) void tick().then(() => entryPage?.focusHeading());
+  });
+
+  const open = (entryId: string) => void view.openEntry(entryId);
+  function close(): void {
+    view.closeEntry();
+    onback?.();
+  }
+</script>
+
+{#snippet rows(entries: GraphEntry[])}
+  <ul class="-mx-2 flex flex-col">
+    {#each entries.slice(0, MOST_ROWS) as entry (entry.entry_id)}
+      <GraphEntryRow
+        {entry}
+        place={nameOfPlace(entry)}
+        isOpen={false}
+        onopen={open}
+        {onpoint}
+      />
+    {/each}
+  </ul>
+  {#if entries.length > MOST_ROWS}
+    <p class="text-mut">
+      and {entries.length - MOST_ROWS} more in the list
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet group(heading: string, entries: GraphEntry[], emptyText: string)}
+  <section
+    class="flex flex-col gap-1 border-hair not-first:border-t not-first:pt-3"
+  >
+    <h2 class="font-semibold text-fg">{heading}</h2>
+    {#if entries.length === 0}
+      <p class="text-mut">{emptyText}</p>
+    {:else}
+      {@render rows(entries)}
+    {/if}
+  </section>
+{/snippet}
+
+{#snippet top(text: string, close: () => void, label: string)}
+  <div class="flex items-center gap-2">
+    <p class="min-w-0 flex-1 [overflow-wrap:anywhere] text-mut">{text}</p>
+    <Button variant="secondary" size="compact" onclick={close}>{label}</Button>
+  </div>
+{/snippet}
+
+<div class="flex flex-col gap-3 p-3 text-ui text-fg">
+  {#if snapshot.isAdding && addTarget !== undefined}
+    <SelectField
+      label="Memory"
+      value={scopeKey(addTarget.scope)}
+      options={places.map((place) => ({
+        value: scopeKey(place.scope),
+        label: placeText(place),
+      }))}
+      onchange={(key) => (addedTo = key)}
+    />
+    <MemoryForm
+      heading="Add an entry"
+      initial={{ ...EMPTY_CONTENT, kind: "fact" }}
+      current={null}
+      saveLabel="Add entry"
+      save={(content) => view.add(addTarget.scope, content)}
+      onsaved={() => {
+        view.endAdding("The entry was added.");
+        showResult("The entry was added.");
+      }}
+      oncancel={() => {
+        view.endAdding(null);
+        onback?.();
+      }}
+    />
+  {:else if snapshot.open !== null}
+    {@render top(openPlace, close, onback === null ? "Close" : "Back")}
+    {#if snapshot.resultText !== null}
+      <p class="text-mut">{snapshot.resultText}</p>
+    {/if}
+    {#if snapshot.open.phase === "gone"}
+      <p role="status">This entry was deleted.</p>
+    {/if}
+    {#if snapshot.open.phase === "failed"}
+      <FailureMessage
+        lead="The entry could not be loaded."
+        message={snapshot.open.failure ?? ""}
+      />
+      <div>
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => void view.reloadEntry()}
+        >
+          Try again
+        </Button>
+      </div>
+    {:else if snapshot.open.phase === "loading"}
+      <p role="status" class="text-mut">Loading the entry</p>
+    {:else if snapshot.open.entry !== null}
+      {#key snapshot.open.entryId}
+        <MemoryEntryPage
+          bind:this={entryPage}
+          entry={snapshot.open.entry}
+          isGone={snapshot.open.phase === "gone"}
+          tab={view}
+          {titleOf}
+          onresult={showResult}
+          ondeleted={() => {
+            showResult("The entry was deleted.");
+            close();
+          }}
+          onopenentry={open}
+        />
+      {/key}
+    {/if}
+  {:else if look.scope !== null}
+    {@const scope = look.scope}
+    {@render top(
+      placeNames.get(scopeKey(scope)) ?? "Memory",
+      () => void view.look({ scope: null }).then(() => onback?.()),
+      "All memories",
+    )}
+    <div class="-mx-3">
+      {#key scopeKey(scope)}
+        <MemoryTab {memory} {scope} onopenentry={open} />
+      {/key}
+    </div>
+  {:else}
+    {#if snapshot.resultText !== null}
+      <p class="text-mut">{snapshot.resultText}</p>
+    {/if}
+    {#if isLooking(look)}
+      {@render group(
+        `Found ${snapshot.matches.length}`,
+        snapshot.matches,
+        "No entry matches",
+      )}
+    {:else}
+      {@render group(
+        `Waiting for you ${waiting.length}`,
+        waiting,
+        "Nothing waits.",
+      )}
+      {@render group("Latest", newest, "No entries yet.")}
+      {#if needsLook.length > 0}
+        {@render group(`Needs a look ${needsLook.length}`, needsLook, "")}
+      {/if}
+    {/if}
+  {/if}
+</div>
+
+<Announcer {announcement} count={announcementCount} />

@@ -11,6 +11,7 @@ import {
   type SimulationLinkDatum,
   type SimulationNodeDatum,
 } from "d3-force";
+import { boundsOf, type GraphBounds } from "./graph-camera";
 import { hubPlaces, shareOf, type Point } from "./hub-places";
 
 /** The point of a project or a team. */
@@ -18,7 +19,7 @@ export interface GraphHub {
   key: string;
   /** The project of a team; null for a project and for a team without one. */
   projectKey: string | null;
-  /** Half the width that its name takes, in the units of the picture. */
+  /** Half the width that its name takes on the screen. */
   halfWidth: number;
 }
 
@@ -37,6 +38,8 @@ export interface GraphPlan {
   links: readonly (readonly [number, number])[];
   /** The width of the picture for each unit of its height. */
   aspect: number;
+  /** How much larger than on the screen a name is in the graph. */
+  nameScale: number;
 }
 
 /** A point that the forces move; it has a place from the start. */
@@ -47,6 +50,7 @@ interface MovingPoint extends Omit<SimulationNodeDatum, "x" | "y">, Point {
 interface MovingHub extends MovingPoint {
   hub: null;
   halfWidth: number;
+  halfHeight: number;
   reach: number;
   groupKey: string;
   isMiddle: boolean;
@@ -67,6 +71,9 @@ interface Spring extends SimulationLinkDatum<MovingPoint> {
 
 /** How warm the graph is after each cause; it cools down until it rests. */
 export const HEAT = { open: 1, arrival: 0.4, drag: 0.32 } as const;
+
+/** The feel of the graph: stronger push, stronger springs, longer lines. */
+export const FORCE = { push: 1, pull: 1, distance: 1 } as const;
 
 /** The ring around a hub that its name keeps free. */
 const INNER_RADIUS = 46;
@@ -91,6 +98,8 @@ const MIDDLE_PULL = 0.014;
 const CLUSTER_PUSH = 0.22;
 const CLUSTER_GAP = 4;
 const PROJECT_GAP = 64;
+/** The longest way of one step, so that no point jumps (0119/SC-009). */
+const MOST_SPEED = 8;
 const NAME_HALF_HEIGHT = 17;
 const NAME_PUSH = 0.35;
 /** A new graph starts with its hubs near the middle and swims out. */
@@ -101,15 +110,33 @@ function outerRadius(dotCount: number): number {
   return Math.sqrt(INNER_RADIUS ** 2 + dotCount * ROOM_OF_DOT);
 }
 
-function hubsOf(plan: GraphPlan): MovingHub[] {
+function reachesOf(plan: GraphPlan): number[] {
   const counts = plan.hubs.map(() => 0);
   for (const dot of plan.dots) counts[dot.hub]! += 1;
-  const reaches = counts.map(outerRadius);
+  return counts.map(outerRadius);
+}
+
+/** About the bounds that the graph has at rest, so that the picture can open
+ * at its last size; null without any hub. */
+export function openingBounds(plan: GraphPlan): GraphBounds | null {
+  const reaches = reachesOf(plan);
+  const corners = hubPlaces(plan.hubs, reaches, plan.aspect).flatMap(
+    ({ x, y }, index) => {
+      const reach = reaches[index]! * FORCE.distance;
+      return [x - reach, y - reach, x + reach, y + reach];
+    },
+  );
+  return boundsOf(Float32Array.from(corners));
+}
+
+function hubsOf(plan: GraphPlan): MovingHub[] {
+  const reaches = reachesOf(plan);
   const places = hubPlaces(plan.hubs, reaches, plan.aspect);
   return plan.hubs.map((hub, index) => ({
     id: hub.key,
     hub: null,
-    halfWidth: hub.halfWidth,
+    halfWidth: hub.halfWidth * plan.nameScale,
+    halfHeight: NAME_HALF_HEIGHT * plan.nameScale,
     reach: reaches[index]!,
     groupKey: hub.projectKey ?? hub.key,
     isMiddle: hub.projectKey === null,
@@ -171,7 +198,8 @@ function springsOf(
 function keepApart(first: MovingHub, second: MovingHub, heat: number): void {
   const isOneGroup = first.groupKey === second.groupKey;
   const room =
-    first.reach + second.reach + (isOneGroup ? CLUSTER_GAP : PROJECT_GAP);
+    (first.reach + second.reach) * FORCE.distance +
+    (isOneGroup ? CLUSTER_GAP : PROJECT_GAP);
   const x = second.x - first.x || 0.1;
   const y = second.y - first.y;
   const way = Math.hypot(x, y);
@@ -187,10 +215,17 @@ function slideOutOfName(dot: MovingDot, hub: MovingHub): void {
   const x = dot.x - hub.x;
   const y = dot.y - hub.y;
   const insideX = hub.halfWidth + dot.radius - Math.abs(x);
-  const insideY = NAME_HALF_HEIGHT + dot.radius - Math.abs(y);
+  const insideY = hub.halfHeight + dot.radius - Math.abs(y);
   if (insideX <= 0 || insideY <= 0) return;
   if (insideX < insideY) nudge(dot, Math.sign(x || 1) * insideX * NAME_PUSH, 0);
   else nudge(dot, 0, Math.sign(y || dot.share - 0.5) * insideY * NAME_PUSH);
+}
+
+function limitSpeed(point: MovingPoint): void {
+  const speed = Math.hypot(point.vx ?? 0, point.vy ?? 0);
+  if (speed <= MOST_SPEED) return;
+  point.vx = ((point.vx ?? 0) * MOST_SPEED) / speed;
+  point.vy = ((point.vy ?? 0) * MOST_SPEED) / speed;
 }
 
 function nudge(point: MovingPoint, x: number, y: number): void {
@@ -230,15 +265,17 @@ export class GraphForces {
       .force(
         "push",
         forceManyBody<MovingPoint>()
-          .strength((point) => (isHub(point) ? HUB_PUSH : DOT_PUSH))
+          .strength(
+            (point) => FORCE.push * (isHub(point) ? HUB_PUSH : DOT_PUSH),
+          )
           .distanceMax(PUSH_REACH)
           .theta(PUSH_COARSENESS),
       )
       .force(
         "springs",
         forceLink<MovingPoint, Spring>(springsOf(plan, hubs, dots))
-          .distance((spring) => spring.length)
-          .strength((spring) => spring.strength),
+          .distance((spring) => spring.length * FORCE.distance)
+          .strength((spring) => spring.strength * FORCE.pull),
       )
       .force(
         "room",
@@ -262,7 +299,9 @@ export class GraphForces {
       .force("names", () => {
         for (const dot of dots)
           for (const hub of hubs) slideOutOfName(dot, hub);
-      });
+      })
+      // The last force, so that it sees what all others came to.
+      .force("speed", () => this.#points.forEach(limitSpeed));
   }
 
   #handOver(points: readonly MovingPoint[]): void {
@@ -271,6 +310,11 @@ export class GraphForces {
       const { x, y, vx, vy, fx, fy } = known.get(point.id) ?? point;
       Object.assign(point, { x, y, vx, vy, fx, fy });
     }
+  }
+
+  /** Falls from 1 to 0 while the graph comes to rest. */
+  get heat(): number {
+    return this.#simulation.alpha();
   }
 
   get isAtRest(): boolean {

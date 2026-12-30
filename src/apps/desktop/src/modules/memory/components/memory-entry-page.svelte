@@ -9,9 +9,11 @@
   import type { Decision } from "../services/memory-service";
   import type {
     ActionResult,
-    MemoryTabController,
-  } from "../state/memory-tab-controller";
+    EntryChanges,
+  } from "../state/open-entry-controller";
   import DeleteEntryQuestion from "./delete-entry-question.svelte";
+  import EntryLinks from "./entry-links.svelte";
+  import LinkedText from "./linked-text.svelte";
   import MemoryForm from "./memory-form.svelte";
   import MemoryHistory from "./memory-history.svelte";
   import MemoryProposal from "./memory-proposal.svelte";
@@ -21,14 +23,17 @@
     entry: MemoryEntry;
     /** The entry was deleted elsewhere: only a form with typed text stays. */
     isGone: boolean;
-    tab: MemoryTabController;
+    tab: EntryChanges;
     titleOf: (entryId: string) => string | null;
     /** Shows and speaks what a change did. */
     onresult: (text: string) => void;
     ondeleted: () => void;
+    /** Opens a linked entry; without it links are plain words. */
+    onopenentry?: (entryId: string) => void;
   }
 
-  let { entry, isGone, tab, titleOf, onresult, ondeleted }: Props = $props();
+  let { entry, isGone, tab, titleOf, onresult, ondeleted, onopenentry }: Props =
+    $props();
 
   /** The item whose content the person edits before the approval, or null for
    * an edit of the entry itself. */
@@ -123,7 +128,7 @@
     <p class="text-mut">
       {entry.kind}, {entry.state}{entry.is_pinned ? ", pinned" : ""}
     </p>
-    <p class="[overflow-wrap:anywhere] whitespace-pre-wrap">{entry.text}</p>
+    <LinkedText text={entry.text} links={entry.links} {onopenentry} />
     <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt class="text-mut">Written</dt>
       <dd>
@@ -246,6 +251,9 @@
       </Button>
     </div>
 
+    {#if onopenentry !== undefined}
+      <EntryLinks {entry} {onopenentry} />
+    {/if}
     {#each entry.waiting as proposal (proposal.item_id)}
       <MemoryProposal
         {entry}

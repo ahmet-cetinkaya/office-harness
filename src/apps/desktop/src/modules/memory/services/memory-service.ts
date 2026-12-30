@@ -5,6 +5,7 @@ import {
   entryOf,
   type EntryContent,
   type EntryHead,
+  type EntryLinks,
   type EntryPart,
   type MemoryEntry,
 } from "../models/memory-entry";
@@ -27,7 +28,9 @@ import { readPages, type MemoryPage } from "./memory-pages";
 /** An office without the daily check sends only the time of the last one. */
 type ListPage = Omit<MemoryList, "checks"> &
   MemoryPage & { checks: Partial<MemoryChecks> };
-type EntryPage = EntryHead & MemoryPage & { parts: EntryPart[] };
+type EntryPage = EntryHead &
+  Partial<EntryLinks> &
+  MemoryPage & { parts: EntryPart[] };
 
 type GraphPage = MemoryPage & { revision: string; entries: GraphEntry[] };
 

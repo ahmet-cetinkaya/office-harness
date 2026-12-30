@@ -27,9 +27,11 @@
     memory: MemoryController;
     /** The scope of the page; another scope gets another tab. */
     scope: MemoryScope;
+    /** Opens an entry somewhere else than in the tab. */
+    onopenentry?: (entryId: string) => void;
   }
 
-  let { memory, scope }: Props = $props();
+  let { memory, scope, onopenentry }: Props = $props();
 
   /** The most archived, and the most rejected, entries that a memory keeps. */
   const PUT_AWAY_CAP = 200;
@@ -122,6 +124,7 @@
   let openedFrom = { itemId: "", index: 0 };
 
   async function open(item: MemoryItem): Promise<void> {
+    if (onopenentry !== undefined) return onopenentry(item.entry_id);
     openedFrom = { itemId: item.item_id, index: items.indexOf(item) };
     resultText = null;
     await tab.openEntry(item.entry_id);

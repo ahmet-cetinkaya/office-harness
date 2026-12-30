@@ -77,3 +77,10 @@ export function entriesFor(
     )
     .sort((first, second) => second.changed_at - first.changed_at);
 }
+
+/** The set with the value when it had none, and without it when it had. */
+export function toggled<T>(chosen: ReadonlySet<T>, value: T): ReadonlySet<T> {
+  const next = new Set(chosen);
+  if (!next.delete(value)) next.add(value);
+  return next;
+}

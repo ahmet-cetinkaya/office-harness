@@ -139,3 +139,8 @@ export function createOpenEntryController(
     },
   };
 }
+
+/** What the page of an entry can do with it. */
+export type EntryChanges = ReturnType<
+  typeof createOpenEntryController
+>["changes"];
