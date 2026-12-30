@@ -288,6 +288,20 @@ test.describe("with room beside the graph", () => {
     await expect(notice).toHaveCount(0, { timeout: NEWS_BUDGET_MS });
   });
 
+  test("the graph rests also when a new entry goes again at once (0119/FR-012)", async ({
+    page,
+  }) => {
+    await openMemory(page);
+    await addAsAgent(page, "phones", "Test phones are in the box");
+    await expect(graph(page)).toHaveAccessibleDescription(/^4 entries/);
+    await page.evaluate(
+      (scope) => window.__mockMemory!.deleteElsewhere(scope, "phones"),
+      WEB_SCOPE,
+    );
+    await expect(graph(page)).toHaveAccessibleDescription(/^3 entries/);
+    await expectRest(page);
+  });
+
   test("the choice goes back to all memories when its memory is gone (0119)", async ({
     page,
   }) => {

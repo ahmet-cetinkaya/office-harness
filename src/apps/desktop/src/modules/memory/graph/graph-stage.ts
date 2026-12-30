@@ -191,6 +191,9 @@ export class GraphStage {
       return;
     }
     for (const key of arrivedKeys) this.#arrivals.set(key, null);
+    // An entry that goes again so soon would keep the graph from its rest.
+    for (const key of this.#arrivals.keys())
+      if (!scene.numberOf.has(key)) this.#arrivals.delete(key);
     const id = (this.#newest?.id ?? 0) + 1;
     this.#newest = { scene, plan, id };
     this.#order({
