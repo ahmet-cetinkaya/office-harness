@@ -68,6 +68,9 @@ const FALLBACK_HOST_NAME: &str = "localhost";
 
 /// The adapters and use-case services that request handlers will use.
 pub struct Services {
+    /// The one connection to the office database. Only a test uses it here:
+    /// it ends the writes of a server that it stopped in its own process.
+    pub database: SharedConnection,
     pub machine: Machine,
     pub agents: AgentRepository,
     pub projects: ProjectRepository,
@@ -426,6 +429,7 @@ pub fn start_with(
         &storage_alerts,
     );
     let services = Services {
+        database: connection.clone(),
         machine,
         agents,
         projects: ProjectRepository::new(connection),
