@@ -1,7 +1,9 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: project-team-memory
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-30
 ---
 
 # 0120: Search by meaning in the memory
