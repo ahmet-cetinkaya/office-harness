@@ -12,22 +12,31 @@ export function navigationRow(page: Page, name: string | RegExp): Locator {
 /** Below this window width the window shows one region at a time. */
 const ONE_REGION_BELOW_PX = 960;
 
+const navigationOpener = (page: Page): Locator =>
+  page.getByRole("button", { name: "Navigation", exact: true });
+
+const isOneRegion = (page: Page): boolean =>
+  (page.viewportSize()?.width ?? Infinity) < ONE_REGION_BELOW_PX;
+
+/**
+ * Waits for the layout that the viewport asks for: right after a resize the
+ * window still has the old layout, and it handles an event as that layout does.
+ */
+export async function waitForLayout(page: Page): Promise<void> {
+  const signOfLayout = isOneRegion(page)
+    ? navigationOpener(page)
+    : page.getByRole("navigation", { name: "Navigation" });
+  await signOfLayout.waitFor();
+}
+
 /**
  * Opens the navigation drawer when the window shows one region at a time.
- * Waits for the layout that the viewport asks for: right after a resize the
- * window still shows the old layout, and a drawer button of the old layout
- * is gone again before a click on it lands.
+ * A drawer button of the old layout is gone again before a click on it lands.
  */
 async function revealNavigation(page: Page): Promise<void> {
-  const opener = page.getByRole("button", { name: "Navigation", exact: true });
-  const list = page.getByRole("navigation", { name: "Navigation" });
-  const isOneRegion =
-    (page.viewportSize()?.width ?? Infinity) < ONE_REGION_BELOW_PX;
-  if (!isOneRegion) {
-    await list.waitFor();
-    return;
-  }
-  await opener.waitFor();
+  await waitForLayout(page);
+  if (!isOneRegion(page)) return;
+  const opener = navigationOpener(page);
   if ((await opener.getAttribute("aria-expanded")) === "false") {
     await opener.click();
   }
