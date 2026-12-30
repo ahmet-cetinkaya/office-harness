@@ -210,7 +210,7 @@ Who reads and writes what:
 
 A title in double brackets in the text of an entry, such as `[[The test server uses port 4100]]`, links to the entry with that title.
 
-The answer of a `done` report has the field `message` with one line about the memory when the agent, unless it is a temp, kept nothing there since its last `done` report. It is a hint, not a refusal.
+The answer of a `done` report has the field `message` with one line about the memory when the agent kept nothing there since its last `done` report. A temp, and an agent with neither a project nor a team, does not get it. It is a hint, not a refusal.
 
 The office reads the place of the agent from the tree at each request. Without `scope`, an add goes to the team, or to the project for an agent without a team. A CEO names it: `{"team_id":"<team id>"}` or `{"project_id":"<project id>"}`. An entry, a team, or a project outside the reach gets the same answer as one that does not exist.
 
