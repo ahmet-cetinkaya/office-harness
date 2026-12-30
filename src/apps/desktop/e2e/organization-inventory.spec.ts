@@ -188,11 +188,12 @@ test("0040/SC-001 inventory Team 1: the navigation has the Organization row in p
           .trim(),
       ),
     );
-  expect(names.slice(0, 7)).toEqual([
+  expect(names.slice(0, 8)).toEqual([
     "Office",
     "Organization",
     "Needs you",
     "Tasks",
+    "Memory",
     "Templates",
     "Temps",
     "Schedules",

@@ -27,7 +27,7 @@ const WEB_SCOPE = { kind: "team", id: WEB.id } as const;
 const WIDE = { width: 1440, height: 900 };
 const NARROW = { width: 360, height: 800 };
 /** The graph has 5 seconds to rest (0119/SC-009). */
-const REST_BUDGET_MS = 6_000;
+const REST_BUDGET_MS = 5_000;
 const REST_WATCH_MS = 1_000;
 
 const PORT: MemoryItemSeed = {
@@ -84,29 +84,44 @@ const rowOf = (within: Locator, entryId: string): Locator =>
 const navigationRow = (page: Page): Locator =>
   page.getByRole("navigation").getByRole("link", { name: /^Memory/ });
 
+interface CountedPictures {
+  pictureCount?: number;
+  lastPictureAt?: number;
+}
+
 /** Counts the pictures that the graph draws, from now on. */
 const countPictures = (page: Page) =>
   page.evaluate(() => {
-    const counted = window as { pictureCount?: number };
+    const counted = window as CountedPictures;
     if (counted.pictureCount === undefined) {
       const pen = CanvasRenderingContext2D.prototype;
       const { clearRect } = pen;
       pen.clearRect = function (...area) {
         counted.pictureCount! += 1;
+        counted.lastPictureAt = performance.now();
         return clearRect.apply(this, area);
       };
     }
     counted.pictureCount = 0;
+    counted.lastPictureAt = performance.now();
   });
 const pictureCount = (page: Page) =>
-  page.evaluate(() => (window as { pictureCount?: number }).pictureCount ?? 0);
+  page.evaluate(() => (window as CountedPictures).pictureCount ?? 0);
 
+/** Waits until the graph draws no more, and checks when it drew last. */
 async function expectRest(page: Page): Promise<void> {
-  await expect(async () => {
-    await countPictures(page);
-    await page.waitForTimeout(REST_WATCH_MS);
-    expect(await pictureCount(page)).toBe(0);
-  }).toPass({ timeout: REST_BUDGET_MS + REST_WATCH_MS });
+  await countPictures(page);
+  const start = await page.evaluate(() => performance.now());
+  await page.waitForFunction(
+    (watch) =>
+      performance.now() - (window as CountedPictures).lastPictureAt! > watch,
+    REST_WATCH_MS,
+    { polling: 100 },
+  );
+  const last = await page.evaluate(
+    () => (window as CountedPictures).lastPictureAt!,
+  );
+  expect(last - start).toBeLessThan(REST_BUDGET_MS);
 }
 
 test.describe("with room beside the graph", () => {
