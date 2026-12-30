@@ -26,7 +26,10 @@ const OFF: MeaningOverview = {
   unknown_secrets: [],
 };
 
-function openController(answer: (kind: string) => unknown) {
+function openController(
+  answer: (kind: string) => unknown,
+  changeLimitMs?: number,
+) {
   const requests: [string, unknown][] = [];
   let tell: (event: ServerEvent) => void = () => {};
   const client = {
@@ -38,7 +41,7 @@ function openController(answer: (kind: string) => unknown) {
       tell = listener;
     },
   } as unknown as CoreClient;
-  const controller = createMeaningController(client);
+  const controller = createMeaningController(client, changeLimitMs);
   let shown: MeaningSnapshot = { overview: null, failure: null };
   controller.subscribe((next) => (shown = next));
   void controller.watch();
@@ -73,6 +76,37 @@ describe("the state of the search by meaning", () => {
     isBroken = true;
     await controller.load();
     expect(shown()).toEqual({ overview: OFF, failure: "no answer" });
+  });
+
+  test("is read again after a change when an event came meanwhile", async () => {
+    const READY: MeaningOverview = { ...OFF, enabled: true, state: "ready" };
+    let answerSet: (overview: MeaningOverview) => void = () => {};
+    const { controller, shown, tell } = openController((kind) =>
+      kind === "memory.meaning.get"
+        ? READY
+        : new Promise((resolve) => (answerSet = resolve)),
+    );
+    const change = controller.switchOn(
+      { address: "http://box:1", model: "m" },
+      "this_computer",
+    );
+    tell({ type: "memory.meaning.changed", ...READY });
+    answerSet({ ...READY, state: "preparing" });
+    await change;
+    expect(shown().overview?.state).toBe("ready");
+  });
+
+  test("a change that gets no answer ends at the limit, and a late answer still shows", async () => {
+    let answerSet: (overview: MeaningOverview) => void = () => {};
+    const { controller, shown } = openController(
+      () => new Promise((resolve) => (answerSet = resolve)),
+      1,
+    );
+    expect(await controller.switchOff()).toEqual({ kind: "unanswered" });
+    answerSet(OFF);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(shown().overview).toEqual(OFF);
   });
 
   test("a refusal names its field and what the address reaches now", async () => {

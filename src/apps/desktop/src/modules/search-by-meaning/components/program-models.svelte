@@ -4,6 +4,7 @@
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import Button from "$shared/ui/button.svelte";
   import {
+    distinctModels,
     isSamePick,
     type ModelProgram,
     type PickedModel,
@@ -41,7 +42,7 @@
   <legend class="mb-1 [overflow-wrap:anywhere] font-semibold text-fg">
     {PROGRAM_NAMES[program.program]} at {program.address}
   </legend>
-  {#each program.models as { name, size_bytes } (name)}
+  {#each distinctModels(program.models) as { name, size_bytes } (name)}
     {@const pick = { address: program.address, model: name }}
     <label class="flex items-baseline gap-2 text-fg">
       <input

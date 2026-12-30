@@ -38,6 +38,15 @@ export interface OfferedModel {
   size_bytes: number | null;
 }
 
+/** The models without the second mention of a name. */
+export const distinctModels = (
+  models: readonly OfferedModel[],
+): OfferedModel[] =>
+  models.filter(
+    ({ name }, place) =>
+      models.findIndex((other) => other.name === name) === place,
+  );
+
 /** A model program that answers at an address. */
 export interface ModelProgram {
   address: string;

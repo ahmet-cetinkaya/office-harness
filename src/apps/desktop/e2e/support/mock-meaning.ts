@@ -25,6 +25,10 @@ export interface MeaningMock {
   answer(kind: string, fields: Record<string, unknown>): unknown;
   /** The `memory.meaning.set` requests, in order. */
   sets: Record<string, unknown>[];
+  /** Holds the next answer to a request with this kind and address. */
+  hold(kind: string, address?: string): void;
+  /** Lets the held answer go, as an answer or as the refusal that it is. */
+  release(): void;
   /** The office changes the state, and its event goes to the window. */
   change(changes: Partial<MeaningOverview>): void;
 }
@@ -93,18 +97,32 @@ export async function installMockMeaning(
         };
         return overview;
       };
+      const answerNow = (kind: string, fields: Record<string, unknown>) => {
+        if (kind === "memory.meaning.set") return set(fields);
+        if (kind === "memory.meaning.get") return overview;
+        return {
+          programs:
+            fields.address === undefined
+              ? (mock.found ?? [])
+              : [programAt(fields.address)],
+        };
+      };
+      let heldRequest: { kind: string; address?: string } | null = null;
+      let release = () => {};
       window.__mockMeaning = {
         sets,
-        answer(kind, fields) {
-          if (kind === "memory.meaning.set") return set(fields);
-          if (kind === "memory.meaning.get") return overview;
-          return {
-            programs:
-              fields.address === undefined
-                ? (mock.found ?? [])
-                : [programAt(fields.address)],
-          };
+        async answer(kind, fields) {
+          const isHeld =
+            heldRequest?.kind === kind &&
+            heldRequest.address === fields.address;
+          if (isHeld) {
+            heldRequest = null;
+            await new Promise<void>((resolve) => (release = resolve));
+          }
+          return answerNow(kind, fields);
         },
+        hold: (kind, address) => void (heldRequest = { kind, address }),
+        release: () => release(),
         change(changes) {
           overview = { ...overview, ...changes };
           window.__mockCore.pushEvent({

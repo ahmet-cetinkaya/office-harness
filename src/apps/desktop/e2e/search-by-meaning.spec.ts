@@ -47,6 +47,15 @@ const model = (within: Locator): Locator =>
   within.getByRole("radio", { name: MODEL });
 const setsOf = (page: Page) => page.evaluate(() => window.__mockMeaning!.sets);
 
+const hold = (page: Page, kind: string, address?: string) =>
+  page.evaluate(
+    ([heldKind, heldAddress]) =>
+      window.__mockMeaning!.hold(heldKind, heldAddress),
+    [kind, address] as const,
+  );
+const release = (page: Page) =>
+  page.evaluate(() => window.__mockMeaning!.release());
+
 async function openSettings(
   page: Page,
   options: MeaningMockOptions = {},
@@ -137,6 +146,112 @@ test("an address that leads elsewhere at the switch on is asked about first (012
   await button(dialog(page), "Switch on").click();
   await button(question(page), "Switch on").click();
   await expect(card(page)).toContainText("Preparing");
+});
+
+test("nothing closes the dialog while the office takes up the setting (0120/FR-009)", async ({
+  page,
+}) => {
+  await openDialog(page, { elsewhere: [FAR_OLLAMA] });
+  await showFarModels(page);
+  await model(dialog(page)).click();
+  await hold(page, "memory.meaning.set", FAR);
+  await button(dialog(page), "Switch on").click();
+  await button(question(page), "Switch on").click();
+  await expect(question(page)).toHaveCount(0);
+
+  await expect(button(dialog(page), "Cancel")).toBeDisabled();
+  await expect(button(dialog(page), "Close")).toHaveCount(0);
+  for (let press = 0; press < 3; press += 1)
+    await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page)).toContainText(
+    "The office asks the model program. This can take up to about half a minute.",
+  );
+
+  await release(page);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(card(page)).toContainText(`${MODEL} at ${FAR}`);
+});
+
+test("an office that never answers a switch on frees the dialog after 35 seconds (0120/FR-004)", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openDialog(page, { found: [OLLAMA] });
+  await model(dialog(page)).click();
+  await hold(page, "memory.meaning.set", HERE);
+  await button(dialog(page), "Switch on").click();
+  const cancel = button(dialog(page), "Cancel");
+  await expect(cancel).toBeDisabled();
+  await page.clock.fastForward(30_000);
+  await expect(cancel).toBeDisabled();
+  await page.clock.fastForward(5_000);
+  await expect(dialog(page).getByRole("alert")).toContainText(
+    "The office did not answer in time.",
+  );
+  await cancel.click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  await release(page);
+  await expect(card(page)).toContainText("Preparing");
+});
+
+test("a refused change lets the person close the dialog again (0120/FR-009)", async ({
+  page,
+}) => {
+  await openDialog(page, {
+    found: [OLLAMA],
+    reachAtSwitchOn: "private_network",
+  });
+  await model(dialog(page)).click();
+  await button(dialog(page), "Switch on").click();
+  await expect(dialog(page).getByRole("alert")).toBeVisible();
+  // The refusal is about the found program, not about the empty field.
+  await expect(dialog(page).getByLabel("Another address")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test("a late answer about another address than the typed one is dropped (0120, States)", async ({
+  page,
+}) => {
+  await openDialog(page, { elsewhere: [FAR_OLLAMA] });
+  await expect(dialog(page)).toContainText("No model program was found");
+  await hold(page, "memory.meaning.models", FAR);
+  await showFarModels(page);
+  const field = dialog(page).getByLabel("Another address");
+  await field.fill("http://192.168.1.21:11434");
+  await expect(button(dialog(page), "Show models")).toBeDisabled();
+  await release(page);
+  await expect(button(dialog(page), "Show models")).toBeEnabled();
+  await expect(model(dialog(page))).toHaveCount(0);
+  await expect(dialog(page)).not.toContainText(FAR_TEXTS[1]!);
+});
+
+test("the end of the look keeps the refusal of an address (0120, States)", async ({
+  page,
+}) => {
+  await openSettings(page);
+  await hold(page, "memory.meaning.models");
+  await card(page).getByRole("button").click();
+  await showFarModels(page);
+  const alert = dialog(page).getByRole("alert");
+  await expect(alert).toContainText("refused: program_unreachable");
+  await release(page);
+  await expect(dialog(page)).toContainText("No model program was found");
+  await expect(alert).toContainText("refused: program_unreachable");
+});
+
+test("a model that its program names twice shows once (0120/FR-010)", async ({
+  page,
+}) => {
+  await openDialog(page, {
+    found: [{ ...OLLAMA, models: [...OLLAMA.models, ...OLLAMA.models] }],
+  });
+  await expect(model(dialog(page))).toHaveCount(1);
 });
 
 test("an address without a program keeps what the person typed (0120, States)", async ({

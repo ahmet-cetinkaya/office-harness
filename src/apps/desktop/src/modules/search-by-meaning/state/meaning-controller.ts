@@ -32,6 +32,14 @@ export type MeaningResult<Answer> =
       reach: Reach | null;
     };
 
+/** A change of the setting, or the news that the office did not say in time
+ * what came of it. */
+export type ChangeResult =
+  MeaningResult<MeaningOverview> | { kind: "unanswered" };
+
+/** The office asks the program for its models (5 s) and for one vector (30 s,
+ * 0120/FR-004) before it answers a switch on. */
+const CHANGE_LIMIT_MS = 35_000;
 const EVENT_CHANGED = "memory.meaning.changed";
 const EVENT_RESYNC = "client.resync";
 const REQUEST_FAILED = "The request failed.";
@@ -52,7 +60,10 @@ function refusalOf(
 
 /** Owns the setting of the search by meaning (0120, part B). The office alone
  * reaches a model program; the window asks the office. */
-export function createMeaningController(client: CoreClient) {
+export function createMeaningController(
+  client: CoreClient,
+  changeLimitMs = CHANGE_LIMIT_MS,
+) {
   const listeners = new Set<(snapshot: MeaningSnapshot) => void>();
   let snapshot: MeaningSnapshot = { overview: null, failure: null };
   // An answer to a reading is older than an event that came meanwhile.
@@ -102,15 +113,28 @@ export function createMeaningController(client: CoreClient) {
       return (answer as { programs: ModelProgram[] }).programs;
     });
 
-  const set = (fields: Record<string, unknown>) =>
-    ask(async () => {
+  const set = (fields: Record<string, unknown>): Promise<ChangeResult> => {
+    const change = ask(async () => {
+      const before = newestChange;
       const overview = (await client.sendRequest(
         "memory.meaning.set",
         fields,
       )) as MeaningOverview;
-      publish({ overview, failure: null });
+      if (before === newestChange) publish({ overview, failure: null });
+      // An event came meanwhile: only a new reading tells which one is newer.
+      else await load();
       return overview;
     });
+    // The person is not held by an office that never answers. An answer after
+    // the limit still reaches the card.
+    let limit: ReturnType<typeof setTimeout>;
+    const unanswered = new Promise<ChangeResult>((resolve) => {
+      limit = setTimeout(() => resolve({ kind: "unanswered" }), changeLimitMs);
+    });
+    return Promise.race([change, unanswered]).finally(() =>
+      clearTimeout(limit),
+    );
+  };
 
   return {
     load,

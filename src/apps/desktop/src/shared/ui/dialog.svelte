@@ -111,11 +111,16 @@
   }
 
   // Chromium closes a dialog on the second Escape even when each `cancel`
-  // was refused, so the key itself is refused here.
+  // was refused, so the key itself is refused here. The window listens,
+  // because the focus leaves the dialog when its focused button is disabled.
   function refuseEscape(event: KeyboardEvent): void {
-    if (event.key === "Escape" && onclose === undefined) event.preventDefault();
+    if (event.key !== "Escape" || onclose !== undefined) return;
+    const topDialog = [...document.querySelectorAll("dialog:modal")].at(-1);
+    if (topDialog === dialog) event.preventDefault();
   }
 </script>
+
+<svelte:window onkeydown={refuseEscape} />
 
 <!-- When the window is too short for the header, the footer, and some body,
 the whole dialog scrolls as one (0045/FR-003). -->
@@ -123,7 +128,6 @@ the whole dialog scrolls as one (0045/FR-003). -->
   bind:this={dialog}
   aria-labelledby={titleId}
   oncancel={closeOnEscape}
-  onkeydown={refuseEscape}
   class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 text-fg`}
 >
   <!-- No height in here is a part of the dialog's height: it is as high as its
