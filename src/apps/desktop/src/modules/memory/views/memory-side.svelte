@@ -17,23 +17,24 @@
     type GraphEntry,
   } from "../models/memory-graph";
   import { placeText } from "../models/memory-places";
-  import { scopeKey } from "../models/memory-scope";
+  import { scopeKey, type MemoryScope } from "../models/memory-scope";
   import type { MemoryController } from "../state/memory-controller";
   import { INITIAL_MEMORY_VIEW } from "../state/memory-view-controller";
-  import MemoryTab from "./memory-tab.svelte";
 
   interface Props {
     memory: MemoryController;
     places: MemoryPlace[];
     /** The person points at the row of an entry, or leaves it (null). */
     onpoint: (entryId: string | null) => void;
-    /** Goes back to the graph or the list; null while it stands beside. */
-    onback: (() => void) | null;
+    /** Goes back to the graph or the list from an entry, or from the form
+     * (null); null while it stands beside them. */
+    onback: ((entryId: string | null) => void) | null;
   }
 
   let { memory, places, onpoint, onback }: Props = $props();
 
-  const LATEST_COUNT = 6;
+  const LATEST_COUNT = 5;
+  const NEEDS_LOOK_COUNT = 5;
   const MOST_ROWS = 60;
   const EMPTY_CONTENT = { title: "", text: "", kind: "fact", source: null };
 
@@ -55,15 +56,17 @@
   const placeNames = $derived(
     new Map(places.map((place) => [scopeKey(place.scope), placeText(place)])),
   );
-  const nameOfPlace = (entry: GraphEntry) =>
-    placeNames.get(scopeKey(entry.scope)) ?? null;
+  const nameOfPlace = (scope: MemoryScope) =>
+    placeNames.get(scopeKey(scope)) ?? null;
   const titleOf = (entryId: string) =>
     snapshot.entries.find((entry) => entry.entry_id === entryId)?.title ?? null;
   const openPlace = $derived.by(() => {
     const opened = snapshot.entries.find(
       (entry) => entry.entry_id === snapshot.open?.entryId,
     );
-    return opened === undefined ? "Entry" : (nameOfPlace(opened) ?? "Entry");
+    return opened === undefined
+      ? "Entry"
+      : (nameOfPlace(opened.scope) ?? "Entry");
   });
 
   let addedTo = $state("");
@@ -95,8 +98,9 @@
 
   const open = (entryId: string) => void view.openEntry(entryId);
   function close(): void {
+    const entryId = snapshot.open?.entryId ?? null;
     view.closeEntry();
-    onback?.();
+    onback?.(entryId);
   }
 </script>
 
@@ -105,7 +109,7 @@
     {#each entries.slice(0, MOST_ROWS) as entry (entry.entry_id)}
       <GraphEntryRow
         {entry}
-        place={nameOfPlace(entry)}
+        place={nameOfPlace(entry.scope)}
         isOpen={false}
         onopen={open}
         {onpoint}
@@ -159,10 +163,11 @@
       onsaved={() => {
         view.endAdding("The entry was added.");
         showResult("The entry was added.");
+        onback?.(null);
       }}
       oncancel={() => {
         view.endAdding(null);
-        onback?.();
+        onback?.(null);
       }}
     />
   {:else if snapshot.open !== null}
@@ -203,26 +208,33 @@
             close();
           }}
           onopenentry={open}
+          {nameOfPlace}
         />
       {/key}
     {/if}
-  {:else if look.scope !== null}
-    {@const scope = look.scope}
-    {@render top(
-      placeNames.get(scopeKey(scope)) ?? "Memory",
-      () => void view.look({ scope: null }).then(() => onback?.()),
-      "All memories",
-    )}
-    <div class="-mx-3">
-      {#key scopeKey(scope)}
-        <MemoryTab {memory} {scope} onopenentry={open} />
-      {/key}
-    </div>
   {:else}
     {#if snapshot.resultText !== null}
       <p class="text-mut">{snapshot.resultText}</p>
     {/if}
-    {#if isLooking(look)}
+    {#if look.scope !== null}
+      {@render top(
+        nameOfPlace(look.scope) ?? "Memory",
+        () => void view.look({ scope: null }),
+        "All memories",
+      )}
+      {#if snapshot.chosenShape !== "list"}
+        <div>
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => view.showAs("list")}
+          >
+            Show its list, checks, and actions
+          </Button>
+        </div>
+      {/if}
+    {/if}
+    {#if isLooking(look) || look.scope !== null}
       {@render group(
         `Found ${snapshot.matches.length}`,
         snapshot.matches,
@@ -236,7 +248,11 @@
       )}
       {@render group("Latest", newest, "No entries yet.")}
       {#if needsLook.length > 0}
-        {@render group(`Needs a look ${needsLook.length}`, needsLook, "")}
+        {@render group(
+          `Needs a look ${needsLook.length}`,
+          needsLook.slice(0, NEEDS_LOOK_COUNT),
+          "",
+        )}
       {/if}
     {/if}
   {/if}

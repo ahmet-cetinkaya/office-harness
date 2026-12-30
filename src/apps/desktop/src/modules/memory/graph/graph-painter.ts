@@ -20,6 +20,7 @@ import {
 } from "../models/graph-scene";
 import type { Point } from "../models/hub-places";
 import type { EntryKind } from "../models/memory-item";
+import { MARK_WORDS } from "../models/memory-text";
 import type { GraphColors } from "./graph-colors";
 import { outlineOf } from "./outline";
 
@@ -37,6 +38,8 @@ export interface GraphFrame {
   hot: number | null;
   open: number | null;
   isDragging: boolean;
+  /** The person asks for less motion: nothing fades in. */
+  isStill: boolean;
   /** While it moves fast, no new names come. */
   isFast: boolean;
   /** How much of its size a dot that just came has, from 0. */
@@ -65,8 +68,9 @@ const MANY_DOTS = 600;
 const MOST_NAMES = 90;
 const NAME_LENGTH = 28;
 const FADE_MS = 240;
-/** The corner where the zoom buttons cover the picture. */
-const ZOOM_BUTTONS: Box = [0, 0, 44, 102];
+const NARROW_WIDTH = 480;
+/** The corner where the buttons cover the picture. */
+const BUTTONS: Box = [0, 0, 44, 140];
 const HUB_ICONS = {
   project:
     "M2.5 5.5a1 1 0 0 1 1-1h4l1.5 2h7.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z",
@@ -123,6 +127,8 @@ export class GraphPainter {
   readonly #widths = new Map<string, number>();
   #shownNames = new Map<number, { side: number; since: number }>();
   #hubBoxes: Box[] = [];
+  /** In a narrow picture the plates have no icon and smaller words. */
+  #isNarrow = false;
 
   constructor(pen: CanvasRenderingContext2D) {
     this.#pen = pen;
@@ -137,6 +143,10 @@ export class GraphPainter {
       const number = key === undefined ? undefined : after.numberOf.get(key);
       if (number !== undefined) this.#shownNames.set(number, shown);
     }
+  }
+
+  fitPlatesTo(size: GraphSize): void {
+    this.#isNarrow = size.width < NARROW_WIDTH;
   }
 
   widthOf(text: string, font: string): number {
@@ -192,7 +202,7 @@ export class GraphPainter {
     this.#paintLines(frame, spots, colors);
     this.#paintDots(frame, spots, colors);
     const taken = new TakenBoxes();
-    taken.take(ZOOM_BUTTONS);
+    taken.take(BUTTONS);
     this.#paintHubs(frame, colors, taken);
     for (const { x, y, radius } of spots)
       taken.take([x - radius, y - radius, x + radius, y + radius]);
@@ -373,12 +383,23 @@ export class GraphPainter {
     }
   }
 
+  /** Where the name starts on its plate. */
+  get #nameLeft(): number {
+    return this.#isNarrow ? 9 : 27;
+  }
+
+  #hubFont(hub: SceneHub, colors: GraphColors): string {
+    const size = hub.scope.kind === "project" ? 13.5 : 12.5;
+    return `600 ${this.#isNarrow ? size - 1.5 : size}px ${colors.font}`;
+  }
+
   #plateWidth(hub: SceneHub, colors: GraphColors): number {
     const count = String(hub.entryCount);
     return (
-      this.widthOf(hub.name, hubFont(hub, colors)) +
+      this.widthOf(hub.name, this.#hubFont(hub, colors)) +
       this.widthOf(count, countFont(colors)) +
-      41
+      this.#nameLeft +
+      14
     );
   }
 
@@ -423,25 +444,31 @@ export class GraphPainter {
     pen.stroke();
     const ink = isProject ? colors.card : colors.text;
     const quietInk = isProject ? colors.card : colors.quiet;
-    pen.save();
-    pen.translate(left + 16 - 10 * ICON_SCALE, middle - 10 * ICON_SCALE);
-    pen.scale(ICON_SCALE, ICON_SCALE);
-    pen.strokeStyle = quietInk;
-    pen.lineWidth = 1.6;
-    pen.stroke(this.#icons[hub.scope.kind]);
-    pen.restore();
+    if (!this.#isNarrow)
+      this.#paintIcon(hub, { x: left + 16, y: middle }, quietInk);
     pen.textBaseline = "middle";
     pen.textAlign = "left";
-    const font = hubFont(hub, colors);
+    const font = this.#hubFont(hub, colors);
     pen.font = font;
     pen.fillStyle = ink;
-    pen.fillText(hub.name, left + 27, middle + 0.5);
+    pen.fillText(hub.name, left + this.#nameLeft, middle + 0.5);
     pen.font = countFont(colors);
     pen.fillStyle = quietInk;
-    const countLeft = left + 33 + this.widthOf(hub.name, font);
+    const countLeft = left + this.#nameLeft + 6 + this.widthOf(hub.name, font);
     pen.fillText(String(hub.entryCount), countLeft, middle + 0.5);
     if (hub.waitingCount > 0)
       this.#paintBadge(hub.waitingCount, { x: right - 2, y: top + 1 }, colors);
+  }
+
+  #paintIcon(hub: SceneHub, { x, y }: Point, color: string): void {
+    const pen = this.#pen;
+    pen.save();
+    pen.translate(x - 10 * ICON_SCALE, y - 10 * ICON_SCALE);
+    pen.scale(ICON_SCALE, ICON_SCALE);
+    pen.strokeStyle = color;
+    pen.lineWidth = 1.6;
+    pen.stroke(this.#icons[hub.scope.kind]);
+    pen.restore();
   }
 
   #paintBadge(count: number, { x, y }: Point, colors: GraphColors): void {
@@ -470,7 +497,7 @@ export class GraphPainter {
     const sides = new Map(
       [...this.#shownNames].map(([point, { side }]) => [point, side]),
     );
-    const placed = placeNames(wishes, taken, frame.size, sides);
+    const placed = placeNames(wishes, taken, frame.size, sides, this.#hubBoxes);
     const before = this.#shownNames;
     this.#shownNames = new Map(
       placed
@@ -486,12 +513,12 @@ export class GraphPainter {
     for (const { point, left, top } of placed.slice(0, MOST_NAMES).reverse()) {
       const dot = frame.scene.dots[point - hubCount]!;
       const importance = importanceOf(frame, point);
-      const shown = Math.min(
-        1,
-        (now - this.#shownNames.get(point)!.since) / FADE_MS,
-      );
+      const { since } = this.#shownNames.get(point)!;
+      const shown = frame.isStill ? 1 : Math.min(1, (now - since) / FADE_MS);
       if (importance === "needed") {
-        this.#paintChip(dot.entry.title, { x: left, y: top }, colors);
+        const hub = frame.scene.hubs[dot.hub]!;
+        const about = point === frame.hot ? aboutOf(dot, hub) : null;
+        this.#paintChip(dot.entry.title, about, { x: left, y: top }, colors);
         continue;
       }
       if (shown < 1) isFading = true;
@@ -561,12 +588,21 @@ export class GraphPainter {
     pen.fillText(text, x, y + NAME_HEIGHT / 2);
   }
 
-  #paintChip(title: string, { x, y }: Point, colors: GraphColors): void {
+  /** The name on a card of its own; `about` is a second line below it. */
+  #paintChip(
+    title: string,
+    about: string | null,
+    { x, y }: Point,
+    colors: GraphColors,
+  ): void {
     const pen = this.#pen;
     const font = nameFont("needed", colors);
-    const width = this.widthOf(title, font);
+    const aboutFont = nameFont("plain", colors);
+    const aboutWidth = about === null ? 0 : this.widthOf(about, aboutFont);
+    const width = Math.max(this.widthOf(title, font), aboutWidth);
+    const height = about === null ? NAME_HEIGHT : 2 * NAME_HEIGHT;
     pen.beginPath();
-    pen.roundRect(x - 6, y - 3, width + 12, NAME_HEIGHT + 6, 5);
+    pen.roundRect(x - 6, y - 3, width + 12, height + 6, 5);
     pen.fillStyle = colors.card;
     pen.fill();
     pen.strokeStyle = colors.line;
@@ -577,6 +613,10 @@ export class GraphPainter {
     pen.textBaseline = "middle";
     pen.fillStyle = colors.text;
     pen.fillText(title, x, y + NAME_HEIGHT / 2 + 0.5);
+    if (about === null) return;
+    pen.font = aboutFont;
+    pen.fillStyle = colors.quiet;
+    pen.fillText(about, x, y + 1.5 * NAME_HEIGHT + 0.5);
   }
 }
 
@@ -599,8 +639,6 @@ function importanceOf(frame: GraphFrame, point: number): Importance {
     : "plain";
 }
 
-const hubFont = (hub: SceneHub, colors: GraphColors) =>
-  `600 ${hub.scope.kind === "project" ? 13.5 : 12.5}px ${colors.font}`;
 const countFont = (colors: GraphColors) => `11.5px ${colors.font}`;
 const nameFont = (importance: Importance, colors: GraphColors) =>
   `${importance === "plain" ? "12px" : "600 12.5px"} ${colors.font}`;
@@ -609,6 +647,12 @@ function nameOf({ entry }: SceneDot, importance: Importance): string {
   if (importance !== "plain" || entry.title.length <= NAME_LENGTH + 2)
     return entry.title;
   return `${entry.title.slice(0, NAME_LENGTH).trimEnd()}…`;
+}
+
+/** "fact, Web, pinned": what the shape and the ring say, as words. */
+function aboutOf({ entry }: SceneDot, hub: SceneHub): string {
+  const marks = entry.marks.map((mark) => MARK_WORDS[mark]);
+  return [entry.kind, hub.name, ...marks].join(", ");
 }
 
 const dimOf = (frame: GraphFrame) =>

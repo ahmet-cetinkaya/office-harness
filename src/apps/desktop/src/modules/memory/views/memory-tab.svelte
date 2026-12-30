@@ -13,6 +13,11 @@
   import MemoryRow from "../components/memory-row.svelte";
   import type { EntryContent } from "../models/memory-entry";
   import type { MemoryItem } from "../models/memory-item";
+  import {
+    isLooking as isLookingFor,
+    passesLook,
+    type GraphLook,
+  } from "../models/memory-graph";
   import type { MemoryScope } from "../models/memory-scope";
   import {
     hiddenMatches,
@@ -29,9 +34,12 @@
     scope: MemoryScope;
     /** Opens an entry somewhere else than in the tab. */
     onopenentry?: (entryId: string) => void;
+    /** What the person looks for in the bar of the Memory view, which then
+     * stands in the place of the own search and filters. */
+    outerLook?: GraphLook;
   }
 
-  let { memory, scope, onopenentry }: Props = $props();
+  let { memory, scope, onopenentry, outerLook }: Props = $props();
 
   /** The most archived, and the most rejected, entries that a memory keeps. */
   const PUT_AWAY_CAP = 200;
@@ -62,10 +70,23 @@
   let showsPutAway = $state(false);
   let isAdding = $state(false);
 
-  const look = $derived({ query, filter, showsPutAway });
-  const items = $derived(itemsFor(snapshot.items, look));
-  const hiddenCount = $derived(hiddenMatches(snapshot.items, look));
-  const isLooking = $derived(query.trim() !== "" || filter !== "all");
+  const look = $derived({
+    query: outerLook?.query ?? query,
+    filter,
+    showsPutAway,
+  });
+  const candidates = $derived(
+    outerLook === undefined
+      ? snapshot.items
+      : snapshot.items.filter((item) => passesLook(item, outerLook)),
+  );
+  const items = $derived(itemsFor(candidates, look));
+  const hiddenCount = $derived(hiddenMatches(candidates, look));
+  const isLooking = $derived(
+    outerLook === undefined
+      ? query.trim() !== "" || filter !== "all"
+      : isLookingFor(outerLook),
+  );
   const filters = $derived<{ value: MemoryFilter; label: string }[]>([
     {
       value: "all",
@@ -83,6 +104,7 @@
       : `Last check ${formatTimestamp(snapshot.checks.last_check_at)}.`,
   );
   const noMatchText = $derived.by(() => {
+    if (outerLook !== undefined && isLooking) return "No entry matches.";
     if (query.trim() !== "") return "No entry matches.";
     if (filter === "waiting") return "No proposal waits.";
     if (filter === "needs_look") return `Nothing needs a look. ${checkText}`;
@@ -246,27 +268,29 @@
       />
     {/if}
     <div class="flex flex-wrap items-center gap-2">
-      <label for={searchId} class="sr-only">Search memory</label>
-      <input
-        id={searchId}
-        type="search"
-        placeholder="Search memory"
-        maxlength={QUERY_MAX_LENGTH}
-        autocomplete="off"
-        spellcheck="false"
-        class="{FIELD_CLASS} min-w-0 flex-1"
-        bind:value={query}
-      />
-      <Button
-        bind:element={addButton}
-        size="compact"
-        onclick={() => {
-          resultText = null;
-          isAdding = true;
-        }}
-      >
-        Add entry
-      </Button>
+      {#if outerLook === undefined}
+        <label for={searchId} class="sr-only">Search memory</label>
+        <input
+          id={searchId}
+          type="search"
+          placeholder="Search memory"
+          maxlength={QUERY_MAX_LENGTH}
+          autocomplete="off"
+          spellcheck="false"
+          class="{FIELD_CLASS} min-w-0 flex-1"
+          bind:value={query}
+        />
+        <Button
+          bind:element={addButton}
+          size="compact"
+          onclick={() => {
+            resultText = null;
+            isAdding = true;
+          }}
+        >
+          Add entry
+        </Button>
+      {/if}
       <MemoryMoreMenu
         {tab}
         {scope}
@@ -278,18 +302,20 @@
       />
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="Filter" class="flex flex-wrap gap-1">
-        {#each filters as choice (choice.value)}
-          <Button
-            variant="secondary"
-            size="compact"
-            pressed={filter === choice.value}
-            onclick={() => (filter = choice.value)}
-          >
-            {choice.label}
-          </Button>
-        {/each}
-      </div>
+      {#if outerLook === undefined}
+        <div role="group" aria-label="Filter" class="flex flex-wrap gap-1">
+          {#each filters as choice (choice.value)}
+            <Button
+              variant="secondary"
+              size="compact"
+              pressed={filter === choice.value}
+              onclick={() => (filter = choice.value)}
+            >
+              {choice.label}
+            </Button>
+          {/each}
+        </div>
+      {/if}
       <label class="flex min-h-6 items-center gap-1.5">
         <input type="checkbox" bind:checked={showsPutAway} />
         Show archived ({snapshot.counts.archived} of {PUT_AWAY_CAP}) and
@@ -317,7 +343,7 @@
             : `${hiddenCount} entries that are archived or rejected match.`}
         </p>
       {/if}
-      {#if isLooking}
+      {#if isLooking && outerLook === undefined}
         <div>
           <Button
             variant="secondary"

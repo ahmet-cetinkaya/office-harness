@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { placeNames, TakenBoxes, type NameWish } from "./graph-names";
+import { placeNames, TakenBoxes, type Box, type NameWish } from "./graph-names";
 
 const SIZE = { width: 400, height: 300 };
 const wish = (fields: Partial<NameWish>): NameWish => ({
@@ -15,6 +15,7 @@ const wish = (fields: Partial<NameWish>): NameWish => ({
   ...fields,
 });
 const LEFT_SIDE = 1;
+const BELOW = 2;
 
 describe("placeNames", () => {
   test("puts a name at the right of its dot", () => {
@@ -41,6 +42,21 @@ describe("placeNames", () => {
     const wishes = [wish({}), wish({ point: 2, isNeeded: true })];
     const names = placeNames(wishes, taken, SIZE, new Map());
     expect(names.map(({ point }) => point)).toEqual([2]);
+  });
+
+  test("a needed name covers a plate only when each side has one", () => {
+    const taken = new TakenBoxes();
+    taken.take([0, 0, 400, 300]);
+    const right: Box = [205, 134, 300, 154];
+    const left: Box = [100, 134, 195, 154];
+    const placed = placeNames(
+      [wish({ isNeeded: true })],
+      taken,
+      SIZE,
+      new Map(),
+      [right, left],
+    );
+    expect(placed[0]!.side).toBe(BELOW);
   });
 
   test("gives the place to the name with the higher rank", () => {

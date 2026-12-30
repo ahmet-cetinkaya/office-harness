@@ -4,6 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { formatTimestamp } from "$shared/utils";
+  import type { MemoryScope } from "../models/memory-scope";
   import type { EntryContent, MemoryEntry } from "../models/memory-entry";
   import { authorText, flagText } from "../models/memory-text";
   import type { Decision } from "../services/memory-service";
@@ -30,10 +31,20 @@
     ondeleted: () => void;
     /** Opens a linked entry; without it links are plain words. */
     onopenentry?: (entryId: string) => void;
+    /** The name of a memory, for the linked entries. */
+    nameOfPlace?: (scope: MemoryScope) => string | null;
   }
 
-  let { entry, isGone, tab, titleOf, onresult, ondeleted, onopenentry }: Props =
-    $props();
+  let {
+    entry,
+    isGone,
+    tab,
+    titleOf,
+    onresult,
+    ondeleted,
+    onopenentry,
+    nameOfPlace = () => null,
+  }: Props = $props();
 
   /** The item whose content the person edits before the approval, or null for
    * an edit of the entry itself. */
@@ -252,7 +263,7 @@
     </div>
 
     {#if onopenentry !== undefined}
-      <EntryLinks {entry} {onopenentry} />
+      <EntryLinks {entry} {onopenentry} {nameOfPlace} />
     {/if}
     {#each entry.waiting as proposal (proposal.item_id)}
       <MemoryProposal

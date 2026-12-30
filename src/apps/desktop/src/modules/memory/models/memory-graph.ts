@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { EntryKind, ItemMark, MemoryAuthor } from "./memory-item";
+import type {
+  EntryKind,
+  EntryState,
+  ItemMark,
+  MemoryAuthor,
+} from "./memory-item";
 import { scopeKey, type MemoryScope } from "./memory-scope";
 
 /** One entry of the office without its text (0119 contract). */
@@ -49,12 +54,23 @@ export function isLooking(look: GraphLook): boolean {
 }
 
 /** A proposed entry waits as a whole; an active one waits with a change. */
-export function isWaiting(entry: GraphEntry): boolean {
+export function isWaiting(
+  entry: Pick<GraphEntry, "marks"> & { state: EntryState },
+): boolean {
   return entry.state === "proposed" || entry.marks.includes("waiting");
 }
 
-function hasMark(entry: GraphEntry, mark: GraphMarkFilter): boolean {
-  return mark === "waiting" ? isWaiting(entry) : entry.marks.includes(mark);
+/** True when the kind and the marks fit; the search looks at the words. */
+export function passesLook(
+  item: Pick<GraphEntry, "kind" | "marks"> & { state: EntryState },
+  look: GraphLook,
+): boolean {
+  const hasMark = (mark: GraphMarkFilter) =>
+    mark === "waiting" ? isWaiting(item) : item.marks.includes(mark);
+  return (
+    (look.kinds.size === 0 || look.kinds.has(item.kind)) &&
+    [...look.marks].every(hasMark)
+  );
 }
 
 /**
@@ -71,8 +87,7 @@ export function entriesFor(
     .filter(
       (entry) =>
         (chosen === null || scopeKey(entry.scope) === chosen) &&
-        (look.kinds.size === 0 || look.kinds.has(entry.kind)) &&
-        [...look.marks].every((mark) => hasMark(entry, mark)) &&
+        passesLook(entry, look) &&
         (found === null || found.has(entry.entry_id)),
     )
     .sort((first, second) => second.changed_at - first.changed_at);

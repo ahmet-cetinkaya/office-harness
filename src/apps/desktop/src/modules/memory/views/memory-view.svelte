@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!-- The memory of the whole office: the graph or the list (0119 part B). -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import Announcer from "$shared/ui/announcer.svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
@@ -27,22 +27,27 @@
     INITIAL_MEMORY_VIEW,
     type MemoryShape,
   } from "../state/memory-view-controller";
+  import MemorySide from "./memory-side.svelte";
+  import MemoryTab from "./memory-tab.svelte";
 
   interface Props {
     memory: MemoryController;
     places: MemoryPlace[];
     /** The entry whose row beside the graph the person points at. */
     pointedKey: string | null;
-    /** Brings what is beside the graph into sight, in a narrow window too. */
+    /** The window has room for the entry beside the graph (0119/FR-013). */
+    hasSide: boolean;
+    /** Brings what stands beside the graph into sight. */
     onshowside: () => void;
+    /** The picture of the agent that wrote a new entry. */
+    face: Snippet<[agentId: string]>;
   }
 
-  let { memory, places, pointedKey, onshowside }: Props = $props();
+  let { memory, places, pointedKey, hasSide, onshowside, face }: Props =
+    $props();
 
   const HEADING_ID = "memory-heading";
   const QUERY_MAX_LENGTH = 200;
-  /** Below this width the graph is behind one action (0119/FR-013). */
-  const GRAPH_MIN_WIDTH = 560;
   const NEWS_MS = 7000;
   const EVERY_MEMORY = "";
   const MARK_FILTERS: { value: GraphMarkFilter; label: string }[] = [
@@ -61,14 +66,26 @@
   const view = $derived(memory.view);
   let snapshot = $state.raw(INITIAL_MEMORY_VIEW);
   onMount(() => {
-    const stop = memory.view.subscribe((next) => (snapshot = next));
-    void memory.loadView();
-    return stop;
+    return memory.view.subscribe((next) => (snapshot = next));
+  });
+  // An archived or moved team changes the entries without an event of theirs.
+  const placesKey = $derived(
+    places
+      .map(({ scope, project }) => `${scopeKey(scope)} ${project?.id}`)
+      .join(),
+  );
+  $effect(() => {
+    void placesKey;
+    void untrack(() => memory.loadView());
   });
 
-  let width = $state(0);
+  /** False when this computer cannot draw the graph. */
+  let canDraw = $state(true);
   const shape = $derived(
-    snapshot.chosenShape ?? (width < GRAPH_MIN_WIDTH ? "list" : "graph"),
+    !canDraw ||
+      (snapshot.chosenShape ?? (hasSide ? "graph" : "list")) === "list"
+      ? "list"
+      : "graph",
   );
   const look = $derived(snapshot.look);
   const isFiltered = $derived(isLooking(look) || look.scope !== null);
@@ -112,16 +129,31 @@
   }
   function open(entryId: string): void {
     void view.openEntry(entryId);
-    onshowside();
+    if (hasSide) onshowside();
+  }
+  /** Without room beside it, an entry stands in the place of the graph. */
+  const isEntryInPlace = $derived(
+    !hasSide && (snapshot.open !== null || snapshot.isAdding),
+  );
+  let root: HTMLElement;
+  async function backFrom(entryId: string | null): Promise<void> {
+    await tick();
+    const row =
+      entryId === null
+        ? null
+        : root.querySelector<HTMLElement>(
+            `[data-graph-entry="${CSS.escape(entryId)}"], [data-memory-item="${CSS.escape(entryId)}"]`,
+          );
+    (row ?? root.querySelector<HTMLElement>("[data-view-heading]"))?.focus();
   }
   function press(key: string): void {
     if (!placeNames.has(key)) return open(key);
     choose(key);
-    onshowside();
+    if (hasSide) onshowside();
   }
   function add(): void {
     view.startAdding();
-    onshowside();
+    if (hasSide) onshowside();
   }
 
   let news = $state.raw<GraphEntry | null>(null);
@@ -145,7 +177,7 @@
 
 <section
   aria-labelledby={HEADING_ID}
-  bind:clientWidth={width}
+  bind:this={root}
   class="flex h-full min-h-0 flex-col text-ui"
 >
   <ViewHeader headingId={HEADING_ID} title="Memory">
@@ -191,7 +223,38 @@
       </Button>
     </div>
   {:else}
+    {#if isEntryInPlace}
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <MemorySide
+          {memory}
+          {places}
+          onpoint={() => {}}
+          onback={(entryId) => void backFrom(entryId)}
+        />
+      </div>
+    {/if}
+    {#if snapshot.failure !== null}
+      <div class="flex flex-col items-start gap-2 p-3">
+        <FailureMessage
+          lead="The memory could not be loaded."
+          message={snapshot.failure}
+        />
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => void view.load()}
+        >
+          Try again
+        </Button>
+      </div>
+    {/if}
+    {#if !canDraw}
+      <p class="px-3 pt-2 text-mut">
+        This computer cannot show the graph. The list holds the same entries.
+      </p>
+    {/if}
     <div
+      class:hidden={isEntryInPlace}
       class="flex flex-wrap items-center gap-1.5 border-b border-hair px-3 py-2"
     >
       <label for={searchId} class="sr-only">Search memory</label>
@@ -274,7 +337,11 @@
           : ""}
       </p>
     {/if}
-    <div class="relative flex min-h-0 flex-1 flex-col">
+    <div
+      class="relative min-h-0 flex-1 flex-col {isEntryInPlace
+        ? 'hidden'
+        : 'flex'}"
+    >
       {#if shape === "graph"}
         <MemoryGraph
           {scene}
@@ -284,7 +351,19 @@
           arrivedKeys={arrival.entryIds}
           {summary}
           onpress={press}
+          onunavailable={() => (canDraw = false)}
         />
+      {:else if look.scope !== null}
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          {#key chosenKey}
+            <MemoryTab
+              {memory}
+              scope={look.scope}
+              outerLook={look}
+              onopenentry={open}
+            />
+          {/key}
+        </div>
       {:else}
         <ul
           aria-label="Entries"
@@ -301,11 +380,18 @@
           {/each}
         </ul>
       {/if}
-      {#if isFiltered && snapshot.matches.length === 0}
+      {#if isLooking(look) && snapshot.matches.length === 0 && (shape === "graph" || look.scope === null)}
         <p
-          class="pointer-events-none absolute inset-x-0 bottom-3.5 text-center text-mut"
+          class="absolute inset-x-0 bottom-3.5 flex items-center justify-center gap-2 text-mut"
         >
           No entry matches
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => void view.clearLook()}
+          >
+            Clear search and filters
+          </Button>
         </p>
       {/if}
       {#if news !== null}
@@ -313,6 +399,11 @@
         <div
           class="absolute top-2.5 left-1/2 flex max-w-[min(92%,30rem)] -translate-x-1/2 items-center gap-2 rounded-[9px] border border-line bg-card px-2.5 py-1.5 shadow-lg"
         >
+          {#if arrived.author.kind === "agent" && arrived.author.id !== null}
+            <span aria-hidden="true" class="h-6 w-6 shrink-0"
+              >{@render face(arrived.author.id)}</span
+            >
+          {/if}
           <p class="min-w-0 [overflow-wrap:anywhere]">
             <b class="font-semibold">{arrived.author.name}</b> wrote “{arrived.title}”
             in {nameOfPlace(arrived) ?? "a memory"}{isWaiting(arrived)

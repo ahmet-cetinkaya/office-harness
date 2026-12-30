@@ -19,6 +19,7 @@ import {
   planOf,
   type GraphScene,
 } from "../models/graph-scene";
+import type { GraphStrengths } from "../models/graph-strengths";
 import type { Point } from "../models/hub-places";
 import type { GraphEntry } from "../models/memory-graph";
 import type { GraphOrder, GraphPicture } from "../workers/graph-forces.worker";
@@ -32,6 +33,7 @@ export interface GraphStageOptions {
   forces: Worker;
   /** The person asks for less motion: every change shows at once. */
   isStill: () => boolean;
+  strengths: GraphStrengths;
   /** The person pressed a dot or a hub, by its key. */
   onpress: (key: string) => void;
 }
@@ -80,6 +82,7 @@ export class GraphStage {
   readonly #options: GraphStageOptions;
   readonly #painter: GraphPainter;
   #colors: GraphColors;
+  #strengths: GraphStrengths;
   #size: GraphSize = { width: 0, height: 0 };
   #pixelRatio = 1;
 
@@ -118,6 +121,7 @@ export class GraphStage {
   constructor(options: GraphStageOptions) {
     this.#options = options;
     this.#colors = options.colors;
+    this.#strengths = options.strengths;
     this.#painter = new GraphPainter(options.canvas.getContext("2d")!);
     options.forces.onmessage = ({ data }: MessageEvent<GraphPicture>) =>
       this.#receive(data);
@@ -130,9 +134,12 @@ export class GraphStage {
   }
 
   resize(size: GraphSize, pixelRatio: number): void {
+    // A hidden graph has no size; it keeps its picture for when it shows.
+    if (size.width === 0 || size.height === 0) return;
     const { canvas } = this.#options;
     const before = this.#size;
     this.#size = size;
+    this.#painter.fitPlatesTo(size);
     this.#pixelRatio = pixelRatio;
     canvas.width = Math.round(size.width * pixelRatio);
     canvas.height = Math.round(size.height * pixelRatio);
@@ -155,15 +162,18 @@ export class GraphStage {
   /** Shows another state of the office. `arrivedKeys` came from agents. */
   show(scene: GraphScene, arrivedKeys: readonly string[]): void {
     const isFirst = this.#newest === null;
+    const strengths = this.#strengths;
     const { width, height } = this.#size;
     const halfWidths = scene.hubs.map((hub) =>
       this.#painter.halfWidthOf(hub, this.#colors),
     );
     const aspect = width / Math.max(1, height);
     const nameScale = isFirst
-      ? this.#open(planOf(scene, halfWidths, { aspect, nameScale: 1 }))
+      ? this.#open(
+          planOf(scene, halfWidths, { aspect, nameScale: 1, strengths }),
+        )
       : this.#newest!.plan.nameScale;
-    const plan = planOf(scene, halfWidths, { aspect, nameScale });
+    const plan = planOf(scene, halfWidths, { aspect, nameScale, strengths });
     // The size of the window alone moves nothing.
     if (
       this.#newest !== null &&
@@ -187,6 +197,15 @@ export class GraphStage {
       heat: isFirst ? HEAT.open : HEAT.arrival,
     });
     this.#warm();
+  }
+
+  /** Uses other forces at once, from the places that the points have. */
+  feel(strengths: GraphStrengths): void {
+    if (strengths === this.#strengths) return;
+    this.#strengths = strengths;
+    if (this.#newest === null) return;
+    this.show(this.#newest.scene, []);
+    if (!this.#isCameraOwned) this.#isFollowing = true;
   }
 
   /** The entries that shine; null while nothing is left out. */
@@ -439,6 +458,7 @@ export class GraphStage {
       hot,
       open: numberOf(this.#openKey),
       isDragging: dragged !== null,
+      isStill: this.#options.isStill(),
       isFast: this.#isMoving && this.#heat > CALM_HEAT,
       growth: this.#growthAt(scene, now),
     };

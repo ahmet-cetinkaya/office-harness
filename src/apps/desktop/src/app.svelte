@@ -77,6 +77,7 @@
     INITIAL_HIERARCHY,
   } from "./modules/hierarchy";
   import { commandsOf, TemplatesView } from "./modules/template";
+  import { hasRoomBesideGraph } from "./shell/agent-width";
   import { createAgentActions } from "./shell/agent-actions";
   import { whenWindowFocused } from "./shell/when-window-focused";
   import { refuseFileDrag, refuseFileDrop } from "./shell/file-drop-guard";
@@ -532,13 +533,13 @@
   $effect(() => {
     if (!isMemoryShown) return;
     untrack(() => {
-      if (windowStore.state.layoutMode !== "one") windowStore.showDetail();
+      if (hasMemorySide) windowStore.showDetail();
     });
   });
-  function backToMemory(): void {
-    windowStore.showMiddleRegion();
-    void tick().then(() => middleHeading()?.focus());
-  }
+  let windowWidth = $state(window.innerWidth);
+  const hasMemorySide = $derived(
+    hasRoomBesideGraph(windowWidth, windowStore.state.layoutMode),
+  );
 
   // Requests that wait for a decision count too (0107/SC-007).
   const needsYouCount = $derived(needsYouEntries.length);
@@ -643,12 +644,19 @@
   />
 {/snippet}
 
+{#snippet agentFace(agentId: string)}
+  {@const agent = panel.office.snapshot.agents.find(
+    (known) => known.id === agentId,
+  )}
+  {#if agent !== undefined}{@render character(agent)}{/if}
+{/snippet}
+
 {#snippet memorySide()}
   <MemorySide
     memory={panel.memory}
     {places}
     onpoint={(entryId) => (pointedEntryId = entryId)}
-    onback={windowStore.state.layoutMode === "one" ? backToMemory : null}
+    onback={null}
   />
 {/snippet}
 
@@ -726,6 +734,8 @@
       memory={panel.memory}
       {places}
       pointedKey={pointedEntryId}
+      hasSide={hasMemorySide}
+      face={agentFace}
       onshowside={windowStore.showDetail}
     />
   {:else if shownView === "needs-you"}
@@ -771,7 +781,7 @@
     {memoryCount}
     {middle}
     {cardPage}
-    detail={isMemoryShown
+    detail={isMemoryShown && hasMemorySide
       ? memorySide
       : hasNeedsYouDetail
         ? needsYouDetail
@@ -844,7 +854,11 @@
     count={boardSnapshot.announcementCount}
   />
 {/if}
-<svelte:window ondragover={refuseFileDrag} ondrop={refuseFileDrop} />
+<svelte:window
+  bind:innerWidth={windowWidth}
+  ondragover={refuseFileDrag}
+  ondrop={refuseFileDrop}
+/>
 <!-- Outside the window and the connection states, so that it can ask from
   every view and without a connection (0104/FR-010). -->
 <CardLeaveQuestion

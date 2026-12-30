@@ -180,7 +180,7 @@ export function litFor(
 export function planOf(
   scene: GraphScene,
   halfWidths: readonly number[],
-  { aspect, nameScale }: Pick<GraphPlan, "aspect" | "nameScale">,
+  rest: Pick<GraphPlan, "aspect" | "nameScale" | "strengths">,
 ): GraphPlan {
   return {
     hubs: scene.hubs.map((hub, index) => {
@@ -193,8 +193,7 @@ export function planOf(
     }),
     dots: scene.dots.map(({ key, hub, radius }) => ({ id: key, hub, radius })),
     links: scene.links,
-    aspect,
-    nameScale,
+    ...rest,
   };
 }
 

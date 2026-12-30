@@ -9,6 +9,7 @@ import {
   sceneOf,
   type MemoryPlace,
 } from "./graph-scene";
+import { DEFAULT_STRENGTHS } from "./graph-strengths";
 import { graphEntry } from "./memory-fixture";
 
 const SHOP: MemoryPlace = {
@@ -72,7 +73,11 @@ describe("the scene of the graph", () => {
 
   test("gives the same plan while only words change", () => {
     const planFor = (entries: typeof ENTRIES) =>
-      planOf(sceneOf(PLACES, entries), [40, 30], { aspect: 1, nameScale: 1 });
+      planOf(sceneOf(PLACES, entries), [40, 30], {
+        aspect: 1,
+        nameScale: 1,
+        strengths: DEFAULT_STRENGTHS,
+      });
     const renamed = ENTRIES.map((entry) => ({ ...entry, title: "Other" }));
     expect(isSamePlan(planFor(ENTRIES), planFor(renamed))).toBe(true);
     expect(isSamePlan(planFor(ENTRIES), planFor(ENTRIES.slice(1)))).toBe(false);

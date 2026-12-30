@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
+import { boundsOf } from "./graph-camera";
 import {
   GraphForces,
   HEAT,
   type GraphDot,
   type GraphPlan,
 } from "./graph-forces";
+
+import {
+  DEFAULT_STRENGTHS,
+  STRENGTH_NAMES,
+  STRENGTH_RANGES,
+  type GraphStrengths,
+} from "./graph-strengths";
 
 const HUBS = [
   { key: "project:shop", projectKey: null, halfWidth: 60 },
@@ -25,9 +33,12 @@ const DOTS = HUBS.flatMap((_, hub) =>
 const LINKED = HUBS.length;
 const FAR = HUBS.length + DOTS.length - 1;
 
-function planOf(dots: GraphDot[]): GraphPlan {
+function planOf(
+  dots: GraphDot[],
+  strengths: GraphStrengths = DEFAULT_STRENGTHS,
+): GraphPlan {
   const links = [[0, 1] as const, [1, 5] as const];
-  return { hubs: HUBS, dots, links, aspect: 1.4, nameScale: 1 };
+  return { hubs: HUBS, dots, links, aspect: 1.4, nameScale: 1, strengths };
 }
 
 function restingGraph(): GraphForces {
@@ -46,6 +57,11 @@ function wayBetween(
   second: { x: number; y: number },
 ): number {
   return Math.hypot(first.x - second.x, first.y - second.y);
+}
+
+function widthOf(forces: GraphForces): number {
+  const { left, right } = boundsOf(forces.places())!;
+  return right - left;
 }
 
 describe("GraphForces", () => {
@@ -120,6 +136,19 @@ describe("GraphForces", () => {
     expect(after.isAtRest).toBe(false);
     after.step(5 * 60);
     expect(after.isAtRest).toBe(true);
+  });
+
+  test("rests and holds together at the ends of each strength (0119/SC-012)", () => {
+    const usual = widthOf(restingGraph());
+    for (const name of STRENGTH_NAMES)
+      for (const end of ["least", "most"] as const) {
+        const value = STRENGTH_RANGES[name][end];
+        const plan = planOf(DOTS, { ...DEFAULT_STRENGTHS, [name]: value });
+        const forces = new GraphForces(plan);
+        forces.step(5 * 60);
+        expect(forces.isAtRest).toBe(true);
+        expect(widthOf(forces) / usual).toBeWithin(0.5, 2.2);
+      }
   });
 
   test("works with hubs that have no dots, and with nothing at all", () => {

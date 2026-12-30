@@ -2,14 +2,17 @@
 <!-- The entries that an entry links to, and those that link to it. -->
 <script lang="ts">
   import { targetsOf } from "../models/linked-text";
+  import type { MemoryScope } from "../models/memory-scope";
   import type { EntryLinks, LinkedEntry } from "../models/memory-entry";
 
   interface Props {
     entry: EntryLinks;
     onopenentry: (entryId: string) => void;
+    /** The name of a memory, or null while the window does not know it. */
+    nameOfPlace: (scope: MemoryScope) => string | null;
   }
 
-  let { entry, onopenentry }: Props = $props();
+  let { entry, onopenentry, nameOfPlace }: Props = $props();
 
   const targets = $derived(targetsOf(entry.links));
 </script>
@@ -27,6 +30,7 @@
               onclick={() => onopenentry(linked.entry_id)}
             >
               {linked.title}
+              <span class="text-xs text-mut">{nameOfPlace(linked.scope)}</span>
             </button>
           </li>
         {/each}

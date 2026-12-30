@@ -26,6 +26,9 @@ export interface PlacedName {
 export const NAME_HEIGHT = 16;
 const CELL = 64;
 const EDGE = 2;
+/** The room that the card of a needed name takes at the sides of its words; above and
+ * below it is half of that. */
+const CARD_RIM = 6;
 
 /** Knows which parts of the picture are taken, in cells so that it is fast. */
 export class TakenBoxes {
@@ -78,13 +81,16 @@ function sidesOf({ x, y, radius, width }: NameWish): [number, number][] {
 
 /**
  * A place for as many names as fit. A name that showed before stays on its
- * side while that is free, so that it does not jump while the graph moves.
+ * side while that is free, so that it does not jump while the graph moves. A
+ * needed name covers other names if it must, and a plate only when each side has
+ * one.
  */
 export function placeNames(
   wishes: readonly NameWish[],
   taken: TakenBoxes,
   size: { width: number; height: number },
   sideBefore: ReadonlyMap<number, number>,
+  plates: readonly Box[] = [],
 ): PlacedName[] {
   const placed: PlacedName[] = [];
   for (const wish of [...wishes].sort((a, b) => b.rank - a.rank)) {
@@ -107,11 +113,21 @@ export function placeNames(
     const free = sides.find(
       (side) => isInside(spots[side]!) && taken.isFree(boxOf(spots[side]!)),
     );
-    const side =
-      free ??
-      (wish.isNeeded
-        ? (sides.find((other) => isInside(spots[other]!)) ?? 0)
-        : undefined);
+    const platesUnder = (side: number) => {
+      const [left, top, right, bottom] = boxOf(spots[side]!);
+      const card: Box = [
+        left - CARD_RIM,
+        top - CARD_RIM / 2,
+        right + CARD_RIM,
+        bottom + CARD_RIM / 2,
+      ];
+      return plates.filter((plate) => isTouching(card, plate)).length;
+    };
+    const neededSide = () =>
+      sides
+        .filter((other) => isInside(spots[other]!))
+        .sort((a, b) => platesUnder(a) - platesUnder(b))[0] ?? 0;
+    const side = free ?? (wish.isNeeded ? neededSide() : undefined);
     if (side === undefined) continue;
     const [left, top] = spots[side]!;
     taken.take(boxOf(spots[side]!));

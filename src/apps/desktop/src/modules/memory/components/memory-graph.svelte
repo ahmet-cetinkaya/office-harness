@@ -2,10 +2,16 @@
 <!-- The living graph of the memory of the whole office (0119/FR-008). -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import GraphSettings from "./graph-settings.svelte";
   import { readGraphColors } from "../graph/graph-colors";
   import { GraphStage } from "../graph/graph-stage";
+  import type { GraphStrengths } from "../models/graph-strengths";
   import type { GraphScene } from "../models/graph-scene";
   import type { GraphEntry } from "../models/memory-graph";
+  import {
+    keepStrengths,
+    loadStrengths,
+  } from "../services/graph-strengths-service";
   import GraphForcesWorker from "../workers/graph-forces.worker?worker";
 
   interface Props {
@@ -20,6 +26,8 @@
     arrivedKeys: string[];
     summary: string;
     onpress: (key: string) => void;
+    /** This computer cannot draw the graph. */
+    onunavailable: () => void;
   }
 
   let {
@@ -30,6 +38,7 @@
     arrivedKeys,
     summary,
     onpress,
+    onunavailable,
   }: Props = $props();
 
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -50,11 +59,21 @@
   let canvas: HTMLCanvasElement;
   let stage = $state.raw<GraphStage | null>(null);
 
+  let strengths = $state.raw(loadStrengths());
+  function changeStrengths(next: GraphStrengths): void {
+    strengths = next;
+    keepStrengths(next);
+  }
+
   onMount(() => {
+    if (canvas.getContext("2d") === null) return onunavailable();
+    const forces = new GraphForcesWorker();
+    forces.onerror = onunavailable;
     const started = new GraphStage({
       canvas,
       colors: readGraphColors(canvas),
-      forces: new GraphForcesWorker(),
+      forces,
+      strengths,
       isStill: () => matchMedia(REDUCED_MOTION).matches,
       onpress: (key) => onpress(key),
     });
@@ -84,6 +103,7 @@
       untrack(() => arrivedKeys),
     ),
   );
+  $effect(() => stage?.feel(strengths));
   $effect(() => stage?.lightUp(matches));
   $effect(() => stage?.markOpen(openKey));
   $effect(() => stage?.pointAt(pointedKey));
@@ -99,6 +119,8 @@
     event.preventDefault();
   }
 
+  const BUTTON_CLASS =
+    "grid h-7 w-7 place-items-center rounded-[7px] border border-hair bg-card text-fg hover:bg-s2";
   const zoomButtons = [
     {
       label: "Zoom in",
@@ -139,7 +161,7 @@
         type="button"
         aria-label={label}
         title={label}
-        class="grid h-7 w-7 place-items-center rounded-[7px] border border-hair bg-card text-fg hover:bg-s2"
+        class={BUTTON_CLASS}
         onclick={act}
       >
         <svg
@@ -153,5 +175,10 @@
         </svg>
       </button>
     {/each}
+    <GraphSettings
+      {strengths}
+      onchange={changeStrengths}
+      triggerClass={BUTTON_CLASS}
+    />
   </div>
 </div>

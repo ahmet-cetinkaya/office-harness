@@ -12,6 +12,7 @@ import {
   type SimulationNodeDatum,
 } from "d3-force";
 import { boundsOf, type GraphBounds } from "./graph-camera";
+import type { GraphStrengths } from "./graph-strengths";
 import { hubPlaces, shareOf, type Point } from "./hub-places";
 
 /** The point of a project or a team. */
@@ -40,6 +41,7 @@ export interface GraphPlan {
   aspect: number;
   /** How much larger than on the screen a name is in the graph. */
   nameScale: number;
+  strengths: GraphStrengths;
 }
 
 /** A point that the forces move; it has a place from the start. */
@@ -71,9 +73,6 @@ interface Spring extends SimulationLinkDatum<MovingPoint> {
 
 /** How warm the graph is after each cause; it cools down until it rests. */
 export const HEAT = { open: 1, arrival: 0.4, drag: 0.32 } as const;
-
-/** The feel of the graph: stronger push, stronger springs, longer lines. */
-export const FORCE = { push: 1, pull: 1, distance: 1 } as const;
 
 /** The ring around a hub that its name keeps free. */
 const INNER_RADIUS = 46;
@@ -122,7 +121,7 @@ export function openingBounds(plan: GraphPlan): GraphBounds | null {
   const reaches = reachesOf(plan);
   const corners = hubPlaces(plan.hubs, reaches, plan.aspect).flatMap(
     ({ x, y }, index) => {
-      const reach = reaches[index]! * FORCE.distance;
+      const reach = reaches[index]! * plan.strengths.distance;
       return [x - reach, y - reach, x + reach, y + reach];
     },
   );
@@ -195,10 +194,15 @@ function springsOf(
 }
 
 /** Pushes two clusters apart as long as they stand in each other. */
-function keepApart(first: MovingHub, second: MovingHub, heat: number): void {
+function keepApart(
+  first: MovingHub,
+  second: MovingHub,
+  distance: number,
+  heat: number,
+): void {
   const isOneGroup = first.groupKey === second.groupKey;
   const room =
-    (first.reach + second.reach) * FORCE.distance +
+    (first.reach + second.reach) * distance +
     (isOneGroup ? CLUSTER_GAP : PROJECT_GAP);
   const x = second.x - first.x || 0.1;
   const y = second.y - first.y;
@@ -244,6 +248,7 @@ export class GraphForces {
 
   /** The points that `before` has too stay where they are. */
   constructor(plan: GraphPlan, before: GraphForces | null = null) {
+    const { strengths } = plan;
     const hubs = hubsOf(plan);
     if (before) before.#handOver(hubs);
     const dots = dotsOf(plan, hubs);
@@ -266,7 +271,7 @@ export class GraphForces {
         "push",
         forceManyBody<MovingPoint>()
           .strength(
-            (point) => FORCE.push * (isHub(point) ? HUB_PUSH : DOT_PUSH),
+            (point) => strengths.push * (isHub(point) ? HUB_PUSH : DOT_PUSH),
           )
           .distanceMax(PUSH_REACH)
           .theta(PUSH_COARSENESS),
@@ -274,8 +279,8 @@ export class GraphForces {
       .force(
         "springs",
         forceLink<MovingPoint, Spring>(springsOf(plan, hubs, dots))
-          .distance((spring) => spring.length * FORCE.distance)
-          .strength((spring) => spring.strength * FORCE.pull),
+          .distance((spring) => spring.length * strengths.distance)
+          .strength((spring) => spring.strength * strengths.pull),
       )
       .force(
         "room",
@@ -293,7 +298,7 @@ export class GraphForces {
       .force("clusters", (heat: number) => {
         hubs.forEach((first, index) => {
           for (const second of hubs.slice(index + 1))
-            keepApart(first, second, heat);
+            keepApart(first, second, strengths.distance, heat);
         });
       })
       .force("names", () => {

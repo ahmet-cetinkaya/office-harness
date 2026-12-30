@@ -43,6 +43,7 @@
     DEFAULT_AGENT_WIDTH,
     DEFAULT_MEMORY_WIDTH,
     maxAgentWidth,
+    MIN_GRAPH_WIDTH,
     NAVIGATION_WIDTH,
   } from "./agent-width";
   import {
@@ -64,6 +65,7 @@
     CARD_PANEL_MIN_WINDOW,
     followLayoutMode,
     layoutModeNow,
+    MIN_REGION,
     type LayoutMode,
   } from "./layout-mode";
   import LiveAnnouncer from "./live-announcer.svelte";
@@ -238,11 +240,15 @@
     isDetailCovering && windowStore.state.middleView === "memory",
   );
   const sideBySideMode = $derived(layoutMode === "one" ? "icons" : layoutMode);
+  const minMiddleWidth = $derived(
+    isMemoryDetail ? MIN_GRAPH_WIDTH : MIN_REGION,
+  );
   const agentWidth = $derived(
     clampAgentWidth(
       isMemoryDetail ? requestedMemoryWidth : requestedAgentWidth,
       windowWidth,
       sideBySideMode,
+      minMiddleWidth,
     ),
   );
   const columns = $derived(
@@ -739,7 +745,7 @@
       {#if !isOneRegion}
         <Separator
           value={agentWidth}
-          max={maxAgentWidth(windowWidth, sideBySideMode)}
+          max={maxAgentWidth(windowWidth, sideBySideMode, minMiddleWidth)}
           onchange={(width) => {
             if (isMemoryDetail) requestedMemoryWidth = width;
             else requestedAgentWidth = width;
