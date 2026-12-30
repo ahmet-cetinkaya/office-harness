@@ -7,6 +7,7 @@ import {
   type CoreClient,
   type ServerEvent,
 } from "../../../core/api";
+import { capitalizeFirst } from "../../../shared/utils";
 import type {
   MeaningOverview,
   ModelProgram,
@@ -53,7 +54,7 @@ function refusalOf(
   return {
     kind: "refused",
     field: failing?.field ?? null,
-    message: reasonText(error) || REQUEST_FAILED,
+    message: capitalizeFirst(reasonText(error)) || REQUEST_FAILED,
     reach: failing?.reach ?? null,
   };
 }

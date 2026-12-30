@@ -140,7 +140,7 @@ test("an address that leads elsewhere at the switch on is asked about first (012
   await model(dialog(page)).click();
   await button(dialog(page), "Switch on").click();
   await expect(dialog(page).getByRole("alert")).toContainText(
-    "refused: confirm_needed",
+    "Refused: confirm_needed",
   );
   await expect(model(dialog(page))).toBeChecked();
   await button(dialog(page), "Switch on").click();
@@ -239,10 +239,10 @@ test("the end of the look keeps the refusal of an address (0120, States)", async
   await card(page).getByRole("button").click();
   await showFarModels(page);
   const alert = dialog(page).getByRole("alert");
-  await expect(alert).toContainText("refused: program_unreachable");
+  await expect(alert).toContainText("Refused: program_unreachable");
   await release(page);
   await expect(dialog(page)).toContainText("No model program was found");
-  await expect(alert).toContainText("refused: program_unreachable");
+  await expect(alert).toContainText("Refused: program_unreachable");
 });
 
 test("a model that its program names twice shows once (0120/FR-010)", async ({
@@ -262,7 +262,7 @@ test("an address without a program keeps what the person typed (0120, States)", 
   const field = dialog(page).getByLabel("Another address");
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(
-    /refused: program_unreachable/,
+    /Refused: program_unreachable/,
   );
   await expect(field).toHaveValue(FAR);
   await expect(button(dialog(page), "Switch on")).toBeDisabled();

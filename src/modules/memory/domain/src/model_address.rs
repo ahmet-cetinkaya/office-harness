@@ -18,7 +18,7 @@ pub enum AddressFault {
     )]
     Invalid,
     #[error(
-        "https:// is not supported; use an http:// address on this computer or in your private network"
+        "an https:// address is not supported; use an http:// address on this computer or in your private network"
     )]
     Https,
 }

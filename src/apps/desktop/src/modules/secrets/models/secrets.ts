@@ -174,6 +174,21 @@ export function firstSaveProblem(name: string, value: string): string | null {
 export const DELETE_OFF_REASON =
   "A delete needs the open store. If its key is gone for good, only a reset removes the secret.";
 
+const KEYRING_LOCKED_HELP =
+  "If your keyring is running and unlocked, restart the office server: it can have lost its connection to the keyring. To do that, restart the computer, log in, and open this app again. This ends the running agents.";
+
+/** What the person tries before a reset. The office cannot tell a lost
+ * connection to the keyring from a keyring that is not running. */
+export function lockedHelp(custody: Custody): string | null {
+  return custody === "os_keyring" ? KEYRING_LOCKED_HELP : null;
+}
+
+/** When a reset of a locked store is right. */
+export function lockedResetWarning(custody: Custody): string {
+  const key = custody === "os_keyring" ? "key" : "key file";
+  return `Reset deletes all saved secrets for good. It is only for a ${key} that is lost.`;
+}
+
 /** The office may not know the values of a locked store, so a reset can leave one in a text (0096). */
 export const LOCKED_RESET_NOTE =
   "A text for an agent can still hold a value. Check the CEO guide, the system prompts, and the personas.";
