@@ -9,8 +9,8 @@ use memory_application::common::interfaces::{
     CheckResult, CheckedEntry, EntryStep, MemoryStore, UnseenSource,
 };
 use memory_domain::{
-    Author, CheckState, EntryVersion, Flag, FlagReason, ListedEntry, MemoryEntry, MemoryId,
-    Proposal, Scope, ScopeNews, title_key,
+    Author, CheckState, EarlierTitle, EntryVersion, Flag, FlagReason, ListedEntry, MemoryEntry,
+    MemoryId, Proposal, Scope, ScopeNews, title_key,
 };
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
@@ -27,6 +27,7 @@ use super::entry_rows::{
 use super::entry_steps::{apply_step, copy_current_version, replace_version};
 use super::replaced_values::replace_values;
 use super::scope_rows::{move_every_revision, move_revision, read_news, write_seen};
+use super::title_rows::{SELECT_EARLIER_TITLES, read_earlier_title};
 
 /// One shared SQLite connection, the way the host app hands the database to
 /// every module (each module keeps its own tables).
@@ -399,6 +400,10 @@ impl MemoryStore for MemoryRepository {
             params![scope.kind.as_str(), scope.id],
             read_proposal,
         )
+    }
+
+    fn earlier_titles(&self) -> Result<Vec<EarlierTitle>, MemoryApplicationError> {
+        self.list(SELECT_EARLIER_TITLES, [], read_earlier_title)
     }
 
     fn news(&self, scope: &Scope) -> Result<ScopeNews, MemoryApplicationError> {

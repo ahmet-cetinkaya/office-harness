@@ -4,6 +4,7 @@ mod check_scopes;
 mod delete_scopes;
 mod entry_rules;
 mod memory_lock;
+mod office_view;
 mod open_reviews;
 mod person_changes;
 mod person_view;
@@ -17,6 +18,10 @@ mod undo_agent;
 pub use check_scopes::{CheckScopes, SourceFolder, SourceLook};
 pub use delete_scopes::{DeleteFault, DeleteQuestion, DeleteScopes};
 pub use memory_lock::MemoryLock;
+pub use office_view::{
+    EntryLinks, LINKED_FROM_CAP, LinkedEntry, OfficeEntries, OfficeEntry, OfficeMatches,
+    OfficeScope, OfficeView, ShownLink,
+};
 pub use open_reviews::{Review, ReviewRequest};
 pub use person_changes::{ChangedEntry, Decision, EntryAtVersion, PersonChanges};
 pub use person_view::{EntryView, PersonView, ScopeView};

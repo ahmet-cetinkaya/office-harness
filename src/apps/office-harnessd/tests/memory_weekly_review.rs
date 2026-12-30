@@ -14,7 +14,9 @@ use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::archive_office::{ok, restore};
 use support::fake_cli::FakeClis;
-use support::memory_office::{Fixture, busy, entry_fields, member, open_review, ready, waiting};
+use support::memory_office::{
+    Fixture, archive_agent, busy, entry_fields, member, open_review, ready, waiting,
+};
 use support::office_client::{Client, Leave, Office, error_text};
 use support::secret_agents::{actions_of, call, kind_entries};
 use support::set_clock::SetClock;
@@ -65,19 +67,6 @@ async fn setting(client: &mut Client, scope: &Value) -> Value {
 async fn schedules(client: &mut Client) -> Vec<Value> {
     let list = ok(client, "schedule.list", json!({})).await;
     list["schedules"].as_array().expect("schedules").clone()
-}
-
-/// Archives the agent and what is below it, as the window does after its
-/// question.
-async fn archive(client: &mut Client, agent: &str) {
-    let first = json!({"agent_id": agent, "expected_agent_ids": [], "expected_temp_ids": [],
-                       "expected_team_ids": []});
-    let counted = client.ask("agent.archive", first).await;
-    let counts = &counted["error"]["fields"];
-    let archive = json!({"agent_id": agent, "expected_agent_ids": counts["agent_ids"],
-                         "expected_temp_ids": counts["temp_ids"],
-                         "expected_team_ids": counts["team_ids"]});
-    ok(client, "agent.archive", archive).await;
 }
 
 /// The newest run of the schedule when the schedule has this many.
@@ -291,7 +280,7 @@ async fn a_restore_beside_other_changes_never_deletes_the_weekly_review() {
     let mut other = fixture.office.client().await;
     let mut name = "Ops".to_owned();
     for _ in 0..ROUNDS {
-        archive(&mut fixture.client, &lea).await;
+        archive_agent(&mut fixture.client, &lea).await;
         let renames = async {
             for _ in 0..RENAMES {
                 let new_name = format!("{name}+");
@@ -320,7 +309,7 @@ async fn a_weekly_review_follows_its_team_and_its_project() {
     let client = &mut fixture.client;
     set(client, review_by(&web, &max)).await;
     set(client, review_by(&project, &lea)).await;
-    archive(client, &lea).await;
+    archive_agent(client, &lea).await;
 
     let shown = schedules(client).await;
     let of_web = shown

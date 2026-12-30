@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use kernel::Timestamp;
 use memory_domain::{
-    Author, CheckState, EntryState, EntryVersion, Flag, ListedEntry, MemoryEntry, MemoryId,
-    Proposal, Scope, ScopeNews,
+    Author, CheckState, EarlierTitle, EntryState, EntryVersion, Flag, ListedEntry, MemoryEntry,
+    MemoryId, Proposal, Scope, ScopeNews,
 };
 
 use crate::common::errors::MemoryApplicationError;
@@ -205,6 +205,10 @@ pub trait MemoryStore: Send + Sync {
 
     /// Every change and removal that was proposed in the scope.
     fn proposals_in(&self, scope: &Scope) -> Result<Vec<Proposal>, MemoryApplicationError>;
+
+    /// Each title that an active entry had before the one of now, once with
+    /// the last time that it gave it up.
+    fn earlier_titles(&self) -> Result<Vec<EarlierTitle>, MemoryApplicationError>;
 
     fn news(&self, scope: &Scope) -> Result<ScopeNews, MemoryApplicationError>;
 

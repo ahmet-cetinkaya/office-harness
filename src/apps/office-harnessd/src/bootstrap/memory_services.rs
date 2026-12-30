@@ -8,8 +8,8 @@ use agent_infrastructure::persistence::{ProjectRepository, SharedConnection};
 use hierarchy_application::queries::tree::TreeQuery;
 use memory_application::common::interfaces::MemoryStore;
 use memory_application::services::{
-    CheckScopes, DeleteScopes, MemoryLock, PersonChanges, PersonView, ReadEntries, ReplaceValues,
-    ReviewScopes, SaveEntry, UndoAgent,
+    CheckScopes, DeleteScopes, MemoryLock, OfficeView, PersonChanges, PersonView, ReadEntries,
+    ReplaceValues, ReviewScopes, SaveEntry, UndoAgent,
 };
 use memory_infrastructure::persistence::MemoryRepository;
 use memory_presentation::{
@@ -64,6 +64,11 @@ pub fn build_memory_services(
         lock.clone(),
         Arc::clone(texts.redactor()),
     ));
+    let office_view = OfficeView::new(
+        Arc::clone(&store),
+        lock.clone(),
+        Arc::clone(texts.redactor()),
+    );
     let news = MemoryNews::new(Arc::clone(&view), events.clone(), log.clone());
     let checks = Arc::new(CheckScopes::new(Arc::clone(&store), lock.clone()));
     let projects: Arc<dyn ProjectStore> = Arc::new(ProjectRepository::new(connection.clone()));
@@ -87,7 +92,11 @@ pub fn build_memory_services(
             entries,
             SaveEntry::new(Arc::clone(&store), lock.clone()),
         )),
-        person_handlers: Arc::new(PersonMemoryHandlers::new(view, Arc::clone(&checks))),
+        person_handlers: Arc::new(PersonMemoryHandlers::new(
+            view,
+            office_view,
+            Arc::clone(&checks),
+        )),
         change_handlers: Arc::new(PersonChangeHandlers::new(
             PersonChanges::new(Arc::clone(&store), lock.clone()),
             SaveEntry::new(Arc::clone(&store), lock.clone()),
