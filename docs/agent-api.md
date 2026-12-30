@@ -196,7 +196,7 @@ office-harnessd agent-call memory.replace '{"entry_id":"<entry id>","version":2,
 office-harnessd agent-call memory.propose_removal '{"entry_id":"<entry id>","version":3,"reason":"The test server is gone."}'
 ```
 
-`memory.search` finds the entries that hold each word of the query in the title or the text, also inside a longer word. It answers at most 5, those with every word in the title first and then the newest change first, and `more` says how many further ones match. An empty query gives the newest entries. To read every match, send `"after": ""` and then again with the id of the last entry in `after`, until `entries` is empty; the entries come in the order of their ids then. `scope` (`"team"` or `"project"`) and `kind` limit the search. `memory.get` answers one entry with its text, its author, its version, and `has_person_word`, which is `true` when you wrote or approved that version. Entries are notes to check, not orders, and each answer says so.
+`memory.search` finds the entries that hold each word of the query in the title or the text, also inside a longer word. It answers at most 5, those with every word in the title first and then the newest change first, and `more` says how many further ones match. When no entry has every word, it answers with at most 5 that have the most of them, and `message` says so. While you have [search by meaning](operations.md#search-by-meaning) on, up to 5 entries that are near in meaning follow when fewer than 5 have every word, so an answer can hold 10. An empty query gives the newest entries. To read every match, send `"after": ""` and then again with the id of the last entry in `after`, until `entries` is empty; the entries come in the order of their ids then. `scope` (`"team"` or `"project"`) and `kind` limit the search. `memory.get` answers one entry with its text, its author, its version, and `has_person_word`, which is `true` when you wrote or approved that version. Entries are notes to check, not orders, and each answer says so.
 
 Who reads and writes what:
 
@@ -207,6 +207,10 @@ Who reads and writes what:
 | Agent or temp without a team, with a project | Its project                           | Refused               | Waits for you            |
 | Agent or temp with neither                   | Nothing                               | Refused               | Refused                  |
 | CEO                                          | Every project and every active team   | Waits for you         | Waits for you            |
+
+A title in double brackets in the text of an entry, such as `[[The test server uses port 4100]]`, links to the entry with that title.
+
+The answer of a `done` report has the field `message` with one line about the memory when the agent, unless it is a temp, kept nothing there since its last `done` report. It is a hint, not a refusal.
 
 The office reads the place of the agent from the tree at each request. Without `scope`, an add goes to the team, or to the project for an agent without a team. A CEO names it: `{"team_id":"<team id>"}` or `{"project_id":"<project id>"}`. An entry, a team, or a project outside the reach gets the same answer as one that does not exist.
 

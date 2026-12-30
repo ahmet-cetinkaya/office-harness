@@ -6,7 +6,7 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [0.1.0] - 2026-12-27
 
-This is the first release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
+This is the first release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service, unless you switch on search by meaning and give it the address of another computer.
 
 ### Added
 
@@ -66,6 +66,10 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - When your system does not hand a dropped or pasted file to the app, the description and the comments of a task say so and point to Attach.
 - A memory for each team and each project: short notes that agents and you leave for the agents that come later. A team lead and a member write to their own team at once. A change of a note that you wrote, approved, or pinned, each removal, and each write to another memory wait until you approve them. The briefing of an agent lists the titles of the notes that you pin and that it can read, as many as fit.
 - The page of a project or a team has a Memory tab, where you read, change, and decide what agents keep there.
+- A Memory view shows the memories of all projects and teams in one place, as a network graph or as a list. The graph moves while you drag a dot, and you set how strongly its points push and pull and how long its lines are. One search and the filters work on both. The list has every entry of the graph and works from the keyboard.
+- Link one memory entry to another with its title in double brackets, such as `[[The test server uses port 4100]]`. An open entry shows what it links to and what links to it.
+- When no entry has every word of a search, an agent gets the entries with the most of them, and the answer says so. An agent that reports its work as done and kept nothing in the memory gets one line that reminds it.
+- Search by meaning, off until you switch it on in Settings: an agent also finds an entry that says the same in other words. The app brings no model. It uses a model program that you run yourself, and sends it the memory entries and the searches of your agents, without the values of your saved secrets. When that program does not answer, agents search by words as before.
 - Undo what one agent wrote in a memory, and export a memory to a folder. A note that somebody else changed later stays as it is in an undo.
 - Set the daily check and a weekly review of a memory, or let an agent review it now. A review uses the plan of that agent, and its changes to that memory wait for you.
 - The question before a delete of a project, a team, or an archived agent says how many notes of a memory go with it.
@@ -103,7 +107,8 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - The installers are not signed, so macOS and Windows warn you when you open them.
 - On macOS, on Windows, and on a Linux system that does not allow user namespaces, agent sessions can read the private files of the office. On Ubuntu 23.10 and later, use the `.deb` package: with the AppImage the sessions can read them.
 - On Linux, this hiding is no sandbox: an agent session can still reach the private files in other ways, for example through a program that it asks a user service to start (see [Private files and agent sessions](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#private-files-and-agent-sessions)).
-- The backup does not carry the comments, activity, and attachments of the cards, the earlier versions of the notes in a memory, personas, changed system prompts, Expert mode, a changed CEO guide, the agent language, the limits of agents for structure changes and memory writes, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are off, and you turn them on again if you want them. When the memories together need more than 8 MiB, the file holds none of them, and the app says so before you save.
+- The backup does not carry the comments, activity, and attachments of the cards, the earlier versions of the notes in a memory, personas, changed system prompts, Expert mode, a changed CEO guide, the agent language, the limits of agents for structure changes and memory writes, the setting of search by meaning, or secrets. After an import, the switches that keep a CEO awake and let agents change the office structure are off, and you turn them on again if you want them. When the memories together need more than 8 MiB, the file holds none of them, and the app says so before you save.
+- Search by meaning helps only the agents: your own search finds by words. It speaks plain `http://`, so others in the network can read the texts when the model program runs on another computer, and the office does not control what the model program does with them (see [Search by meaning](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/operations.md#search-by-meaning)).
 - On Linux, a file copied in a file manager cannot be pasted into a task. Drop it or use Attach. A copied picture can be pasted into the description or a comment.
 - Claude Code asks for your permission before an agent sends its first request to the office. Choose "Yes, and don't ask again" to allow these requests in that project, or add one rule for all projects; the office sets no such rule itself (see [Questions of Claude Code](https://github.com/ahmet-cetinkaya/office-harness/blob/main/docs/supported-clis.md#questions-of-claude-code)).
 - At the first start in a new folder, Claude Code asks whether you trust it. Its first answer, "No, exit", is selected and ends the session.

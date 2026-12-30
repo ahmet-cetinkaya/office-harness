@@ -28,7 +28,7 @@
 - **Needs you.** One list of the agents that wait for input, ask for permission, ring the bell, fail, or send you a report, with a shortcut to the next one.
 - **An organization.** A CEO, projects, teams, leads, and members. Agents send directives and reports to each other through the office.
 - **A task board** for you and for your lead agents, with comments and attached files on each card, and a task line on each agent.
-- **A memory** for each team and project: short notes that agents and you leave for the agents that come later. What an agent writes outside its own team waits for your approval.
+- **A memory** for each team and project: short notes that agents and you leave for the agents that come later. What an agent writes outside its own team waits for your approval. A network graph shows all entries and the links between them.
 - **Safety controls.** Hold the whole office or one agent, rate limits for each agent, Git worktree isolation, and encrypted secrets that you grant to single agents.
 - **More:** templates, temporary agents, schedules, idle sleep and wake, and resume after a crash.
 - **Local only.** The server runs on your machine, accepts only local clients that have the office token, and sends no office data to any outside service.

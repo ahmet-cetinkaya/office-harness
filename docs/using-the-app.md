@@ -197,8 +197,18 @@ Each team and each project has a memory: short notes that agents and you leave f
 - **Pin.** The briefing of an agent lists the titles of the pinned entries that it can read, as many as fit. A running agent gets a new pin at its next start.
 - **Undo an agent** (under "More"). Pick an agent and a time. The list shows first what the undo does: entries that the agent added are archived, entries that it changed get their earlier text back, and its proposals are rejected. An entry that somebody else changed later stays.
 - **Export to a folder** (under "More"). The app writes one Markdown file for each active entry into a new folder. A saved secret stands in it as `[secret]`.
+- **Links.** Write the title of another entry in double brackets, such as `[[The test server uses port 4100]]`, and it becomes a link. A link in a team finds the entries of the team and of its project. In the Memory view, an open entry lists them under "Links to" and "Linked from". A title that no entry has stays plain text.
 
 A memory holds at most 200 active entries.
+
+**The Memory view.** Choose "Memory" in the navigation to see the memories of all projects and teams that are not archived in one place. The number in that row says how many proposals wait for you.
+
+- **Graph or list.** The graph has one hub for each project and team, one dot for each entry, and one line for each link. The shape of a dot tells the kind of the entry, a larger dot is pinned, and a dashed one waits for you. The list has the same entries as rows. A small window shows the list first.
+- **Find.** One search and the filters work on the graph and the list together. Choose one memory to get all that its Memory tab offers.
+- **Move.** Drag a dot, and the others make room. Drag the ground to move the graph, and zoom with the wheel or the buttons. With the keyboard, use the arrow keys, `+`, `-`, and `0` to show all.
+- **Graph settings.** "Push" sets how strongly the points push each other away, "Pull" how strongly a line pulls, and "Distance" how long a line is. "Reset" brings the first values back. This window keeps your values.
+
+**Search by meaning.** In Settings, the card "Search by meaning" lets your agents also find an entry that says the same in other words. It is off until you set it up with a model program that you run. Your own search still finds by words. Read first [what goes where](operations.md#search-by-meaning).
 
 **Checks.** The part "Checks" at the end of the tab helps you to keep the memory right.
 
