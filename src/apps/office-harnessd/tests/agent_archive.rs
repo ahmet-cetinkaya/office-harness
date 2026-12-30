@@ -301,6 +301,18 @@ async fn actions_of(client: &mut Client, agent_id: &str) -> Vec<Value> {
         .clone()
 }
 
+async fn wait_for_entries(client: &mut Client, agent_id: &str, kind: &str, count: usize) {
+    let deadline = Instant::now() + RESULT_WAIT;
+    loop {
+        let found = entries_named(&actions_of(client, agent_id).await, kind);
+        if found == count {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{found} of {count} {kind}");
+        tokio::time::sleep(POLL).await;
+    }
+}
+
 /// Gives the agent entries of its own until it has `count`: each hold and
 /// release is one entry.
 async fn fill_record(client: &mut Client, agent_id: &str, count: usize) {
@@ -416,6 +428,10 @@ async fn archive_and_restore_one_agent_over_a_restart() {
 
     let archived = client.archive(&agent).await;
     assert_eq!(archived["ok"], true, "{archived}");
+    // Each of the 2 starts gave the briefing once. The office records that
+    // once the CLI can no longer refuse it (0106), at the latest just after
+    // the run ends, and a stopped server records nothing any more.
+    wait_for_entries(&mut client, &agent, BRIEFING_GIVEN, sessions.len()).await;
     let stopped = office.serving.stop().await;
     office.serving = serve_again(stopped, office.clis.login_setup()).await;
     let mut client = office.client().await;
@@ -430,9 +446,6 @@ async fn archive_and_restore_one_agent_over_a_restart() {
     assert_eq!(card_assignee(&mut client, &card).await, json!(agent));
     let after = actions_of(&mut client, &agent).await;
     assert!(record.iter().all(|entry| after.contains(entry)));
-    // Each of the 2 starts gave the briefing once. The office records that
-    // once the CLI can no longer refuse it (0106), which can be after `record`
-    // was read, at the latest when the run ends.
     assert_eq!(entries_named(&after, BRIEFING_GIVEN), sessions.len());
     // The archive stops the running agent as a normal stop does, which is
     // one more entry of the record besides the archive and the restore.

@@ -123,6 +123,7 @@ pub async fn serve_again_with(
     login: LoginSetup,
     options: ServerOptions,
 ) -> ServingOffice {
+    end_writes(&stopped);
     let RunningOffice {
         config,
         log,
@@ -141,6 +142,20 @@ pub async fn serve_again_with(
         server: Some(server),
         _folder: folder,
     })
+}
+
+/// A stopped server process writes nothing any more. Here its tasks live on in
+/// the test process and still see the exit of its agents, so without this a
+/// late exit marks the session that the next server started as failed.
+fn end_writes(stopped: &RunningOffice) {
+    stopped
+        .services
+        .database
+        .handle()
+        .lock()
+        .expect("database of the stopped server")
+        .pragma_update(None, "query_only", true)
+        .expect("read-only database");
 }
 
 /// The mode of the private folder, which the server checks.
