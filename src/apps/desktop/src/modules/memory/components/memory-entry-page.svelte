@@ -1,17 +1,21 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { formatTimestamp } from "$shared/utils";
+  import type { MemoryScope } from "../models/memory-scope";
   import type { EntryContent, MemoryEntry } from "../models/memory-entry";
+  import type { EntryEdit, TypedEntry } from "../models/typed-entry";
   import { authorText, flagText } from "../models/memory-text";
   import type { Decision } from "../services/memory-service";
   import type {
     ActionResult,
-    MemoryTabController,
-  } from "../state/memory-tab-controller";
+    EntryChanges,
+  } from "../state/open-entry-controller";
   import DeleteEntryQuestion from "./delete-entry-question.svelte";
+  import EntryLinks from "./entry-links.svelte";
+  import LinkedText from "./linked-text.svelte";
   import MemoryForm from "./memory-form.svelte";
   import MemoryHistory from "./memory-history.svelte";
   import MemoryProposal from "./memory-proposal.svelte";
@@ -21,26 +25,37 @@
     entry: MemoryEntry;
     /** The entry was deleted elsewhere: only a form with typed text stays. */
     isGone: boolean;
-    tab: MemoryTabController;
+    tab: EntryChanges;
     titleOf: (entryId: string) => string | null;
     /** Shows and speaks what a change did. */
     onresult: (text: string) => void;
     ondeleted: () => void;
+    /** Opens a linked entry; without it links are plain words. */
+    onopenentry?: (entryId: string) => void;
+    /** The name of a memory, for the linked entries. */
+    nameOfPlace?: (scope: MemoryScope) => string | null;
+    /** What the person typed about the entry before the page showed again. */
+    typed?: TypedEntry | null;
+    /** The form holds text that is not saved, or no longer (null). */
+    ontyped?: (typed: TypedEntry | null) => void;
   }
 
-  let { entry, isGone, tab, titleOf, onresult, ondeleted }: Props = $props();
+  let {
+    entry,
+    isGone,
+    tab,
+    titleOf,
+    onresult,
+    ondeleted,
+    onopenentry,
+    nameOfPlace = () => null,
+    typed = null,
+    ontyped,
+  }: Props = $props();
 
-  /** The item whose content the person edits before the approval, or null for
-   * an edit of the entry itself. */
-  interface Editing {
-    itemId: string | null;
-    initial: EntryContent;
-    /** The version that the person has seen: the one at the start, then each
-     * newer one that a refused save showed. The open entry can be newer. */
-    seenVersion: number;
-  }
-
-  let editing = $state.raw<Editing | null>(null);
+  let editing = $state.raw<EntryEdit | null>(
+    untrack(() => typed?.edit ?? null),
+  );
   /** What the open delete question is about: the version that the person saw
    * when they asked, because the open entry can become newer. */
   let asked = $state.raw<MemoryEntry | null>(null);
@@ -82,7 +97,7 @@
     (editing = { itemId, initial, seenVersion: entry.version });
 
   async function save(content: EntryContent): Promise<ActionResult> {
-    const { itemId, seenVersion } = editing as Editing;
+    const { itemId, seenVersion } = editing as EntryEdit;
     const result = await (itemId === null
       ? tab.edit({ entry_id: entry.entry_id, version: seenVersion }, content)
       : tab.decide(itemId, seenVersion, "approve_edited", content));
@@ -94,6 +109,7 @@
 
   async function endEditing(done: string | null): Promise<void> {
     editing = null;
+    ontyped?.(null);
     if (done !== null) onresult(done);
     await tick();
     focusHeading();
@@ -107,6 +123,9 @@
     current={entry}
     saveLabel={editing.itemId === null ? "Save" : "Approve"}
     {save}
+    typed={typed?.content}
+    ontyped={(content) =>
+      ontyped?.(content === null ? null : { content, edit: editing })}
     onsaved={() => void endEditing("The entry was saved.")}
     oncancel={() => void endEditing(null)}
   />
@@ -123,7 +142,7 @@
     <p class="text-mut">
       {entry.kind}, {entry.state}{entry.is_pinned ? ", pinned" : ""}
     </p>
-    <p class="[overflow-wrap:anywhere] whitespace-pre-wrap">{entry.text}</p>
+    <LinkedText text={entry.text} links={entry.links} {onopenentry} />
     <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt class="text-mut">Written</dt>
       <dd>
@@ -246,6 +265,9 @@
       </Button>
     </div>
 
+    {#if onopenentry !== undefined}
+      <EntryLinks {entry} {onopenentry} {nameOfPlace} />
+    {/if}
     {#each entry.waiting as proposal (proposal.item_id)}
       <MemoryProposal
         {entry}

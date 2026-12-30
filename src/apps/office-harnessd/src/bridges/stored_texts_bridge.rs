@@ -242,4 +242,9 @@ impl SecretValuesSource for SecretValuesBridge {
             Ok(Ok(None)) | Err(_) => {}
         }
     }
+
+    fn unknown_names(&self) -> Option<Vec<String>> {
+        let names = self.service.upgrade()?.unknown_names().ok()?;
+        Some(names.iter().map(ToString::to_string).collect())
+    }
 }

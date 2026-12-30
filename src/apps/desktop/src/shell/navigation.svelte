@@ -82,7 +82,8 @@
   // Larger than the 24 px view icons, so it reads as the app icon (0083/FR-007).
   const NAVIGATION_ICON_SIZE = 36;
   const HOLD_VIEW: MiddleView = "settings";
-  const ATTENTION_VIEW: MiddleView = "needs-you";
+  /** Their numbers wait for the person. */
+  const ATTENTION_VIEWS: readonly MiddleView[] = ["needs-you", "memory"];
 
   const topViews = MIDDLE_VIEWS.filter((view) => !BOTTOM_VIEWS.includes(view));
 </script>
@@ -135,7 +136,7 @@
           {/if}
           {#if counts[view] !== undefined}
             <span
-              class="text-xs {view === ATTENTION_VIEW && counts[view] > 0
+              class="text-xs {ATTENTION_VIEWS.includes(view) && counts[view] > 0
                 ? 'font-semibold text-acc'
                 : 'text-mut'}">{counts[view]}</span
             >

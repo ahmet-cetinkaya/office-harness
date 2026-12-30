@@ -597,6 +597,11 @@ fn delivery_json(outcome: DirectiveOutcome) -> Value {
     }
 }
 
+/// The answer to a `done` report of an agent that kept nothing in the memory
+/// (0119/FR-005).
+const MEMORY_REMINDER: &str = "You kept nothing in the memory since your last done report. \
+     Add what you learned with memory.add, if it helps the next agent.";
+
 /// Runs `report.send` from the caller's actor (0015): the parse failures
 /// answer `invalid` and journal the refusal; the use case journals its own
 /// refusals and every accepted report.
@@ -612,20 +617,29 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
     let handler = Arc::clone(&state.send_report);
     let events = state.events.clone();
     let accepted = (report.sender, report.kind, report.text.clone());
+    let running = state.clone();
     let sent = spawn_blocking(move || {
+        // The record holds this report too once it is accepted.
+        let is_reminded =
+            report.kind == ReportKind::Done && is_memory_reminder_due(&running, sender);
         let _actor = ActorScope::enter(Actor::Agent(sender));
         recorded_and_published(&events, || {
             handler
                 .handle(&report)
                 .map_err(|error| (error.to_string(), wire_code(&error)))
         })
+        .map(|delivery| (delivery, is_reminded))
     })
     .await;
     match sent {
-        Ok(Ok(delivery)) => {
+        Ok(Ok((delivery, is_reminded))) => {
             end_review_after_done(state, &accepted).await;
             end_temp_after_done(state, &accepted);
-            Response::success(request.id, report_answer(delivery))
+            let mut answer = report_answer(delivery);
+            if is_reminded {
+                answer["message"] = json!(MEMORY_REMINDER);
+            }
+            Response::success(request.id, answer)
         }
         Ok(Err((message, code))) => Response::failure(request.id, code, message),
         Err(error) => {
@@ -634,6 +648,20 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
             Response::failure(request.id, ErrorCode::Internal, message)
         }
     }
+}
+
+/// A failure costs only the reminder, never the report.
+fn is_memory_reminder_due(state: &ServerState, sender: AgentId) -> bool {
+    state
+        .memory
+        .reminder
+        .is_due(sender)
+        .unwrap_or_else(|error| {
+            state.log.error(&format!(
+                "the memory reminder cannot be worked out: {error}"
+            ));
+            false
+        })
 }
 
 /// An accepted `done` report ends the review of its sender (0101/FR-009),

@@ -2,7 +2,7 @@
 
 use kernel::Timestamp;
 use memory_application::services::{Decision, EntryAtVersion, UndoTarget};
-use memory_domain::{ContentDraft, MemoryId, Scope, ScopeKind};
+use memory_domain::{ContentDraft, MemoryId, Query, Scope, ScopeKind};
 use serde_json::Value;
 
 use super::field_reading::{FieldMap, check_names, draft, optional_text, required_text, version};
@@ -19,6 +19,15 @@ pub(crate) struct ListFields {
 pub(crate) struct EntryFields {
     pub entry_id: Option<MemoryId>,
     pub after: Option<String>,
+}
+
+/// The memory of the whole office.
+pub(crate) struct OfficeFields {
+    pub after: Option<String>,
+}
+
+pub(crate) struct OfficeSearchFields {
+    pub query: Query,
 }
 
 pub(crate) struct SeenFields {
@@ -109,6 +118,25 @@ impl EntryFields {
         Ok(Self {
             entry_id: required_text(fields, "entry_id")?.parse().ok(),
             after: optional_text(fields, "after")?,
+        })
+    }
+}
+
+impl OfficeFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["after"])?;
+        Ok(Self {
+            after: optional_text(fields, "after")?,
+        })
+    }
+}
+
+impl OfficeSearchFields {
+    pub fn read(fields: &FieldMap) -> Result<Self, String> {
+        check_names(fields, &["query"])?;
+        Ok(Self {
+            query: Query::parse(&required_text(fields, "query")?)
+                .map_err(|rule| rule.to_string())?,
         })
     }
 }

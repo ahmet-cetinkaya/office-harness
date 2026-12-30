@@ -50,6 +50,8 @@
     /** True while one region shows at a time: the heading takes focus. */
     isOneRegion: boolean;
     onselectplace: (place: SelectedPlace) => void;
+    /** Opens the Memory view, which shows the memory of the place. */
+    onopenmemory: () => void;
   }
 
   let {
@@ -60,6 +62,7 @@
     needsYouItems,
     isOneRegion,
     onselectplace,
+    onopenmemory,
   }: Props = $props();
 
   const HEADING_ID = "agent-heading";
@@ -260,7 +263,14 @@
       aria-labelledby={placeTabId(tab)}
     >
       {#if tab === "memory"}
-        <MemoryTab memory={store.memory} scope={place} />
+        <MemoryTab
+          memory={store.memory}
+          scope={place}
+          onopenview={() => {
+            store.memory.view.choose({ kind: place.kind, id: place.id });
+            onopenmemory();
+          }}
+        />
       {:else}
         <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 p-3 text-ui">
           <dt class={LABEL_CLASS}>Name</dt>

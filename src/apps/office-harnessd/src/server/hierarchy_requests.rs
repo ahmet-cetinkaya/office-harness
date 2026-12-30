@@ -256,6 +256,7 @@ impl HierarchyGateway {
         if request.kind != ARCHIVE_REQUEST {
             return;
         }
+        self.memory.forget_archived();
         let mut agent_ids = agent_ids_at(result, "/archived", None);
         agent_ids.extend(agent_ids_at(result, "/ended_temps", None));
         effects.needs_you.forget_archived_agents(&agent_ids);

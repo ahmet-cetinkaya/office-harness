@@ -4,8 +4,8 @@
 export interface MemoryPage {
   /** The value for `after` of the next page; null on the last one. */
   next: string | null;
-  /** Another number than on the first page means that the memory changed. */
-  revision: number;
+  /** Another value than on the first page means that the memory changed. */
+  revision: number | string;
 }
 
 /** How often a reading starts again because the memory changed under it. */

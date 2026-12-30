@@ -8,6 +8,9 @@ use crate::{MemoryId, UnknownWord};
 
 /// A scope is near its cap from this many active entries on (0101/A5).
 pub const NEAR_CAP_ENTRIES: usize = 180;
+/// The most similar titles that one entry is flagged for (0101/FR-008).
+/// Numbered titles all match each other, so a full scope would have thousands.
+pub const SIMILAR_TITLE_CAP: usize = 5;
 const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
 const NOT_READ_LIMIT_MS: i64 = 90 * DAY_MS;
 /// One character in so many may differ between two titles that nearly match

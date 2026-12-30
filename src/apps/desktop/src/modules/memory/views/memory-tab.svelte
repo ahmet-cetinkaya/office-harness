@@ -13,6 +13,11 @@
   import MemoryRow from "../components/memory-row.svelte";
   import type { EntryContent } from "../models/memory-entry";
   import type { MemoryItem } from "../models/memory-item";
+  import {
+    isLooking as isLookingFor,
+    passesLook,
+    type GraphLook,
+  } from "../models/memory-graph";
   import type { MemoryScope } from "../models/memory-scope";
   import {
     hiddenMatches,
@@ -27,9 +32,16 @@
     memory: MemoryController;
     /** The scope of the page; another scope gets another tab. */
     scope: MemoryScope;
+    /** Opens an entry somewhere else than in the tab. */
+    onopenentry?: (entryId: string) => void;
+    /** What the person looks for in the bar of the Memory view, which then
+     * stands in the place of the own search and filters. */
+    outerLook?: GraphLook;
+    /** Opens the Memory view with this memory chosen (0101/FR-001). */
+    onopenview?: () => void;
   }
 
-  let { memory, scope }: Props = $props();
+  let { memory, scope, onopenentry, outerLook, onopenview }: Props = $props();
 
   /** The most archived, and the most rejected, entries that a memory keeps. */
   const PUT_AWAY_CAP = 200;
@@ -46,10 +58,18 @@
 
   const tab = untrack(() => memory.openTab(scope));
   let snapshot = $state.raw(INITIAL_MEMORY_TAB);
+  let root: HTMLElement;
   onMount(() => {
     const stop = tab.subscribe((next) => (snapshot = next));
     void tab.load();
+    // The tab stays while another part of the window hides it, and what nobody
+    // saw does not count as seen (0119/FR-007).
+    const observer = new IntersectionObserver((changes) =>
+      tab.setOnScreen(changes.at(-1)!.isIntersecting),
+    );
+    observer.observe(root);
     return () => {
+      observer.disconnect();
       stop();
       tab.close();
     };
@@ -60,10 +80,23 @@
   let showsPutAway = $state(false);
   let isAdding = $state(false);
 
-  const look = $derived({ query, filter, showsPutAway });
-  const items = $derived(itemsFor(snapshot.items, look));
-  const hiddenCount = $derived(hiddenMatches(snapshot.items, look));
-  const isLooking = $derived(query.trim() !== "" || filter !== "all");
+  const look = $derived({
+    query: outerLook?.query ?? query,
+    filter,
+    showsPutAway,
+  });
+  const candidates = $derived(
+    outerLook === undefined
+      ? snapshot.items
+      : snapshot.items.filter((item) => passesLook(item, outerLook)),
+  );
+  const items = $derived(itemsFor(candidates, look));
+  const hiddenCount = $derived(hiddenMatches(candidates, look));
+  const isLooking = $derived(
+    outerLook === undefined
+      ? query.trim() !== "" || filter !== "all"
+      : isLookingFor(outerLook),
+  );
   const filters = $derived<{ value: MemoryFilter; label: string }[]>([
     {
       value: "all",
@@ -81,6 +114,7 @@
       : `Last check ${formatTimestamp(snapshot.checks.last_check_at)}.`,
   );
   const noMatchText = $derived.by(() => {
+    if (outerLook !== undefined && isLooking) return "No entry matches.";
     if (query.trim() !== "") return "No entry matches.";
     if (filter === "waiting") return "No proposal waits.";
     if (filter === "needs_look") return `Nothing needs a look. ${checkText}`;
@@ -122,6 +156,7 @@
   let openedFrom = { itemId: "", index: 0 };
 
   async function open(item: MemoryItem): Promise<void> {
+    if (onopenentry !== undefined) return onopenentry(item.entry_id);
     openedFrom = { itemId: item.item_id, index: items.indexOf(item) };
     resultText = null;
     await tab.openEntry(item.entry_id);
@@ -165,7 +200,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-3 p-3 text-ui">
+<div bind:this={root} class="flex flex-col gap-3 p-3 text-ui">
   {#if snapshot.phase === "loading"}
     <p role="status" class="text-mut">Loading memory</p>
   {:else if snapshot.phase === "failed"}
@@ -243,27 +278,29 @@
       />
     {/if}
     <div class="flex flex-wrap items-center gap-2">
-      <label for={searchId} class="sr-only">Search memory</label>
-      <input
-        id={searchId}
-        type="search"
-        placeholder="Search memory"
-        maxlength={QUERY_MAX_LENGTH}
-        autocomplete="off"
-        spellcheck="false"
-        class="{FIELD_CLASS} min-w-0 flex-1"
-        bind:value={query}
-      />
-      <Button
-        bind:element={addButton}
-        size="compact"
-        onclick={() => {
-          resultText = null;
-          isAdding = true;
-        }}
-      >
-        Add entry
-      </Button>
+      {#if outerLook === undefined}
+        <label for={searchId} class="sr-only">Search memory</label>
+        <input
+          id={searchId}
+          type="search"
+          placeholder="Search memory"
+          maxlength={QUERY_MAX_LENGTH}
+          autocomplete="off"
+          spellcheck="false"
+          class="{FIELD_CLASS} min-w-0 flex-1"
+          bind:value={query}
+        />
+        <Button
+          bind:element={addButton}
+          size="compact"
+          onclick={() => {
+            resultText = null;
+            isAdding = true;
+          }}
+        >
+          Add entry
+        </Button>
+      {/if}
       <MemoryMoreMenu
         {tab}
         {scope}
@@ -275,23 +312,30 @@
       />
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="Filter" class="flex flex-wrap gap-1">
-        {#each filters as choice (choice.value)}
-          <Button
-            variant="secondary"
-            size="compact"
-            pressed={filter === choice.value}
-            onclick={() => (filter = choice.value)}
-          >
-            {choice.label}
-          </Button>
-        {/each}
-      </div>
+      {#if outerLook === undefined}
+        <div role="group" aria-label="Filter" class="flex flex-wrap gap-1">
+          {#each filters as choice (choice.value)}
+            <Button
+              variant="secondary"
+              size="compact"
+              pressed={filter === choice.value}
+              onclick={() => (filter = choice.value)}
+            >
+              {choice.label}
+            </Button>
+          {/each}
+        </div>
+      {/if}
       <label class="flex min-h-6 items-center gap-1.5">
         <input type="checkbox" bind:checked={showsPutAway} />
         Show archived ({snapshot.counts.archived} of {PUT_AWAY_CAP}) and
         rejected ({snapshot.counts.rejected} of {PUT_AWAY_CAP})
       </label>
+      {#if onopenview !== undefined}
+        <Button variant="secondary" size="compact" onclick={onopenview}>
+          Show in the Memory view
+        </Button>
+      {/if}
     </div>
     {#if resultText !== null}
       <p class="[overflow-wrap:anywhere] text-mut">{resultText}</p>
@@ -314,7 +358,7 @@
             : `${hiddenCount} entries that are archived or rejected match.`}
         </p>
       {/if}
-      {#if isLooking}
+      {#if isLooking && outerLook === undefined}
         <div>
           <Button
             variant="secondary"

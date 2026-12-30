@@ -7,7 +7,7 @@ use agent_application::common::interfaces::ProjectStore;
 use hierarchy_application::queries::tree::TreeQuery;
 use hierarchy_domain::TeamId;
 use kernel::{AgentId, ProjectId};
-use memory_application::services::{DeleteFault, DeleteScopes};
+use memory_application::services::{DeleteFault, DeleteScopes, MeaningEntries};
 use memory_domain::Scope;
 use serde_json::{Map, Value, json};
 use wire::{ErrorCode, Request, Response};
@@ -25,6 +25,7 @@ const AGENT_DELETE: &str = "agent.delete";
 /// (0100/FR-007, D5).
 pub struct MemoryScopes {
     deletes: DeleteScopes,
+    meaning: Arc<MeaningEntries>,
     tree: Arc<TreeQuery>,
     projects: Arc<dyn ProjectStore>,
     news: MemoryNews,
@@ -83,7 +84,7 @@ pub struct DeleteTurn<'scopes> {
 impl MemoryScopes {
     #[must_use]
     pub fn new(
-        deletes: DeleteScopes,
+        (deletes, meaning): (DeleteScopes, Arc<MeaningEntries>),
         tree: Arc<TreeQuery>,
         projects: Arc<dyn ProjectStore>,
         news: MemoryNews,
@@ -91,6 +92,7 @@ impl MemoryScopes {
     ) -> Self {
         Self {
             deletes,
+            meaning,
             tree,
             projects,
             news,
@@ -203,6 +205,33 @@ impl MemoryScopes {
                 .log
                 .error(&format!("the memory was not swept: {error}")),
         }
+    }
+
+    /// After an archive: the vectors of the teams that went with it go too
+    /// (0120/FR-006).
+    pub fn forget_archived(&self) {
+        let forgotten = self.open().and_then(|open| {
+            self.meaning
+                .forget_outside(&open)
+                .map_err(|error| error.to_string())
+        });
+        if let Err(error) = forgotten {
+            self.log.error(&format!(
+                "the vectors of an archived team are left: {error}"
+            ));
+        }
+    }
+
+    /// Every project and every team, without those of archived leads.
+    fn open(&self) -> Result<Vec<Scope>, String> {
+        let tree = self.tree.snapshot().map_err(|error| error.to_string())?;
+        let projects = self.projects.list().map_err(|error| error.to_string())?;
+        Ok(tree
+            .teams
+            .iter()
+            .map(|team| team_scope(team.id()))
+            .chain(projects.iter().map(|project| project_scope(project.id)))
+            .collect())
     }
 
     /// Every project and every team, those of archived leads included.

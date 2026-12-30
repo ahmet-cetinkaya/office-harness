@@ -7,6 +7,7 @@ export const VIEW_NAMES: Record<MiddleView, string> = {
   organization: "Organization",
   "needs-you": "Needs you",
   tasks: "Tasks",
+  memory: "Memory",
   templates: "Templates",
   temps: "Temps",
   schedules: "Schedules",

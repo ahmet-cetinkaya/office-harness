@@ -5,6 +5,7 @@ import {
   entryOf,
   type EntryContent,
   type EntryHead,
+  type EntryLinks,
   type EntryPart,
   type MemoryEntry,
 } from "../models/memory-entry";
@@ -14,6 +15,7 @@ import {
   type ReviewAgent,
   type WeeklyReviewChoice,
 } from "../models/memory-checks";
+import type { GraphEntry, MemoryGraph } from "../models/memory-graph";
 import type { MemoryList } from "../models/memory-item";
 import {
   readScopeNews,
@@ -26,7 +28,17 @@ import { readPages, type MemoryPage } from "./memory-pages";
 /** An office without the daily check sends only the time of the last one. */
 type ListPage = Omit<MemoryList, "checks"> &
   MemoryPage & { checks: Partial<MemoryChecks> };
-type EntryPage = EntryHead & MemoryPage & { parts: EntryPart[] };
+type EntryPage = EntryHead &
+  Partial<EntryLinks> &
+  MemoryPage & { parts: EntryPart[] };
+
+type GraphPage = MemoryPage & { revision: string; entries: GraphEntry[] };
+
+/** The answer to a search; its revision is compared with that of the graph. */
+export interface GraphMatches {
+  revision: string;
+  entry_ids: string[];
+}
 
 /** The entry that a change is about, in the version that the window shows. */
 export interface EntryAtVersion {
@@ -75,6 +87,20 @@ export function createMemoryService(client: CoreClient) {
         newest_change,
       };
     },
+
+    /** Each active and proposed entry of the office (0119 contract). */
+    graph: async (): Promise<MemoryGraph> => {
+      const pages = await readPages(
+        async (after) => (await send("memory.graph", from(after))) as GraphPage,
+      );
+      return {
+        revision: pages[0].revision,
+        entries: pages.flatMap((page) => page.entries),
+      };
+    },
+    /** The entries of `graph` that hold every word, in the text too. */
+    searchGraph: async (query: string): Promise<GraphMatches> =>
+      (await send("memory.graph.search", { query })) as GraphMatches,
 
     entry: async (entryId: string): Promise<MemoryEntry> => {
       const pages = await readPages(

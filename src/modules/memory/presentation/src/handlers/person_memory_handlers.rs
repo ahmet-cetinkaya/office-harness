@@ -3,19 +3,26 @@
 use std::sync::Arc;
 
 use memory_application::common::errors::MemoryApplicationError;
-use memory_application::services::{CheckScopes, PersonView};
+use memory_application::services::{CheckScopes, OfficeScope, OfficeView, PersonView};
 use memory_domain::Scope;
 use serde_json::{Value, json};
 use wire::{Request, Response};
 
 use super::StorageFailure;
 use super::person_refusal::PersonRefusal;
-use crate::contracts::{CheckFields, EntryFields, ListFields, SeenFields, check_scopes_fields};
-use crate::mappings::{ExportFacts, entry_json, export_json, list_json, scopes_json};
+use crate::contracts::{
+    CheckFields, EntryFields, ListFields, OfficeFields, OfficeSearchFields, SeenFields,
+    check_scopes_fields,
+};
+use crate::mappings::{
+    ExportFacts, entry_json, export_json, list_json, matches_json, office_json, scopes_json,
+};
 
 const SCOPES: &str = "memory.scopes";
 const LIST: &str = "memory.list";
 const ENTRY: &str = "memory.entry";
+const OFFICE: &str = "memory.graph";
+const OFFICE_SEARCH: &str = "memory.graph.search";
 const SEEN: &str = "memory.seen";
 const CHECKS_SET: &str = "memory.checks.set";
 const EXPORT: &str = "memory.export";
@@ -29,6 +36,12 @@ pub fn is_export(kind: &str) -> bool {
 /// What only the host knows about a project or a team.
 pub trait PersonHost {
     fn has_scope(&self, scope: &Scope) -> bool;
+
+    /// Every project and every team, the archived ones too.
+    ///
+    /// # Errors
+    /// `Storage` when the office cannot be read.
+    fn office(&self) -> Result<Vec<OfficeScope>, MemoryApplicationError>;
 
     /// The setting of the weekly review, or null (0101 contract).
     fn weekly_review(&self, scope: &Scope) -> Value;
@@ -47,6 +60,7 @@ pub struct PersonHandled {
 /// connection come here.
 pub struct PersonMemoryHandlers {
     view: Arc<PersonView>,
+    office_view: OfficeView,
     checks: Arc<CheckScopes>,
 }
 
@@ -54,8 +68,12 @@ type Answer = Result<(Value, Option<Scope>), PersonRefusal>;
 
 impl PersonMemoryHandlers {
     #[must_use]
-    pub fn new(view: Arc<PersonView>, checks: Arc<CheckScopes>) -> Self {
-        Self { view, checks }
+    pub fn new(view: Arc<PersonView>, office_view: OfficeView, checks: Arc<CheckScopes>) -> Self {
+        Self {
+            view,
+            office_view,
+            checks,
+        }
     }
 
     #[must_use]
@@ -63,7 +81,9 @@ impl PersonMemoryHandlers {
         let answered = match request.kind.as_str() {
             SCOPES => self.scopes(request),
             LIST => self.list(request, host),
-            ENTRY => self.entry(request),
+            ENTRY => self.entry(request, host),
+            OFFICE => self.office(request, host),
+            OFFICE_SEARCH => self.search_office(request, host),
             SEEN => self.seen(request),
             CHECKS_SET => self.set_checks(request, host),
             _ => Err(PersonRefusal::Unknown),
@@ -106,11 +126,28 @@ impl PersonMemoryHandlers {
         Ok((list_json(&view, &weekly_review, after), None))
     }
 
-    fn entry(&self, request: &Request) -> Answer {
+    fn entry(&self, request: &Request, host: &dyn PersonHost) -> Answer {
         let fields = EntryFields::read(&request.fields)?;
         let id = fields.entry_id.ok_or(MemoryApplicationError::NotFound)?;
         let view = self.view.entry(id)?;
-        Ok((entry_json(&view, fields.after.as_deref()), None))
+        let links = match fields.after {
+            None => Some(self.office_view.links_of(&view.entry, &host.office()?)?),
+            Some(_) => None,
+        };
+        let after = fields.after.as_deref();
+        Ok((entry_json(&view, links.as_ref(), after), None))
+    }
+
+    fn office(&self, request: &Request, host: &dyn PersonHost) -> Answer {
+        let fields = OfficeFields::read(&request.fields)?;
+        let entries = self.office_view.entries(&host.office()?)?;
+        Ok((office_json(&entries, fields.after.as_deref()), None))
+    }
+
+    fn search_office(&self, request: &Request, host: &dyn PersonHost) -> Answer {
+        let fields = OfficeSearchFields::read(&request.fields)?;
+        let found = self.office_view.search(&host.office()?, &fields.query)?;
+        Ok((matches_json(&found), None))
     }
 
     fn set_checks(&self, request: &Request, host: &dyn PersonHost) -> Answer {

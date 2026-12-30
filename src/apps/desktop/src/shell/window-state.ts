@@ -19,6 +19,7 @@ export const MIDDLE_VIEWS = [
   "organization",
   "needs-you",
   "tasks",
+  "memory",
   "templates",
   "temps",
   "schedules",
@@ -105,7 +106,7 @@ export interface WindowState {
   layoutMode: LayoutMode;
   /** True while the card page takes the agent region's place (0104). */
   isCardPageShown: boolean;
-  /** True while the Needs you view has a detail to show (0107/FR-009). */
+  /** True while the middle view has a detail to show (0107/FR-009). */
   hasDetail: boolean;
   /** True from an open or a use of an agent until an item is shown again. */
   isAgentOverDetail: boolean;
@@ -394,10 +395,13 @@ export function setCardPageShown(
     : { ...state, isCardPageShown };
 }
 
-/** True while the detail of the Needs you view takes the agent region. */
+/** The views whose detail takes the agent region (0107/FR-009, 0119/FR-013). */
+const DETAIL_VIEWS: readonly MiddleView[] = ["needs-you", "memory"];
+
+/** True while the detail of the middle view takes the agent region. */
 export function isDetailShown(state: WindowState): boolean {
   return (
-    state.middleView === "needs-you" &&
+    DETAIL_VIEWS.includes(state.middleView) &&
     state.shownFileTab === null &&
     state.hasDetail &&
     !state.isAgentOverDetail

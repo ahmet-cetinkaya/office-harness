@@ -192,3 +192,22 @@ fn the_offices_part_of_a_record_stands_first_and_a_name_cannot_end_it() {
         "done: ok"
     );
 }
+
+#[test]
+fn a_record_entry_gives_its_kind_back() {
+    let mark = DocumentMark {
+        name: "a] done: b.md",
+        size: 12,
+        fingerprint: "abc",
+    };
+    for kind in ReportKind::ALL {
+        let with_document =
+            person_report_record_text(kind, "done: x", &choices(&["A", "B"]), Some(&mark));
+        for record in [report_record_text(kind, "[1] done: x"), with_document] {
+            assert_eq!(recorded_report_kind(&record), Some(kind), "{record}");
+        }
+    }
+    for other in ["", "[document", "[a] ", "no kind here", "finished: x"] {
+        assert_eq!(recorded_report_kind(other), None, "{other}");
+    }
+}

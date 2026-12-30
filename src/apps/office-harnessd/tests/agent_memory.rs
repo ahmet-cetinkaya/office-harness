@@ -158,6 +158,47 @@ async fn another_team_answers_like_one_that_does_not_exist() {
     fixture.office.serving.stop().await;
 }
 
+/// SC-003 of 0119: with one word too many, a search gives the nearest entries
+/// and says so. A reader of every match gets none of them.
+#[tokio::test]
+async fn a_search_with_one_word_too_many_gives_the_nearest_entries() {
+    let fixture = Fixture::open().await;
+    let web = ("team", fixture.web.as_str());
+    let titles: Vec<String> = (0..10)
+        .map(|number| format!("Topic{number} guide"))
+        .collect();
+    seed(&fixture.database(), web, &titles, "about the server");
+    let max = &fixture.max.caller;
+    for title in &titles {
+        let topic = title.split(' ').next().expect("topic");
+        let query = format!("server {topic} GUIDE guide zebra");
+        let found = &call(max, "memory.search", &json!({"query": query})).await["result"];
+        assert_eq!(found["entries"][0]["title"], *title, "{found}");
+        assert_eq!(found["entries"].as_array().expect("entries").len(), 5);
+        assert_eq!(found["more"], 5, "each entry has some of the words");
+        assert_eq!(
+            found["message"],
+            "No entry has every word. These have some of them."
+        );
+        let paged = json!({"query": query, "after": ""});
+        let paged = &call(max, "memory.search", &paged).await["result"];
+        assert_eq!(paged["entries"], json!([]), "{paged}");
+        assert_eq!(paged["message"], "No entry matches");
+        let full = json!({"query": format!("server {topic}")});
+        let full = &call(max, "memory.search", &full).await["result"];
+        assert_eq!(full["entries"].as_array().expect("entries").len(), 1);
+        assert_eq!((&full["more"], &full["message"]), (&json!(0), &Value::Null));
+    }
+    // As many words, but more of them in the title, comes first.
+    let one = ["Plain".to_owned(), "Server room".to_owned()];
+    seed(&fixture.database(), web, &one, "server room of the office");
+    let query = json!({"query": "server room zebra"});
+    let found = &call(max, "memory.search", &query).await["result"];
+    assert_eq!(found["entries"][0]["title"], "Server room", "{found}");
+    assert_eq!(found["entries"][1]["title"], "Plain", "{found}");
+    fixture.office.serving.stop().await;
+}
+
 /// SC-005: of two replaces of one version, one is kept, and what the person
 /// wrote or pinned waits for the person.
 #[tokio::test]

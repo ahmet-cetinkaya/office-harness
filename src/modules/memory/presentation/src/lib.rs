@@ -8,7 +8,7 @@ mod contracts;
 mod handlers;
 mod mappings;
 
-pub use contracts::scope_in;
+pub use contracts::{MeaningRequest, WantedModel, scope_in};
 pub use handlers::{
     AgentCaller, AgentMemoryHandlers, ChangeHandled, Handled, KeptChange, KeptWrite, NOT_AN_ORDER,
     PersonAction, PersonChangeHandlers, PersonHandled, PersonHost, PersonMemoryHandlers,
@@ -16,5 +16,6 @@ pub use handlers::{
     answer_review, is_export, is_person_change, is_read, is_review, is_undo, is_write,
 };
 pub use mappings::{
-    ExportFacts, memory_changed_event, memory_scope_removed_event, review_request_text,
+    ExportFacts, meaning_changed_event, meaning_json, meaning_refusal, memory_changed_event,
+    memory_scope_removed_event, offers_json, review_request_text,
 };

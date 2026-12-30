@@ -22,3 +22,6 @@ export {
   scopeKey,
 } from "./models/memory-scope";
 export { default as MemoryTab } from "./views/memory-tab.svelte";
+export { default as MemorySide } from "./views/memory-side.svelte";
+export { default as MemoryView } from "./views/memory-view.svelte";
+export { memoryPlaces, waitingIn } from "./models/memory-places";

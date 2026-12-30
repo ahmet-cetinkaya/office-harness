@@ -31,6 +31,7 @@ use super::keep_awake_ends::KeepAwakeEnds;
 use super::keep_awake_rules::Timing;
 use super::keep_awake_run::{KeepAwakeLoop, now_millis};
 use super::keep_awake_state::KeepAwakeStates;
+use super::meaning_run::spawn_meaning_run;
 use super::memory_check_run::MemoryChecker;
 use super::memory_review_run::spawn_review_watch;
 use super::notification_requests::NotificationGateway;
@@ -803,6 +804,9 @@ impl Server {
         let time = options.schedule_time.unwrap_or(&SystemScheduleTime);
         MemoryChecker::new(&services.memory, time, log.clone())
             .spawn(options.memory_check_tick, stopping.clone());
+        let meaning = &services.memory.meaning;
+        meaning.connect_options(options.meaning);
+        spawn_meaning_run(Arc::clone(meaning), events.subscribe(), stopping.clone());
         connect_reviews(services, &context, time);
         spawn_review_watch(
             Arc::clone(&services.memory.reviews),

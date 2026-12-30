@@ -2859,6 +2859,7 @@ version = "0.1.0"
 dependencies = [
  "kernel",
  "memory-domain",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
 
@@ -2876,11 +2877,17 @@ dependencies = [
 name = "memory-infrastructure"
 version = "0.1.0"
 dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "kernel",
  "memory-application",
  "memory-domain",
  "rusqlite",
+ "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

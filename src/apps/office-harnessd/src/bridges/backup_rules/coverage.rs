@@ -406,6 +406,14 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
         "memory_flags",
         TableCoverage::NotCarried("the daily check finds them again"),
     ),
+    (
+        "memory_meaning",
+        TableCoverage::NotCarried("a model program of this computer or its network"),
+    ),
+    (
+        "memory_vectors",
+        TableCoverage::NotCarried("the model gives them again"),
+    ),
     ("secret_secrets", SECRET_TABLE),
     ("secret_grants", SECRET_TABLE),
     ("secret_store", SECRET_TABLE),

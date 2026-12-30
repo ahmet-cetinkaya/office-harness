@@ -511,8 +511,16 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "memory_flags.entry_id",
     "memory_flags.reason",
     "memory_flags.other_entry_id",
+    // The address and the model that the person picked for the search by
+    // meaning (0120); no agent writes them.
+    "memory_meaning.address",
+    "memory_meaning.digest",
+    "memory_meaning.model",
+    "memory_meaning.program",
+    "memory_meaning.reach",
     "memory_scopes.scope_kind",
     "memory_scopes.scope_id",
+    "memory_vectors.entry_id",
     "notification_needs_you.agent_id",
     "notification_needs_you.latest_kind",
     "notification_needs_you.origin",

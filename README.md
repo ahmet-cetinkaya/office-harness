@@ -31,7 +31,7 @@
 - **A memory** for each team and project: short notes that agents and you leave for the agents that come later. What an agent writes outside its own team waits for your approval. A network graph shows all entries and the links between them.
 - **Safety controls.** Hold the whole office or one agent, rate limits for each agent, Git worktree isolation, and encrypted secrets that you grant to single agents.
 - **More:** templates, temporary agents, schedules, idle sleep and wake, and resume after a crash.
-- **Local only.** The server runs on your machine, accepts only local clients that have the office token, and sends no office data to any outside service.
+- **Local only.** The server runs on your machine, accepts only local clients that have the office token, and sends no office data to any outside service, unless you switch on search by meaning and give it the address of another computer.
 
 <table>
   <tr>

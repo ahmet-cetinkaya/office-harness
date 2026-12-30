@@ -11,9 +11,17 @@ kernel = { path = "../../../kernel" }
 memory-application = { path = "../application" }
 memory-domain = { path = "../domain" }
 rusqlite.workspace = true
+# The client of a model program (0120).
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 
 [lints]
 workspace = true

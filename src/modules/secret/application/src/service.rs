@@ -350,6 +350,19 @@ impl SecretService {
         Ok(())
     }
 
+    /// The stored secrets whose value the office does not know now, by name.
+    /// It opens nothing.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn unknown_names(&self) -> Result<Vec<SecretName>> {
+        let stored = self.ports.store.list()?.into_iter();
+        Ok(stored
+            .map(|secret| secret.name)
+            .filter(|name| !self.ports.redactor.knows(name))
+            .collect())
+    }
+
     /// Every secret that opens, with its value; none for an empty store, and
     /// `None` for a locked one.
     ///
