@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -8,8 +8,9 @@ use agent_application::common::interfaces::{AgentStore, ProjectStore};
 use agent_domain::entities::Project;
 use hierarchy_application::common::interfaces::TreeSnapshot;
 use hierarchy_application::queries::tree::TreeQuery;
-use hierarchy_domain::{Role, Team, TreeRow};
+use hierarchy_domain::{Role, Team, TeamId, TreeRow};
 use kernel::{AgentId, ProjectId};
+use memory_application::services::OfficeScope;
 use memory_domain::{Author, AuthorKind, Place, Scope, ScopeKind};
 use memory_presentation::AgentCaller;
 
@@ -70,6 +71,28 @@ impl MemoryReach {
             .archived_teams()
             .map_err(|error| error.to_string())?;
         Ok(scope_names(&[], &archived).remove(scope))
+    }
+
+    /// Every project and every team, the archived ones too, with the project
+    /// that each team belongs to now.
+    ///
+    /// # Errors
+    /// The text of a failure to read the office.
+    pub fn office(&self) -> Result<Vec<OfficeScope>, String> {
+        let active: HashSet<TeamId> = self.tree_now()?.teams.iter().map(Team::id).collect();
+        let teams = self.tree.every_team().map_err(|error| error.to_string())?;
+        let projects = self.projects.list().map_err(|error| error.to_string())?;
+        let of_projects = projects.iter().map(|project| OfficeScope {
+            scope: project_scope(project.id),
+            project: None,
+            is_archived: false,
+        });
+        let of_teams = teams.iter().map(|team| OfficeScope {
+            scope: team_scope(team.id()),
+            project: team.project_id().map(project_scope),
+            is_archived: !active.contains(&team.id()),
+        });
+        Ok(of_projects.chain(of_teams).collect())
     }
 
     /// Whether the project or the team was deleted. No archive and no restore

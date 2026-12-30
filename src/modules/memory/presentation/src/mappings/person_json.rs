@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use kernel::{Timestamp, visible_lines, visible_text};
-use memory_application::services::{EntryView, Review, ScopeView};
+use memory_application::services::{EntryLinks, EntryView, Review, ScopeView};
 use memory_domain::{
     Author, CheckState, Content, EntryState, EntryVersion, Flag, ListedEntry, MemoryId,
     NEAR_CAP_ENTRIES, Proposal, Scope, ScopeNews,
@@ -14,6 +14,7 @@ use memory_domain::{
 use serde_json::{Value, json};
 use wire::Event;
 
+use super::office_json::add_links;
 use super::pages::{Part, page};
 
 const CHANGED_EVENT: &str = "memory.changed";
@@ -96,7 +97,12 @@ pub(crate) fn list_json(view: &ScopeView, weekly_review: &Value, after: Option<&
 }
 
 /// One page of an entry: its versions, the newest first, then its proposals.
-pub(crate) fn entry_json(view: &EntryView, after: Option<&str>) -> Value {
+/// Only the first page has the links.
+pub(crate) fn entry_json(
+    view: &EntryView,
+    links: Option<&EntryLinks>,
+    after: Option<&str>,
+) -> Value {
     let entry = &view.entry;
     let mut head = content_json(&entry.content);
     head["entry_id"] = json!(entry.id.to_string());
@@ -110,6 +116,9 @@ pub(crate) fn entry_json(view: &EntryView, after: Option<&str>) -> Value {
     head["flags"] = flags_json(view.flags.iter());
     head["last_read_at"] = json!(entry.last_read_at);
     head["revision"] = json!(view.news.revision);
+    if let Some(links) = links {
+        add_links(&mut head, links);
+    }
     let versions = view.versions.iter().map(version_part);
     let proposals = view.proposals.iter().map(proposal_part);
     page(head, "parts", versions.chain(proposals).collect(), after)
@@ -154,22 +163,8 @@ fn entry_item(listed: &ListedEntry, seen_change: i64, flags: &[&Flag]) -> Value 
         EntryState::Active | EntryState::Archived => "entry",
         EntryState::Proposed | EntryState::Rejected => "proposed_entry",
     };
-    let mut marks = Vec::new();
-    if entry.pinned_at.is_some() {
-        marks.push("pinned");
-    }
-    if listed.is_new_after(seen_change) {
-        marks.push("new");
-    }
-    if listed.is_changed_after(seen_change) {
-        marks.push("changed");
-    }
-    if entry.state == EntryState::Proposed {
-        marks.push("waiting");
-    }
-    if !flags.is_empty() {
-        marks.push("needs_look");
-    }
+    let is_waiting = entry.state == EntryState::Proposed;
+    let marks = entry_marks(listed, seen_change, is_waiting, !flags.is_empty());
     let mut item = item(
         &ItemHead {
             item_id: entry.id,
@@ -185,6 +180,25 @@ fn entry_item(listed: &ListedEntry, seen_change: i64, flags: &[&Flag]) -> Value 
     );
     item["flags"] = flags_json(flags.iter().copied());
     item
+}
+
+/// The marks of an entry, in the order in which the window shows them.
+pub(super) fn entry_marks(
+    listed: &ListedEntry,
+    seen_change: i64,
+    is_waiting: bool,
+    needs_look: bool,
+) -> Vec<&'static str> {
+    [
+        (listed.entry.pinned_at.is_some(), "pinned"),
+        (listed.is_new_after(seen_change), "new"),
+        (listed.is_changed_after(seen_change), "changed"),
+        (is_waiting, "waiting"),
+        (needs_look, "needs_look"),
+    ]
+    .into_iter()
+    .filter_map(|(is_set, mark)| is_set.then_some(mark))
+    .collect()
 }
 
 fn proposal_item(proposal: &Proposal, entry_version: Option<u32>) -> Value {
@@ -313,7 +327,7 @@ fn news_json(scope: &Scope, news: &ScopeNews) -> Value {
     })
 }
 
-fn scope_json(scope: &Scope) -> Value {
+pub(super) fn scope_json(scope: &Scope) -> Value {
     json!({"kind": scope.kind.as_str(), "id": scope.id})
 }
 

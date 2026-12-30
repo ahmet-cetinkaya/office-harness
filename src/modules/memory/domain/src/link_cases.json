@@ -1,0 +1,23 @@
+[
+  { "text": "See [[Port]].", "written": ["Port"] },
+  { "text": "[[Port]] and [[Host]], then [[Port]] again", "written": ["Port", "Host"] },
+  { "text": "[[Port]] or [[ port ]]", "written": ["Port", " port "] },
+  { "text": "先に[[テストサーバーを再起動する]]を読む", "written": ["テストサーバーを再起動する"] },
+  { "text": "[[Şifre İşlemleri]][[Straße]]", "written": ["Şifre İşlemleri", "Straße"] },
+  { "text": "[[Key of [secret NAME]]]", "written": ["Key of [secret NAME]"] },
+  { "text": "[[[secret NAME] of the server]]", "written": ["[secret NAME] of the server"] },
+  { "text": "[[Steps [1] and [2]]]", "written": ["Steps [1] and [2]"] },
+  { "text": "[[[Port]]]", "written": ["[Port]"] },
+  { "text": "[[]] and [[   ]]", "written": [] },
+  { "text": "[[Port", "written": [] },
+  { "text": "Port]]", "written": [] },
+  { "text": "[Port]", "written": [] },
+  { "text": "[[First line\nsecond line]]", "written": [] },
+  { "text": "[[open and [[Port]]", "written": ["Port"] },
+  { "text": "[[open\n[[Port]]", "written": ["Port"] },
+  { "text": "[[a ] b]] and [[Port]]", "written": ["Port"] },
+  { "text": "[[a [ b]] and [[Port]]", "written": ["Port"] },
+  { "text": "[[a [b [c]] d]] and [[Port]]", "written": ["Port"] },
+  { "text": "[[Port]]]", "written": ["Port"] },
+  { "text": "[[<b>Port</b>]]", "written": ["<b>Port</b>"] }
+]

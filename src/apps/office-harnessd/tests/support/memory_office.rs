@@ -236,6 +236,19 @@ pub async fn deleted_team(client: &mut Client, team: &str, entries: u64) -> Valu
     client.ask("team.delete", fields).await
 }
 
+/// Archives the agent and what is below it, as the window does after its
+/// question.
+pub async fn archive_agent(client: &mut Client, agent: &str) {
+    let first = json!({"agent_id": agent, "expected_agent_ids": [], "expected_temp_ids": [],
+                       "expected_team_ids": []});
+    let counted = client.ask("agent.archive", first).await;
+    let counts = &counted["error"]["fields"];
+    let archive = json!({"agent_id": agent, "expected_agent_ids": counts["agent_ids"],
+                         "expected_temp_ids": counts["temp_ids"],
+                         "expected_team_ids": counts["team_ids"]});
+    ok(client, "agent.archive", archive).await;
+}
+
 /// A program that works all the time, so that nothing is typed to it.
 pub fn busy(records: &Path) -> String {
     busy_until(records, "never")

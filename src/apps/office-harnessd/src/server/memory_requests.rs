@@ -7,6 +7,7 @@ use backup_domain::nameless_text;
 use jiff::tz::TimeZone;
 use kernel::Timestamp;
 use memory_application::common::errors::MemoryApplicationError;
+use memory_application::services::OfficeScope;
 use memory_domain::Scope;
 use memory_presentation::{
     ExportFacts, PersonHost, StorageFailure, answer_review, is_export, is_person_change, is_review,
@@ -39,6 +40,16 @@ pub struct MemoryGateway {
 impl PersonHost for MemoryGateway {
     fn has_scope(&self, scope: &Scope) -> bool {
         self.scope_name(scope).is_some()
+    }
+
+    fn office(&self) -> Result<Vec<OfficeScope>, MemoryApplicationError> {
+        self.memory
+            .reach
+            .office()
+            .map_err(|message| MemoryApplicationError::Storage {
+                message,
+                is_disk_failure: false,
+            })
     }
 
     fn weekly_review(&self, scope: &Scope) -> Value {

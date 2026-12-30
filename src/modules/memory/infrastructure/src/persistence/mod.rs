@@ -9,6 +9,7 @@ mod memory_repository;
 pub mod migrations;
 mod replaced_values;
 mod scope_rows;
+mod title_rows;
 
 pub use memory_repository::{MemoryRepository, SharedHandle};
 pub use migrations::{LEDGER_TABLE, SCRIPTS};
