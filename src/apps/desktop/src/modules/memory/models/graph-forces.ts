@@ -333,6 +333,13 @@ export class GraphForces {
     this.#simulation.tick(count);
   }
 
+  /** Cools as if this many more steps had been made, so that a slow computer
+   * needs no more time until the graph rests. A drag keeps it warm. */
+  skip(count: number): void {
+    if (this.#simulation.alphaTarget() > 0) return;
+    this.#simulation.alpha(this.heat * (1 - COOLING) ** count);
+  }
+
   /** Goes to the end at once, for a person who asks for less motion. */
   settle(): void {
     while (!this.isAtRest) this.#simulation.tick();

@@ -55,6 +55,8 @@ interface Flight {
 const STEP_MS = 1000 / 60;
 /** After a slow frame the graph moves on by at most this many steps. */
 const MOST_STEPS = 3;
+/** A window that was hidden does not come back with a graph that stopped. */
+const MOST_MISSED_STEPS = 30;
 const FLIGHT_MS = 420;
 const FOLLOW_SHARE = 0.14;
 const DRAG_THRESHOLD = 5;
@@ -161,7 +163,8 @@ export class GraphStage {
 
   /** Shows another state of the office. `arrivedKeys` came from agents. */
   show(scene: GraphScene, arrivedKeys: readonly string[]): void {
-    const isFirst = this.#newest === null;
+    // Entries can come before the projects and teams that they belong to.
+    const isFirst = !this.#newest?.scene.hubs.length;
     const strengths = this.#strengths;
     const { width, height } = this.#size;
     const halfWidths = scene.hubs.map((hub) =>
@@ -292,11 +295,13 @@ export class GraphStage {
     const due =
       this.#lastStep === null
         ? 1
-        : Math.min(MOST_STEPS, Math.round((now - this.#lastStep) / STEP_MS));
+        : Math.round((now - this.#lastStep) / STEP_MS);
     if (due === 0) return;
+    const count = Math.min(MOST_STEPS, due);
+    const missed = Math.min(MOST_MISSED_STEPS, due - count);
     this.#lastStep = now;
     this.#holdPointed();
-    this.#order({ kind: "step", count: due });
+    this.#order({ kind: "step", count, missed });
     this.#askedAt = this.#heatSerial;
   }
 

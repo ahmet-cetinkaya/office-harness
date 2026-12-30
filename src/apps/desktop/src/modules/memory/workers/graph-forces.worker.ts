@@ -5,7 +5,7 @@ import type { Point } from "../models/hub-places";
 
 export type GraphOrder =
   | { kind: "plan"; planId: number; plan: GraphPlan; heat: number }
-  | { kind: "step"; count: number }
+  | { kind: "step"; count: number; missed: number }
   | { kind: "settle" }
   | { kind: "drag"; index: number; place: Point }
   | { kind: "hold" | "letGo"; index: number };
@@ -35,8 +35,10 @@ self.onmessage = ({ data: order }: MessageEvent<GraphOrder>) => {
   else if (order.kind === "hold") forces.hold(order.index);
   else if (order.kind === "letGo") forces.letGo(order.index);
   else {
-    if (order.kind === "step") forces.step(order.count);
-    else forces.settle();
+    if (order.kind === "step") {
+      forces.step(order.count);
+      forces.skip(order.missed);
+    } else forces.settle();
     const places = forces.places();
     const picture: GraphPicture = {
       planId,

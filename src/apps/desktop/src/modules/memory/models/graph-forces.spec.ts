@@ -72,6 +72,18 @@ describe("GraphForces", () => {
     expect(forces.isAtRest).toBe(true);
   });
 
+  test("rests as early when steps are missed, but not during a drag", () => {
+    const forces = new GraphForces(planOf(DOTS));
+    for (let turn = 0; turn < 60; turn += 1) {
+      forces.step(3);
+      forces.skip(2);
+    }
+    expect(forces.isAtRest).toBe(true);
+    forces.drag(LINKED, { x: 0, y: 0 });
+    forces.skip(1000);
+    expect(forces.heat).toBe(HEAT.drag);
+  });
+
   test("gives the same picture for the same office", () => {
     expect(restingGraph().places()).toEqual(restingGraph().places());
   });
