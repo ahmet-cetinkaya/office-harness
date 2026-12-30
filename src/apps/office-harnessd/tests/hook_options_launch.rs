@@ -195,6 +195,7 @@ async fn a_new_codex_start_gets_the_option_at_the_end_and_the_two_values_and_wri
             .all(|argument| !argument.contains(secret)),
         "the secret is in no argument"
     );
+    office.wait_for_start_status().await;
     assert_eq!(hooks_folder_entries(&office), Vec::<PathBuf>::new());
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(entries_of(&folders), before);
