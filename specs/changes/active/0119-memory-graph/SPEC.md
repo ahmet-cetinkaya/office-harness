@@ -1,5 +1,7 @@
 ---
-status: draft
+status: in_progress
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2026-12-30
 shape: full
 capability: project-team-memory
 ---

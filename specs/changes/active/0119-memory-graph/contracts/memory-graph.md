@@ -67,7 +67,7 @@ The first page also holds:
 - With a target, the words are a control that opens it. With `null`, they are plain words with "No entry with this title", and with `is_self` true they are plain words alone. A link in the text that has no row here is past the 50 and shows as plain words alone.
 - "Links to" shows each target once, in the order of the rows.
 - `title` is the title that the target has now, which can be another one than `written`.
-- `linked_from` holds the active entries that link to this one, the newest change first, at most 100, and `linked_from_more` the number of the others.
+- `linked_from` holds the active entries of projects and teams that are not archived that link to this one, the newest change first, at most 100, and `linked_from_more` the number of the others.
 - For an entry that is not active, `links` and `linked_from` are empty and `linked_from_more` is 0.
 - Which characters are a link is fixed by one file of cases that the tests of the server and of the window both read, as for the search.
 
