@@ -109,6 +109,16 @@ describe("the state of the search by meaning", () => {
     expect(shown().overview).toEqual(OFF);
   });
 
+  test("a cancel that the office does not know is a refusal, not a failure of the window", async () => {
+    const { controller, shown, requests } = openController(() => {
+      throw new CoreRequestError("not_found", "unknown request");
+    });
+    const { kind } = await controller.cancelSwitchOn();
+    expect(kind).toBe("refused");
+    expect(requests).toEqual([["memory.meaning.cancel", undefined]]);
+    expect(shown()).toEqual({ overview: null, failure: null });
+  });
+
   test("a refusal starts with a capital letter and names its field and what the address reaches now", async () => {
     const { controller, shown, requests } = openController(() => {
       throw new CoreRequestError("invalid", "invalid", [

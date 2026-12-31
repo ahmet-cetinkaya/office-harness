@@ -8,6 +8,7 @@ use super::field_reading::{FieldMap, check_names, optional_text, required_text};
 const MEANING_GET: &str = "memory.meaning.get";
 const MEANING_MODELS: &str = "memory.meaning.models";
 const MEANING_SET: &str = "memory.meaning.set";
+const MEANING_CANCEL: &str = "memory.meaning.cancel";
 const PREFIX: &str = "memory.meaning.";
 
 /// A request of the person about the search by meaning (0120 contract).
@@ -20,6 +21,8 @@ pub enum MeaningRequest {
     },
     SwitchOff,
     SwitchOn(WantedModel),
+    /// Ends a switch on that still waits for the model program.
+    Cancel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +48,7 @@ impl MeaningRequest {
             MEANING_GET => Some(check_names(fields, &[]).map(|()| Self::Get)),
             MEANING_MODELS => Some(read_models(fields)),
             MEANING_SET => Some(read_set(fields)),
+            MEANING_CANCEL => Some(check_names(fields, &[]).map(|()| Self::Cancel)),
             _ => None,
         }
     }

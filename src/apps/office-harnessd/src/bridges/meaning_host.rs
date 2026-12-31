@@ -98,6 +98,8 @@ pub struct MeaningHost {
     work: Notify,
     /// Held by the change that runs, so that two windows change one at a time.
     pub turn: tokio::sync::Mutex<()>,
+    /// Tells the switch on that runs that the person cancelled it.
+    cancels: watch::Sender<()>,
     events: EventHub,
     log: ServerLog,
 }
@@ -121,6 +123,7 @@ impl MeaningHost {
             generation: watch::Sender::new(generation),
             work: Notify::new(),
             turn: tokio::sync::Mutex::default(),
+            cancels: watch::Sender::default(),
             events,
             log,
         }
@@ -140,6 +143,15 @@ impl MeaningHost {
 
     pub fn generations(&self) -> watch::Receiver<i64> {
         self.generation.subscribe()
+    }
+
+    /// Hears every cancel from now on.
+    pub fn cancels(&self) -> watch::Receiver<()> {
+        self.cancels.subscribe()
+    }
+
+    pub fn cancel(&self) {
+        self.cancels.send_replace(());
     }
 
     /// Waits until there may be something to prepare.
