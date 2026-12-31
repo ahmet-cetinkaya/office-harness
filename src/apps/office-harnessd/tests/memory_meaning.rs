@@ -290,14 +290,14 @@ async fn an_agent_gets_nothing_from_outside_its_search() {
     assert_eq!(found["result"]["entries"], json!([]), "{found}");
     assert_eq!(found["result"]["message"], "No entry matches");
 
-    let kinds = ["get", "models", "set"].map(|name| format!("memory.meaning.{name}"));
+    let kinds = ["get", "models", "set", "cancel"].map(|name| format!("memory.meaning.{name}"));
     for kind in &kinds {
         let refused = call(&fixture.max.caller, kind, &json!({"enabled": false})).await;
         assert_eq!(refused["error"]["code"], "refused", "{refused}");
     }
     let id = fixture.max.id.clone();
     let recorded = fixture.refusals_of(&id).await;
-    assert_eq!(recorded.len(), 3, "{recorded:?}");
+    assert_eq!(recorded.len(), 4, "{recorded:?}");
     assert_eq!(standing(&mut fixture.client).await["state"], "ready");
     fixture.office.serving.stop().await;
 }
@@ -439,6 +439,56 @@ async fn a_late_answer_is_not_kept() {
     let marks = marks_of(&fixture);
     sleep(SLOW * 2).await;
     assert_eq!(marks_of(&fixture), marks);
+    fixture.office.serving.stop().await;
+}
+
+/// The person ends a switch on and a change that wait for a slow model
+/// (FR-004). The request to the model program ends too.
+#[tokio::test]
+async fn a_cancelled_switch_on_leaves_the_setting_as_it_was() {
+    let program = FakeModelProgram::open().await;
+    let mut fixture = open_quiet().await;
+    let mut other_window = fixture.office.client().await;
+    let nothing_runs = ok(&mut other_window, "memory.meaning.cancel", json!({})).await;
+    assert_eq!(nothing_runs["state"], "off");
+
+    for (model, standing_model) in [(MODEL, Value::Null), (OTHER_MODEL, json!(MODEL))] {
+        let texts = program.texts().len();
+        program.change(|behavior| behavior.load = SLOW);
+        let wanted = switch_on(&program, model);
+        let waiting = fixture.client.send("memory.meaning.set", wanted).await;
+        wait_for("the text that tests the model", || {
+            (program.texts().len() > texts).then_some(())
+        })
+        .await;
+        let now = ok(&mut other_window, "memory.meaning.cancel", json!({})).await;
+        assert_eq!(now["model"], standing_model, "{now}");
+        let refused = fixture.client.answer_of(waiting).await;
+        let broken = &refused["error"]["fields"][0];
+        assert_eq!(
+            (&broken["field"], &broken["rule"]),
+            (&json!("enabled"), &json!("cancelled")),
+            "{refused}"
+        );
+        sleep(SLOW * 2).await;
+        // Only a request that lives to its end leaves the model loaded.
+        let mut load = Duration::ZERO;
+        program.change(|behavior| load = std::mem::take(&mut behavior.load));
+        assert_eq!(load, SLOW);
+        assert_eq!(standing(&mut fixture.client).await["model"], standing_model);
+        if model == MODEL {
+            ready_with(&mut fixture, &program).await;
+        }
+    }
+    let changes: i64 = fixture
+        .database()
+        .query_row(
+            "SELECT count(*) FROM audit_actions WHERE action LIKE 'memory_meaning_%'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("actions");
+    assert_eq!(changes, 1, "only the switch on that was not cancelled");
     fixture.office.serving.stop().await;
 }
 

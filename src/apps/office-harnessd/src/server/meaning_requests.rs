@@ -9,7 +9,7 @@ use memory_application::common::models::MeaningFault;
 use memory_application::services::MeaningEntries;
 use memory_domain::{ModelAddress, Offer, Reach};
 use memory_presentation::{
-    MeaningRequest, WantedModel, meaning_json, meaning_refusal, offers_json,
+    MeaningRequest, WantedModel, meaning_cancelled, meaning_json, meaning_refusal, offers_json,
 };
 use serde_json::Value;
 use tokio::task::spawn_blocking;
@@ -31,6 +31,7 @@ pub struct MeaningGateway {
 /// Why a request was not done.
 enum Refusal {
     Fault(MeaningFault, Option<Reach>),
+    Cancelled,
     Unreadable,
 }
 
@@ -68,10 +69,12 @@ impl MeaningGateway {
             Some(Ok(MeaningRequest::Get)) => self.overview().await,
             Some(Ok(MeaningRequest::SwitchOff)) => self.switch_off(journal).await,
             Some(Ok(MeaningRequest::SwitchOn(wanted))) => self.switch_on(&wanted, journal).await,
+            Some(Ok(MeaningRequest::Cancel)) => self.cancel().await,
         };
         match answered {
             Ok(answer) => Response::success(request.id, answer),
             Err(Refusal::Fault(fault, reach)) => meaning_refusal(request.id, fault, reach),
+            Err(Refusal::Cancelled) => meaning_cancelled(request.id),
             Err(Refusal::Unreadable) => {
                 Response::failure(request.id, ErrorCode::Internal, UNREADABLE)
             }
@@ -124,8 +127,18 @@ impl MeaningGateway {
         wanted: &WantedModel,
         journal: &BoardJournal,
     ) -> Result<Value, Refusal> {
-        let _turn = self.host.turn.lock().await;
-        let (choice, length) = self.checked_choice(wanted).await?;
+        let mut cancels = self.host.cancels();
+        let check = async {
+            let turn = self.host.turn.lock().await;
+            (turn, self.checked_choice(wanted).await)
+        };
+        // A dropped check ends its request to the model program.
+        let (_turn, checked) = tokio::select! {
+            biased;
+            _ = cancels.changed() => return Err(Refusal::Cancelled),
+            checked = check => checked,
+        };
+        let (choice, length) = checked?;
         let setting = self.host.stored(MeaningEntries::setting).await?;
         let kept_length = self.host.stored(MeaningEntries::vector_length).await?;
         // A program that names no digest can have other content by now.
@@ -160,6 +173,14 @@ impl MeaningGateway {
             .await?;
         record(journal, change, &choice);
         self.host.restart(true).await?;
+        self.overview().await
+    }
+
+    /// Ends a switch on that still checks its model, and answers when it is
+    /// over. One whose check is done keeps its setting.
+    async fn cancel(&self) -> Result<Value, Refusal> {
+        self.host.cancel();
+        let _turn = self.host.turn.lock().await;
         self.overview().await
     }
 

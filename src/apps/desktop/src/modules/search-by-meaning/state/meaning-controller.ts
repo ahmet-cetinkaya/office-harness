@@ -159,6 +159,10 @@ export function createMeaningController(
     switchOn: ({ address, model }: PickedModel, confirmedReach: Reach) =>
       set({ enabled: true, address, model, confirmed_reach: confirmedReach }),
     switchOff: () => set({ enabled: false }),
+    /** Ends a running switch on or change. An office older than this window
+     * refuses it, and the running request then goes on. */
+    cancelSwitchOn: () =>
+      ask(() => client.sendRequest("memory.meaning.cancel")),
   };
 }
 

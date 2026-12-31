@@ -11,6 +11,7 @@ const TEST_ACCOUNT: &str = "secret-store-key-test-0026";
 fn a_key_round_trips_through_the_os_keyring_where_one_exists() {
     let vault = KeyringVault {
         account: TEST_ACCOUNT.to_owned(),
+        connection: KeyringConnection::to_os_keyring(),
     };
     let key = StoreKey::from_bytes([3; 32]);
     if let Err(error) = vault.store(&key) {

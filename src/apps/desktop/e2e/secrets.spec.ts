@@ -328,13 +328,13 @@ test.describe("the Secrets section", () => {
     await expect(deleteButton).toHaveAccessibleDescription(
       "A delete needs the open store. If its key is gone for good, only a reset removes the secret.",
     );
-    const restartHelp = "restart the office server";
+    const unlockHelp = "Start your keyring and unlock it";
     const resetWarning = "Reset deletes all saved secrets for good.";
-    await expect(section.getByText(restartHelp)).toBeVisible();
+    await expect(section.getByText(unlockHelp)).toBeVisible();
     await expect(section.getByText(resetWarning)).toBeVisible();
     await section.getByRole("button", { name: "Reset…" }).click();
     const dialog = dialogNamed(page, "Reset the store?");
-    await expect(dialog.getByText(restartHelp)).toBeVisible();
+    await expect(dialog.getByText(unlockHelp)).toBeVisible();
     await expect(dialog.getByText(resetWarning)).toBeVisible();
     await expect(
       dialog.getByText("This removes all 2 saved secrets and their key."),
