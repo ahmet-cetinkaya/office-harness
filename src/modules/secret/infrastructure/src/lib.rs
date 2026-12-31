@@ -5,6 +5,7 @@
 
 mod chacha_sealer;
 mod key_file_vault;
+mod keyring_connection;
 mod keyring_vault;
 pub mod persistence;
 mod store_key_generator;
