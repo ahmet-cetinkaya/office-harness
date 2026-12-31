@@ -211,8 +211,8 @@
 {/snippet}
 
 <!-- The way back to the secrets comes before the reset that deletes them. -->
-{#snippet lockedTexts(custody: Custody)}
-  {@const help = lockedHelp(custody)}
+{#snippet lockedTexts(custody: Custody, reason: string)}
+  {@const help = lockedHelp(custody, reason)}
   {#if help !== null}
     <p class="text-ui text-fg">{help}</p>
   {/if}
@@ -253,7 +253,7 @@
         <p class="text-ui text-fg">
           Reads, saves, and deletes are refused while the store is locked.
         </p>
-        {@render lockedTexts(view.store.custody)}
+        {@render lockedTexts(view.store.custody, view.store.reason)}
       {:else}
         <p class="text-ui text-fg">
           No secret is saved, but the store may still keep its key. Reset the
@@ -481,7 +481,7 @@
       {resetQuestion(view.secrets.length)} Press Escape to cancel.
     </p>
     {#if view.store.kind === "locked"}
-      {@render lockedTexts(view.store.custody)}
+      {@render lockedTexts(view.store.custody, view.store.reason)}
       <p class="text-ui text-fg">{LOCKED_RESET_NOTE}</p>
     {/if}
     {@render failureInPlace()}

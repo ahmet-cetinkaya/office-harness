@@ -4,11 +4,13 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use keyring::{Entry, Error};
+use keyring_core::{Entry, Error};
 use private_fs::replace_private_file;
 use secret_application::{StoreKeyVault, VaultError};
 use secret_domain::{Custody, LockedReason, StoreKey};
 use zeroize::Zeroizing;
+
+use crate::keyring_connection::KeyringConnection;
 
 const SERVICE: &str = "office-harness";
 const ACCOUNT_PREFIX: &str = "secret-store-key-";
@@ -21,6 +23,7 @@ const OFFICE_ID_BYTES: usize = 16;
 #[derive(Debug)]
 pub struct KeyringVault {
     account: String,
+    connection: KeyringConnection,
 }
 
 impl KeyringVault {
@@ -39,11 +42,16 @@ impl KeyringVault {
         })?;
         Ok(Self {
             account: account_for(&id),
+            connection: KeyringConnection::to_os_keyring(),
         })
     }
 
-    fn entry(&self) -> Result<Entry, VaultError> {
-        Entry::new(SERVICE, &self.account).map_err(|error| translate(&error))
+    fn ask<Answer>(
+        &self,
+        request: impl Fn(&Entry) -> Result<Answer, Error>,
+    ) -> Result<Answer, Error> {
+        self.connection
+            .ask(|store| request(&store.build(SERVICE, &self.account, None)?))
     }
 }
 
@@ -86,7 +94,7 @@ impl StoreKeyVault for KeyringVault {
     }
 
     fn load(&self) -> Result<Option<StoreKey>, VaultError> {
-        match self.entry()?.get_secret() {
+        match self.ask(Entry::get_secret) {
             Ok(bytes) => {
                 let bytes = Zeroizing::new(bytes);
                 StoreKey::from_slice(&bytes)
@@ -99,13 +107,12 @@ impl StoreKeyVault for KeyringVault {
     }
 
     fn store(&self, key: &StoreKey) -> Result<(), VaultError> {
-        self.entry()?
-            .set_secret(key.expose())
+        self.ask(|entry| entry.set_secret(key.expose()))
             .map_err(|error| translate(&error))
     }
 
     fn remove(&self) -> Result<(), VaultError> {
-        match self.entry()?.delete_credential() {
+        match self.ask(Entry::delete_credential) {
             Ok(()) | Err(Error::NoEntry) => Ok(()),
             Err(error) => Err(translate(&error)),
         }
