@@ -99,6 +99,11 @@
       : { address: first.address, model: first.model };
   const savedPlace = saved === null ? "here" : placeOf(saved.address);
   let place = $state<ModelPlace>(savedPlace);
+  let placeGroup = $state<HTMLElement | null>(null);
+  /** The place that is chosen when the dialog opens. */
+  const firstFocus = $derived(
+    placeGroup?.querySelector<HTMLElement>("input:checked") ?? null,
+  );
   /** The programs of this computer; null while the office looks for them. */
   let found = $state.raw<ModelProgram[] | null>(null);
   /** The programs at the address that the person entered. */
@@ -176,9 +181,11 @@
     running = "address";
     entered = [];
     const result = await controller.programsAt(asked);
-    running = null;
+    // The person can have pressed "Switch off" while this request ran.
+    const isStillAsking = running === "address";
+    if (isStillAsking) running = null;
     if (address.trim() !== asked) return;
-    if (place === "elsewhere") show(result, "address");
+    if (isStillAsking && place === "elsewhere") show(result, "address");
     entered = result.kind === "done" ? result.answer : [];
   }
 
@@ -316,7 +323,11 @@
   </form>
 {/snippet}
 
-<Dialog title="Search by meaning" onclose={isChanging ? undefined : onclose}>
+<Dialog
+  title="Search by meaning"
+  initialFocus={firstFocus}
+  onclose={isChanging ? undefined : onclose}
+>
   <div class="flex flex-col gap-1 text-ui text-fg">
     <p>{GAIN_TEXT}</p>
     <ReadMore about="search by meaning"><p>{HOW_IT_WORKS_TEXT}</p></ReadMore>
@@ -327,6 +338,7 @@
       Where does the model run?
     </h3>
     <div
+      bind:this={placeGroup}
       role="radiogroup"
       aria-labelledby={placeQuestionId}
       class="grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-2"
@@ -389,7 +401,7 @@
     {#if current.enabled}
       <Button
         variant="secondary"
-        disabled={isBusy}
+        disabled={isChanging}
         onclick={() => void switchOff()}
       >
         Switch off

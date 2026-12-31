@@ -288,6 +288,7 @@ for (const used of [OWN_PROGRAM, FAR_OLLAMA])
     });
     await expect(place(page, "Another computer")).toBeChecked();
     await expect(addressField(page)).toHaveValue(used.address);
+    await expect(place(page, "Another computer")).toBeFocused();
     await expect(model(dialog(page))).toBeChecked();
     await expect(button(dialog(page), "Save")).toBeDisabled();
 
@@ -320,6 +321,22 @@ test("a program in use that does not answer is named, and no other model is pick
   );
   await expect(model(dialog(page))).not.toBeChecked();
   await expect(button(dialog(page), "Save")).toBeDisabled();
+});
+
+test("Switch off works while the office asks the address in use (0120/FR-008)", async ({
+  page,
+}) => {
+  await openSettings(page, { overview: usedWith(OWN_PROGRAM) });
+  await hold(page, "memory.meaning.models", OWN);
+  await card(page).getByRole("button").click();
+  await expect(dialog(page)).toContainText(
+    "The office asks the model program.",
+  );
+  await button(dialog(page), "Switch off").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await release(page);
+  await expect(card(page)).toContainText("Off. Agents search by words.");
+  expect(await setsOf(page)).toEqual([{ enabled: false }]);
 });
 
 test("a model in use that its program lost is named, and no other one is picked (0120/FR-008)", async ({
