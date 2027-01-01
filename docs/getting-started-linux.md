@@ -53,9 +53,9 @@ Then start "office-harness" from the application menu, or run `office-harness-de
 
 To update:
 
-1. Stop your agents, and copy `~/.local/share/office-harness/private/office.db` to a safe place. The database upgrade cannot be undone.
+1. Close the app, stop the server, and copy the office: follow [Copy the office before an update](operations.md#copy-the-office-before-an-update). The database upgrade cannot be undone.
 2. With a profile, run `nix profile remove office-harness`, then the install command with the new version. In a configuration, change the version in the input and rebuild.
-3. Close the app and open it again. If it shows "The server has another version", choose "Restart server" and confirm.
+3. Open the app, and choose "Start server".
 
 The server that starts at login is a copy in `~/.local/share/office-harness/bin`. It needs libraries of the package that it came from, so the app keeps that package with the link `~/.local/state/office-harness/nix-package`. Therefore `nix-collect-garbage` cannot break the start at login. Each start of the app moves the copy and the link to the installed version.
 
@@ -145,6 +145,6 @@ Claude Code asks two questions of its own: whether you trust a new folder (choos
 
 - **"The office server is not running".** Choose "Start server". If it does not start, read the last lines of `~/.local/share/office-harness/private/server.log`.
 - **"The server has another version".** This happens after you install a new version while the old server runs. Choose "Restart server" and confirm. This stops the running agents.
-- **Before you install a new version,** copy `~/.local/share/office-harness/private/office.db`. The database upgrade cannot be undone.
+- **Before you install a new version,** stop the server and copy the office. The database upgrade cannot be undone. See [Copy the office before an update](operations.md#copy-the-office-before-an-update).
 
 For more, see [Troubleshooting](operations.md#troubleshooting).
