@@ -12,6 +12,54 @@ Open Settings and find "Office backup" in the Security group. Every step works f
 
 The shapes of the requests are in [the office request contract](../specs/changes/archive/0061-office-backup-restore/contracts/office-requests.md), the behavior is in [the office backup spec](../specs/changes/archive/0061-office-backup-restore/SPEC.md), and the one-transaction design is in [ADR 0001](adr/0001-office-backup-one-transaction.md).
 
+## Copy the office before an update
+
+A new version can change the database, and that change cannot be undone. The program makes no copy for you, so make one before each update. Stop the server first, and always copy `office.db-wal` together with `office.db`: the newest data can stand only in `office.db-wal`, also after the server has ended. A copy of `office.db` alone can miss all of it.
+
+These steps were tried on Linux. The steps for macOS and Windows were not tried yet.
+
+On macOS, use `~/Library/Application\ Support/me.ahmetcetinkaya.office-harness/private` in the first line of the commands. On Linux with `XDG_DATA_HOME` set, use `$XDG_DATA_HOME/office-harness/private`. When a line shows an error, stop there: do not run the next line, and do not open the app.
+
+**Make the copy.** Stopping the server stops your agents.
+
+1. Close the app.
+2. On Linux and macOS, run these commands, one after the other:
+
+   ```sh
+   cd ~/.local/share/office-harness/private
+   while pkill -o -x office-harnessd; do sleep 1; done
+   mkdir before-update && cp -p office.db* before-update/
+   ```
+
+   The second line ends the server and waits until it has ended, which can take half a minute. If `mkdir` says that the folder exists, nothing was copied: rename the folder of the earlier update, and run the last line again. If `cp` shows an error, the copy is not complete: delete `before-update`, make room on the disk, and run the last line again.
+
+   On Windows, end `office-harnessd.exe` in the Task Manager, and wait until it is gone from the list. In the folder `private` of the [data folder](#data-folder), make the folder `before-update`. Copy every file whose name starts with `office.db` into it.
+
+3. Install the new version, open the app, and choose "Start server".
+
+The copy stays in `private/`, which Linux hides from agent sessions. A copy in another folder can be read by your agents.
+
+**Go back to the copy.** The office is then as it was at the copy. What came later is only in the folder `after-update`.
+
+1. Close the app, and install the previous version.
+2. On Linux and macOS, run these commands, one after the other:
+
+   ```sh
+   cd ~/.local/share/office-harness/private
+   while pkill -o -x office-harnessd; do sleep 1; done
+   ls before-update/office.db && mkdir after-update &&
+     mv office.db* after-update/ && cp -p before-update/office.db* . &&
+     rm -rf ../bin
+   ```
+
+   If `ls` shows an error, there is no copy here, and nothing was changed. If `mkdir` says that the folder exists, nothing was changed: rename the folder of the earlier way back, and run that command again. The last part, `rm -rf ../bin`, removes the copies of the server that start at login. Without it, the newer version would start at the next login and change the database again. The previous version makes its own copy when you open the app.
+
+   On Windows, end `office-harnessd.exe` as above, and check that `before-update` holds `office.db`. Move every file whose name starts with `office.db` from `private` into a new folder `after-update`, then copy the files of `before-update` into `private`. Delete the folder `bin` of the data folder.
+
+3. Open the app, and choose "Start server".
+
+Never put the copy beside an `office.db-wal` of a later time: the two files do not belong together, and the office can be damaged.
+
 ## Data folder
 
 The server keeps its state in your local application data folder:
@@ -120,4 +168,4 @@ A client that is already connected can also send the `token.regenerate` request.
 - A file preview shows no graphic filters and no parts that a page keeps in a shadow root; the source view shows the whole file. A file that was made to overload the window can still freeze it when you open its preview. The server and the agents keep running; close the app and start it again.
 - The update check of the About view only tells you about a newer release and links to its page. The app downloads and installs nothing.
 - The exported office file does not hold the personas, the changed system prompts, Expert mode, a changed CEO guide, the agent language, and the limits of agents for structure changes and memory writes. After an import, set them again.
-- The database upgrade is forward-only. An older program refuses a database that a newer one upgraded. To go back, use the previous program together with a copy of `office.db` that you made before the upgrade (see [Data folder](#data-folder)). The program does not make that copy for you, so copy the file before you install a new version. Restore the copy and the previous program as one step.
+- The database upgrade is forward-only. An older program refuses a database that a newer one upgraded. The program makes no copy for you, so make one before you install a new version, and go back with that copy and the previous version together. See [Copy the office before an update](#copy-the-office-before-an-update).
