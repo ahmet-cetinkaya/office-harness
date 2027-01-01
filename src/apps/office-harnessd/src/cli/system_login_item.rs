@@ -49,6 +49,14 @@ impl LoginItem for SystemLoginItem {
         Ok(())
     }
 
+    fn refresh(&self) -> Result<(), LoginItemError> {
+        #[cfg(target_os = "linux")]
+        if systemd_restart_rule::exists()? {
+            systemd_restart_rule::write()?;
+        }
+        Ok(())
+    }
+
     fn is_enabled(&self) -> Result<bool, LoginItemError> {
         let current_program = running_program()?;
         for entry in entries_for(&current_program)? {
@@ -143,12 +151,17 @@ mod systemd_restart_rule {
     use directories::BaseDirs;
 
     use super::{APP_NAME, LoginItemError};
+    use wire::{OFFICE_NOT_COPIED_EXIT_CODE, OFFICE_NOT_UPGRADED_EXIT_CODE};
+
     use crate::bootstrap::ALREADY_RUNNING_EXIT_CODE;
 
     const RULE_FILE: &str = "office-harness.conf";
 
     pub fn content() -> String {
-        format!("[Service]\nRestartPreventExitStatus={ALREADY_RUNNING_EXIT_CODE}\n")
+        format!(
+            "[Service]\nRestartPreventExitStatus={ALREADY_RUNNING_EXIT_CODE} \
+             {OFFICE_NOT_COPIED_EXIT_CODE} {OFFICE_NOT_UPGRADED_EXIT_CODE}\n"
+        )
     }
 
     /// The same folder as the crate's unit: `~/.config/systemd/user`.
@@ -159,6 +172,15 @@ mod systemd_restart_rule {
             .home_dir()
             .join(".config/systemd/user")
             .join(format!("{APP_NAME}.service.d")))
+    }
+
+    /// # Errors
+    /// The home folder cannot be found or read.
+    pub fn exists() -> Result<bool, LoginItemError> {
+        rule_folder()?
+            .join(RULE_FILE)
+            .try_exists()
+            .map_err(|error| LoginItemError(format!("the systemd restart rule: {error}")))
     }
 
     pub fn write() -> Result<(), LoginItemError> {

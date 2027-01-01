@@ -8,7 +8,7 @@ use memory_application::services::{MemoryLock, PersonView};
 use memory_infrastructure::persistence::{MeaningRepository, MemoryRepository};
 
 use super::*;
-use crate::bootstrap::{migrate_all, open_log, prepare_folders};
+use crate::bootstrap::{LEDGERS, migrate_all, open_log, prepare_folders};
 use crate::config::Config;
 use crate::server::EventHub;
 
@@ -24,7 +24,7 @@ fn left_after_sweep(damage: &str) -> usize {
     let config = Config::at(folder.path().join("office"));
     prepare_folders(&config).expect("folders");
     let mut connection = rusqlite::Connection::open_in_memory().expect("open");
-    migrate_all(&mut connection).expect("migrate");
+    migrate_all(&mut connection, &LEDGERS).expect("migrate");
     connection.execute_batch(LEFT_OVER).expect("entry");
     connection.execute_batch(damage).expect("damage");
     let connection = SharedConnection::new(connection);

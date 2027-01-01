@@ -11,10 +11,14 @@ use std::time::{Duration, Instant};
 
 use agent_domain::enums::AgentStatus;
 use agent_infrastructure::persistence::{AgentRepository, MachineRepository, SharedConnection};
-use office_harnessd::bootstrap::ALREADY_RUNNING_EXIT_CODE;
+use office_harnessd::bootstrap::{
+    ALREADY_RUNNING_EXIT_CODE, LEDGERS, UPGRADE_COPIES_FOLDER, migrate_all, open_database,
+    prepare_folders,
+};
 use office_harnessd::config::Config;
 use rusqlite::Connection;
 use support::{agent_named, config_in};
+use wire::{OFFICE_NOT_COPIED_EXIT_CODE, OFFICE_NOT_UPGRADED_EXIT_CODE};
 
 const STARTED_LINE: &str = "server started";
 const ALREADY_RUNNING_LINE: &str = "another server already runs";
@@ -201,4 +205,68 @@ fn after_the_move_a_server_of_an_older_version_is_refused_by_the_same_lock() {
     assert!(config.token_path().is_file());
     assert!(!old.token_path().exists());
     assert!(log_text(&config).contains("the private files moved into the private folder"));
+}
+
+/// An office whose agent module is at `version`, as an older server left it.
+fn older_office(config: &Config, version: usize) -> Connection {
+    prepare_folders(config).expect("folders");
+    let mut connection = open_database(&config.database_path()).expect("database");
+    let mut older = LEDGERS;
+    older[0].scripts = &older[0].scripts[..version];
+    migrate_all(&mut connection, &older).expect("an older office");
+    connection
+}
+
+/// Runs a server that must refuse its office, and returns its exit code.
+fn refused_start(config: &Config) -> Option<i32> {
+    let refused = spawn_server(config).wait_with_output().expect("server");
+    assert!(
+        !config.data_folder.join(wire::SERVER_FILE_NAME).exists(),
+        "a client could connect"
+    );
+    let log = log_text(config);
+    for part in ["Nothing was changed", "used before", UPGRADE_COPIES_FOLDER] {
+        assert!(log.contains(part), "{part}: {log}");
+    }
+    refused.status.code()
+}
+
+#[test]
+fn a_server_that_cannot_copy_an_older_office_ends_with_its_own_code_and_then_upgrades() {
+    let folder = tempfile::tempdir().expect("folder");
+    let config = config_in(&folder);
+    drop(older_office(&config, LEDGERS[0].scripts.len() - 1));
+    let copies = config.private_folder_path().join(UPGRADE_COPIES_FOLDER);
+    std::fs::write(&copies, b"a file stands in the way").expect("file");
+
+    assert_eq!(
+        refused_start(&config),
+        Some(i32::from(OFFICE_NOT_COPIED_EXIT_CODE))
+    );
+
+    std::fs::remove_file(&copies).expect("remove");
+    let _server = RunningServer(spawn_server(&config));
+    wait_for_started_lines(&config, 1);
+    assert_eq!(std::fs::read_dir(&copies).expect("copies").count(), 1);
+}
+
+/// Two names that differ only by case stop the check before version 4 of the
+/// agent module.
+#[test]
+fn a_server_whose_upgrade_fails_ends_with_its_own_code() {
+    let folder = tempfile::tempdir().expect("folder");
+    let config = config_in(&folder);
+    let office = older_office(&config, 3);
+    office
+        .execute_batch(
+            "INSERT INTO agent_projects (id, name, name_key, folder) VALUES
+                 ('p1', 'Alpha', 'Alpha', '/a'), ('p2', 'alpha', 'alpha', '/b');",
+        )
+        .expect("names of an older office");
+    drop(office);
+
+    assert_eq!(
+        refused_start(&config),
+        Some(i32::from(OFFICE_NOT_UPGRADED_EXIT_CODE))
+    );
 }

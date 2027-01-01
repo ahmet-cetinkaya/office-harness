@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 use super::LoginItemError;
+use crate::bootstrap::StartupError;
 use crate::config::ConfigError;
 
 const FAILURE_EXIT_CODE: u8 = 1;
@@ -23,6 +24,12 @@ pub enum CliError {
     NoRunningProgram(io::Error),
     #[error("cannot install or remove {}: {source}", .path.display())]
     Files { path: PathBuf, source: io::Error },
+    /// The login item would start this version, which has to change the office
+    /// first; the version used before must stay there until that is done.
+    #[error("start the server of this version once before you turn on the start at login")]
+    UpgradeWaits,
+    #[error("the office cannot be read: {0}")]
+    Office(StartupError),
     #[error(transparent)]
     LoginItem(#[from] LoginItemError),
 }

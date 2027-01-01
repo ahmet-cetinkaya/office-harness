@@ -373,6 +373,25 @@ fn a_private_folder_that_is_a_link_or_holds_other_entries_refuses_the_start() {
     assert_eq!(in_old_place(&foreign), PRIVATE_ENTRIES.to_vec());
 }
 
+/// The copies of the server and those of the guide stand in the private folder
+/// when a person went back to a version from before it (0122/PB-3).
+#[test]
+fn copies_of_the_office_in_the_private_folder_do_not_stop_the_move() {
+    let root = tempfile::tempdir().expect("root");
+    let config = old_office(&root);
+    make_private_folder(&config);
+    for name in COPY_FOLDERS {
+        fs::create_dir(private_of(&config).join(name)).expect("copies");
+    }
+
+    let outcome = move_private_files(&config).expect("served");
+
+    assert_eq!(outcome, MoveOutcome::Moved(PRIVATE_ENTRIES.to_vec()));
+    for name in COPY_FOLDERS {
+        assert!(private_of(&config).join(name).is_dir());
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn a_data_folder_named_through_a_link_moves_in_the_real_folder() {

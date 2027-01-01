@@ -52,6 +52,14 @@ pub const SERVER_FILE_NAME: &str = "server.json";
 /// registered, so that the desktop core can tell "no" from a failure.
 pub const LOGIN_START_NOT_REGISTERED_EXIT_CODE: u8 = 3;
 
+/// The exit code of a server that could not make a checked copy of the office
+/// before an upgrade, and so changed nothing (0122/FR-002).
+pub const OFFICE_NOT_COPIED_EXIT_CODE: u8 = 76;
+
+/// The exit code of a server whose upgrade of the office failed and was taken
+/// back (0122/FR-002).
+pub const OFFICE_NOT_UPGRADED_EXIT_CODE: u8 = 77;
+
 /// A challenge nonce is exactly this many lowercase hex characters (32 bytes).
 /// The proof joins the nonce, the port, and the role without separators, so a
 /// nonce of any other length would let a port be shifted into it.

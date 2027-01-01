@@ -137,6 +137,8 @@ fn a_failing_script_rolls_back_and_keeps_the_previous_version() {
         "CREATE TABLE agent_b (id TEXT); SELECT nonsense FROM nowhere;",
     ];
 
+    run_migrations(&mut connection, LEDGER_TABLE, &scripts[..1], &[]).expect("version 1");
+
     let error = run_migrations(&mut connection, LEDGER_TABLE, &scripts, &[]).expect_err("fails");
 
     assert!(

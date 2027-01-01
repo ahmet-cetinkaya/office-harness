@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use wire::LOGIN_START_NOT_REGISTERED_EXIT_CODE;
 
 use super::{AppStartOutcome, CliError, Command, LoginStart, SystemLoginItem};
+use crate::bootstrap::upgrade_waits;
 use crate::config::Config;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -34,6 +35,8 @@ fn execute(command: Command, rest: &[OsString]) -> Result<ExitCode, CliError> {
     match command {
         Command::Register => {
             let running = std::env::current_exe().map_err(CliError::NoRunningProgram)?;
+            let login_start =
+                login_start.with_upgrade_waiting(upgrade_waits(&config).map_err(CliError::Office)?);
             let outcome = if at_app_start {
                 login_start.register_at_app_start(&running)?
             } else {
@@ -45,6 +48,9 @@ fn execute(command: Command, rest: &[OsString]) -> Result<ExitCode, CliError> {
                 }
                 AppStartOutcome::Replaced(installed) => {
                     println!("replaced: {}", installed.display());
+                }
+                AppStartOutcome::UpgradeWaits => {
+                    println!("unchanged: the office is not upgraded to this version yet");
                 }
                 AppStartOutcome::Unchanged => {
                     println!("unchanged: this build is registered, or login start is off");

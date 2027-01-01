@@ -118,6 +118,21 @@ test.describe("not authorized", () => {
   });
 });
 
+/** What the core answers when the upgrade of an office was taken back. */
+const officeNotUpgraded = {
+  outcome: "fail",
+  code: "start_failed",
+  message:
+    "The upgrade of your office failed. Nothing was changed. The version that you used before can still open your office.",
+} as const;
+
+async function expectOfficeNotUpgraded(page: Page): Promise<void> {
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("The server did not start.");
+  await expect(alert).toContainText(officeNotUpgraded.message);
+  await expect(page.locator("code", { hasText: "server.log" })).toBeVisible();
+}
+
 test.describe("version mismatch", () => {
   const mismatch = {
     status: "version_mismatch",
@@ -212,6 +227,23 @@ test.describe("version mismatch", () => {
         ),
       )
       .toContain("start_server");
+  });
+
+  test("0122/SC-002: a restart that could not upgrade the office says what the person can do", async ({
+    page,
+  }) => {
+    await openWith(page, {
+      initialState: mismatch,
+      startServer: officeNotUpgraded,
+    });
+
+    await page.getByRole("button", { name: "Restart server" }).click();
+    await page.getByRole("button", { name: "Restart and stop agents" }).click();
+    await page.evaluate(() =>
+      window.__mockCore.push({ status: "not_reachable" }),
+    );
+
+    await expectOfficeNotUpgraded(page);
   });
 
   test("offers no restart for a protocol the app does not know", async ({
@@ -328,6 +360,20 @@ test.describe("0085 friendlier server screens", () => {
     await expect(
       page.getByRole("button", { name: "Start server" }),
     ).toBeFocused();
+  });
+
+  test("0122/SC-002: a start that could not upgrade the office says what the person can do", async ({
+    page,
+  }) => {
+    await openWith(page, {
+      initialState: { status: "not_reachable" },
+      startServer: officeNotUpgraded,
+    });
+
+    await page.getByRole("button", { name: "Start server" }).click();
+
+    await expectOfficeNotUpgraded(page);
+    await expectNoAccessibilityViolations(page);
   });
 
   test("0085/SC-003: a failed start shows where the server log is, ready to copy", async ({

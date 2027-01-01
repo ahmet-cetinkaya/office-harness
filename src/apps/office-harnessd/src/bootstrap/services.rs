@@ -44,13 +44,13 @@ use template_infrastructure::persistence::{
 
 use super::start_maintenance::clear_freed_text;
 use super::{
-    AccessServices, AgentServices, BackupServices, BoardServices, HierarchyServices, LoginSetup,
-    MemoryServices, NotificationServices, ScheduleServices, SecretServices, ServerLog,
-    StartupError, StorageAlerts, TemplateServices, TerminalServices, build_access_services,
-    build_agent_services, build_backup_services, build_board_services, build_hierarchy_services,
-    build_memory_services, build_notification_services, build_schedule_services,
-    build_secret_services, build_template_services, build_terminal_services, open_database,
-    refuse_memory_dumps, run_migrations,
+    AccessServices, AgentServices, BackupServices, BoardServices, CopyPlace, HierarchyServices,
+    Ledger, LoginSetup, MemoryServices, NotificationServices, ScheduleServices, SecretServices,
+    ServerLog, StartupError, StorageAlerts, TemplateServices, TerminalServices,
+    build_access_services, build_agent_services, build_backup_services, build_board_services,
+    build_hierarchy_services, build_memory_services, build_notification_services,
+    build_schedule_services, build_secret_services, build_template_services,
+    build_terminal_services, open_database, refuse_memory_dumps, upgrade_office,
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, BriefingQueueBridge, CallFolder, CallHelper, ConfinementParts,
@@ -124,29 +124,32 @@ pub struct Services {
     pub hook_reports: Option<Arc<dyn crate::server::HookReportSink>>,
 }
 
-/// Runs each module's migrations, every module on its own ledger, the
-/// hierarchy's included. The one place that knows every ledger, so a test sees
-/// the same tables as a start.
-///
-/// # Errors
-/// The first migration that fails.
-pub fn migrate_all(connection: &mut rusqlite::Connection) -> Result<(), StartupError> {
-    run_migrations(connection, LEDGER_TABLE, SCRIPTS, PRE_MIGRATION_CHECKS)?;
-    run_migrations(connection, AUDIT_LEDGER_TABLE, AUDIT_SCRIPTS, &[])?;
-    run_migrations(
-        connection,
-        NOTIFICATION_LEDGER_TABLE,
-        NOTIFICATION_SCRIPTS,
-        &[],
-    )?;
-    run_migrations(connection, TEMPLATE_LEDGER_TABLE, TEMPLATE_SCRIPTS, &[])?;
-    run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
-    run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
-    run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
-    run_migrations(connection, MEMORY_LEDGER_TABLE, MEMORY_SCRIPTS, &[])?;
-    // The hierarchy ledger guards no hand-edited data, so it needs no checks.
-    run_migrations(connection, HIERARCHY_LEDGER_TABLE, HIERARCHY_SCRIPTS, &[])?;
-    Ok(())
+/// The tables of every module, in the order in which they are brought forward.
+/// The one place that knows every ledger, so a test sees the same tables as a
+/// start.
+pub const LEDGERS: [Ledger; 9] = [
+    Ledger {
+        table: LEDGER_TABLE,
+        scripts: SCRIPTS,
+        checks: PRE_MIGRATION_CHECKS,
+    },
+    ledger(AUDIT_LEDGER_TABLE, AUDIT_SCRIPTS),
+    ledger(NOTIFICATION_LEDGER_TABLE, NOTIFICATION_SCRIPTS),
+    ledger(TEMPLATE_LEDGER_TABLE, TEMPLATE_SCRIPTS),
+    ledger(SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS),
+    ledger(SECRET_LEDGER_TABLE, SECRET_SCRIPTS),
+    ledger(BOARD_LEDGER_TABLE, BOARD_SCRIPTS),
+    ledger(MEMORY_LEDGER_TABLE, MEMORY_SCRIPTS),
+    ledger(HIERARCHY_LEDGER_TABLE, HIERARCHY_SCRIPTS),
+];
+
+/// A module that guards no hand-edited data needs no checks.
+const fn ledger(table: &'static str, scripts: &'static [&'static str]) -> Ledger {
+    Ledger {
+        table,
+        scripts,
+        checks: &[],
+    }
 }
 
 /// Startup steps 3 to 6 with the user's real login shell.
@@ -187,7 +190,12 @@ pub fn start_with(
         ));
     }
     let mut connection = open_database(&config.database_path())?;
-    migrate_all(&mut connection)?;
+    upgrade_office(
+        &mut connection,
+        &LEDGERS,
+        &CopyPlace::of(config, SystemClock.now()),
+        log,
+    )?;
 
     let connection = SharedConnection::new(connection);
     let agents = AgentRepository::new(connection.clone());
