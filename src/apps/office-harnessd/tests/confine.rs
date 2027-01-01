@@ -198,6 +198,10 @@ fn a_session_reads_nothing_of_the_private_folder_and_keeps_its_worktree() {
     }
     let office = Office::new();
 
+    let copies = office.data_folder.join("private/upgrade-copies");
+    fs::create_dir(&copies).expect("copies");
+    fs::write(copies.join("20270214T091500Z-before-0.2.0.db"), "copy").expect("copy");
+
     let (output, status) = run_checks_inside(&office, &[office.data_folder.join("private")]);
 
     assert!(output.status.success(), "{}", text_of(&output));
