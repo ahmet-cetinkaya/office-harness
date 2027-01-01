@@ -38,16 +38,16 @@ CI runs the Rust tests on Linux, macOS, and Windows, and the other steps on Linu
 
 A build without `--release`, such as the one of `just dev`, is a development build. It has an office of its own, so you can run it beside the app that you installed and use every day. It never opens, stops, or registers over the office of that app, and its first start shows an empty office. Your agents and settings of the installed app do not come over.
 
-| What                                   | Installed app                                                    | Development build                                      |
-| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------ |
-| Data folder on Linux                   | `~/.local/share/office-harness`                                  | `~/.local/share/office-harness-dev`                    |
-| Data folder on macOS                   | `~/Library/Application Support/me.ahmetcetinkaya.office-harness` | the same with `office-harness-dev` at the end          |
+| What                                   | Installed app                                                    | Development build                                       |
+| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------- |
+| Data folder on Linux                   | `~/.local/share/office-harness`                                  | `~/.local/share/office-harness-dev`                     |
+| Data folder on macOS                   | `~/Library/Application Support/me.ahmetcetinkaya.office-harness` | the same with `office-harness-dev` at the end           |
 | Data folder on Windows                 | `%LOCALAPPDATA%\ahmetcetinkaya\office-harness\data`              | `%LOCALAPPDATA%\ahmetcetinkaya\office-harness-dev\data` |
-| Folder of the webview                  | named after `me.ahmetcetinkaya.office-harness`                   | named after `me.ahmetcetinkaya.office-harness-dev`     |
-| Login item                             | `office-harnessd`                                                | `office-harnessd-dev`                                  |
-| Service name in the keyring            | `office-harness`                                                 | `office-harness-dev`                                   |
-| Window title and application id        | `office-harness`                                                 | `office-harness-dev`                                   |
-| Temporary copies of opened attachments | `office-harness-attachment-copies`                               | `office-harness-dev-attachment-copies`                 |
+| Folder of the webview                  | named after `me.ahmetcetinkaya.office-harness`                   | named after `me.ahmetcetinkaya.office-harness-dev`      |
+| Login item                             | `office-harnessd`                                                | `office-harnessd-dev`                                   |
+| Service name in the keyring            | `office-harness`                                                 | `office-harness-dev`                                    |
+| Window title and application id        | `office-harness`                                                 | `office-harness-dev`                                    |
+| Temporary copies of opened attachments | `office-harness-attachment-copies`                               | `office-harness-dev-attachment-copies`                  |
 
 The names stand in `src/shared/wire/src/app_identity.rs`, and its tests fail when the two kinds of build share one. A new name outside the data folder belongs there.
 

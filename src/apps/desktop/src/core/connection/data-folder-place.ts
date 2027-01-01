@@ -16,8 +16,7 @@ const RELEASE_APPLICATION = "office-harness";
 const DEVELOPMENT_APPLICATION = "office-harness-dev";
 
 /** Tauri sets this variable while it builds the webview of a build without `--release`. */
-export const isDevelopmentBuild =
-  import.meta.env?.TAURI_ENV_DEBUG === "true";
+export const isDevelopmentBuild = import.meta.env?.TAURI_ENV_DEBUG === "true";
 
 /** The folder of the data folder that holds the server log and the token (0080/FR-001). */
 const PRIVATE_FOLDER = "private";
@@ -46,7 +45,9 @@ export function defaultPrivateFile(
     ? DEVELOPMENT_APPLICATION
     : RELEASE_APPLICATION;
   const separator = platform === "windows" ? "\\" : "/";
-  return [DEFAULT_DATA_FOLDER[platform](application), PRIVATE_FOLDER, fileName].join(
-    separator,
-  );
+  return [
+    DEFAULT_DATA_FOLDER[platform](application),
+    PRIVATE_FOLDER,
+    fileName,
+  ].join(separator);
 }
