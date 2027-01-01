@@ -2,10 +2,8 @@
 
 use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 
 use hierarchy_domain::EntryId;
-use kernel::{AgentId, Timestamp};
 
 use super::{KeptEntryStore, KeptLoad, KeptRowKey, KeptStoreAlerts};
 use crate::commands::send_directive::WaitingDirective;
@@ -21,10 +19,7 @@ pub(crate) enum KeptCall {
     Remove(EntryId),
     RemoveAll(Vec<EntryId>),
     RemoveRaw(Vec<KeptRowKey>),
-    SaveCounts(Vec<(EntryId, Duration)>),
-    RunsAgain(AgentId),
     Load,
-    StampKeptSince(Timestamp),
     Clear,
     CheckpointLog,
 }
@@ -41,10 +36,7 @@ impl KeptCall {
             Self::Remove(_) => "remove",
             Self::RemoveAll(_) => "remove_all",
             Self::RemoveRaw(_) => "remove_raw",
-            Self::SaveCounts(_) => "save_counts",
-            Self::RunsAgain(_) => "runs_again",
             Self::Load => "load",
-            Self::StampKeptSince(_) => "stamp_kept_since",
             Self::Clear => "clear",
             Self::CheckpointLog => "checkpoint_log",
         }
@@ -138,24 +130,12 @@ impl KeptEntryStore for FakeKeptStore {
         self.record(KeptCall::RemoveRaw(keys.to_vec()))
     }
 
-    fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {
-        self.record(KeptCall::SaveCounts(counts.to_vec()))
-    }
-
-    fn runs_again(&self, target: AgentId) -> Result<(), String> {
-        self.record(KeptCall::RunsAgain(target))
-    }
-
     fn load(&self) -> Result<KeptLoad, String> {
         self.record(KeptCall::Load)?;
         Ok(self.state().loaded.clone().unwrap_or(KeptLoad {
             readable: Vec::new(),
             unreadable: Vec::new(),
         }))
-    }
-
-    fn stamp_kept_since(&self, now: Timestamp) -> Result<(), String> {
-        self.record(KeptCall::StampKeptSince(now))
     }
 
     fn clear(&self) -> Result<(), String> {

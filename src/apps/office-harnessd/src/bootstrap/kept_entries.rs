@@ -16,7 +16,7 @@ use agent_domain::entities::{DeliveryEnd, TaskDelivery};
 use hierarchy_application::commands::send_directive::{Origin, QUEUE_LIMIT, WaitingDirective};
 use hierarchy_application::common::ports::{KeptRow, KeptRowKey, LostRow};
 use hierarchy_domain::EntryId;
-use kernel::{Actor, AgentId, Timestamp};
+use kernel::{Actor, AgentId};
 use schedule_application::common::models::RunId;
 use schedule_application::services::RunBook;
 
@@ -173,11 +173,9 @@ impl Restore<'_> {
             self.log,
             &kept_delivery_ids,
         );
-        let now = SystemClock.now();
-        self.stamp_kept_since(now);
         self.record_counts(&rows, &tally);
         self.notify_lost(table.is_unreadable, &tally);
-        self.put_back(rows, &adoptions, now);
+        self.put_back(rows, &adoptions);
     }
 
     /// Step 1. A table that cannot be read gives one office record with an
@@ -491,17 +489,7 @@ impl Restore<'_> {
         removed.is_ok()
     }
 
-    /// Step 9, the first part: the entries that stay get the start time as
-    /// their first start since the target ran.
-    fn stamp_kept_since(&self, now: Timestamp) {
-        if let Err(message) = self.services.hierarchy.kept_store.stamp_kept_since(now) {
-            self.alert(&format!(
-                "the start of the kept waiting entries was not stamped: {message}"
-            ));
-        }
-    }
-
-    /// Step 9, the second part: one `EntriesKept` per target with entries
+    /// Step 9, the first part: one `EntriesKept` per target with entries
     /// left, and one `EntriesLost` per target with lost entries, in the office
     /// record for an unknown target.
     fn record_counts(&self, rows: &[KeptRow], tally: &Tally) {
@@ -540,12 +528,7 @@ impl Restore<'_> {
 
     /// Step 10: the entries that stay go back into their queues, last, so no
     /// delivery sees one before its records are written.
-    fn put_back(
-        &self,
-        rows: Vec<KeptRow>,
-        adoptions: &HashMap<RunId, RunAdoption>,
-        now: Timestamp,
-    ) {
+    fn put_back(&self, rows: Vec<KeptRow>, adoptions: &HashMap<RunId, RunAdoption>) {
         let orphan_runs: Vec<i64> = rows
             .iter()
             .filter_map(|row| run_of(&row.entry))
@@ -554,7 +537,7 @@ impl Restore<'_> {
         self.services
             .hierarchy
             .send_directive
-            .restore(rows, now, &orphan_runs);
+            .restore(rows, &orphan_runs);
     }
 
     fn alert(&self, message: &str) {

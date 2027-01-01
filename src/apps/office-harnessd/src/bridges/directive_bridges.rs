@@ -346,20 +346,6 @@ impl DirectiveTarget for DirectiveTargetBridge {
             .stored_status(agent_id)?
             .is_some_and(|status| self.keeps_entries_in(agent_id, status)))
     }
-
-    fn runs(&self, agent_id: AgentId) -> Result<bool, String> {
-        Ok(self.stored_status(agent_id)?.is_some_and(|status| {
-            matches!(status, AgentStatus::Working | AgentStatus::WaitingForInput)
-                && !self.keeps_entries_in(agent_id, status)
-                && !self.sleeping.contains(agent_id)
-        }))
-    }
-
-    /// A kept entry of an asleep target counts on from the time already
-    /// counted: a wake or the 10 minutes decide it (0059/D6).
-    fn counts_on(&self, agent_id: AgentId) -> Result<bool, String> {
-        Ok(self.runs(agent_id)? || self.stored_status(agent_id)? == Some(AgentStatus::Asleep))
-    }
 }
 
 impl DirectiveTargetBridge {
@@ -465,7 +451,7 @@ fn is_opencode(command: &AgentCommand) -> bool {
 /// The cause for a status that takes no input and is not a turn. A session
 /// that is gone drains the queue; a starting one only waits, a target that
 /// keeps its entries never drains them (0063/D5), and an asleep one keeps them
-/// for a wake or their 10 minutes (0059/D6).
+/// for a wake or their 24 hours (0059/D6).
 fn not_running(status: Option<AgentStatus>, keeps_entries: bool) -> WaitCause {
     let waits = keeps_entries
         || status.is_some_and(|status| status.is_running() || status == AgentStatus::Asleep);

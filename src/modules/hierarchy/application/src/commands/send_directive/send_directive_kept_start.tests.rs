@@ -4,8 +4,6 @@
 //! the cut-off of a typed entry, the withdrawal of a refused one from one
 //! tree read, and the entry of a run that no run settles for.
 
-use std::time::Duration;
-
 use super::task_directives::{named, send_task, with_registry};
 use super::withdraw_by_person::with_outcomes;
 use super::*;
@@ -21,7 +19,7 @@ fn scheduled_for(family: &Family, run_id: i64) -> WaitingDirective {
         Sender::Schedule(ScheduleId::from_u128(90)),
         family.member,
         "nightly",
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Scheduled {
             run_id,
             objective: false,
@@ -33,8 +31,6 @@ fn row_of(entry: WaitingDirective) -> KeptRow {
     KeptRow {
         entry,
         typing_begun: false,
-        counted: Duration::ZERO,
-        kept_since: None,
     }
 }
 
@@ -81,14 +77,14 @@ fn the_start_names_only_the_refused_entries_and_writes_when_it_withdraws_them() 
         Sender::Agent(family.other_lead),
         family.member,
         "from a lead that no longer reaches the member",
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Directive,
     );
     let allowed = WaitingDirective::for_test(
         Sender::Agent(family.lead),
         family.member,
         "from the lead",
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Directive,
     );
     let scheduled = scheduled_for(&family, 8);
@@ -111,6 +107,33 @@ fn the_start_names_only_the_refused_entries_and_writes_when_it_withdraws_them() 
     assert!(untouched.is_empty(), "{untouched:?}");
 }
 
+/// The server was off for longer than the rest of the 24 hours.
+#[test]
+fn the_start_names_the_expired_entries_first_also_when_the_tree_cannot_be_read() {
+    let family = family();
+    let harness = named_harness(&family);
+    let expired = WaitingDirective::for_test(
+        Sender::Agent(family.lead),
+        family.member,
+        "old",
+        wall_start(),
+        Origin::Directive,
+    );
+    harness.clock.advance_wall_alone(WAIT_LIMIT);
+    let fresh = WaitingDirective {
+        text: "fresh".to_owned(),
+        entry_id: EntryId::generate(),
+        accepted_wall: harness.clock.wall_now(),
+        ..expired.clone()
+    };
+    let entries = [fresh, expired.clone()];
+    let named = [(expired, "not typed within 24 hours".to_owned())];
+
+    assert_eq!(harness.handler.refused_at_start(&entries), named);
+    harness.store.fails.store(true, AtomicOrdering::SeqCst);
+    assert_eq!(harness.handler.refused_at_start(&entries), named);
+}
+
 #[test]
 fn the_start_refuses_the_kept_entries_that_wait_for_or_come_from_an_archived_agent() {
     let family = family();
@@ -120,7 +143,7 @@ fn the_start_refuses_the_kept_entries_that_wait_for_or_come_from_an_archived_age
         Sender::Agent(family.lead),
         family.member,
         "from the lead",
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Directive,
     );
     let entries = [scheduled.clone(), from_lead.clone()];
@@ -143,11 +166,9 @@ fn the_typed_entry_of_a_run_that_no_run_settles_for_writes_its_own_record_and_se
     let (harness, outcomes) = with_outcomes(named_harness(&family));
     harness.set_readiness(Readiness::Ready);
     let entry = scheduled_for(&family, ORPHAN_RUN);
-    harness.handler.restore(
-        vec![row_of(entry.clone())],
-        harness.clock.wall_now(),
-        &[ORPHAN_RUN],
-    );
+    harness
+        .handler
+        .restore(vec![row_of(entry.clone())], &[ORPHAN_RUN]);
 
     harness.deliver_all();
 
@@ -164,20 +185,16 @@ fn a_run_that_no_run_settles_for_is_dropped_at_its_first_end_so_a_later_entry_se
     let (harness, outcomes) = with_outcomes(named_harness(&family));
     harness.set_readiness(Readiness::Gone);
     let entry = scheduled_for(&family, ORPHAN_RUN);
-    harness
-        .handler
-        .restore(vec![row_of(entry)], harness.clock.wall_now(), &[ORPHAN_RUN]);
+    harness.handler.restore(vec![row_of(entry)], &[ORPHAN_RUN]);
     harness.handler.deliver_waiting();
     assert_eq!(harness.handler.waiting_count(family.member), 0);
     let first = outcomes_of(&outcomes).len();
 
     // The same run id again, now with a run behind it: typed as any entry is.
     harness.set_readiness(Readiness::Ready);
-    harness.handler.restore(
-        vec![row_of(scheduled_for(&family, ORPHAN_RUN))],
-        harness.clock.wall_now(),
-        &[],
-    );
+    harness
+        .handler
+        .restore(vec![row_of(scheduled_for(&family, ORPHAN_RUN))], &[]);
     harness.deliver_all();
 
     let settled = outcomes_of(&outcomes);

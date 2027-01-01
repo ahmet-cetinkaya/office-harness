@@ -19,9 +19,9 @@ const DELIVERY_POLL: Duration = Duration::from_millis(250);
 /// that the server still runs.
 const IDLE_CHECK: Duration = Duration::from_secs(1);
 
-/// How often the counted time of the waiting entries is written, so a crash
-/// loses at most this much of a count, inside the tolerance of 0063/SC-007.
-const COUNT_CHECKPOINT: Duration = Duration::from_secs(30);
+/// How often the write log is truncated after an entry left, so the text of
+/// the entry leaves the disk (0063/D6).
+const LOG_CHECKPOINT: Duration = Duration::from_secs(30);
 
 /// How long a normal stop waits for the typing in flight and its record. A
 /// typing round ends within 2 seconds of its last character, and a task open
@@ -48,7 +48,7 @@ pub fn spawn_directive_delivery(
             // entry left (0063/D6).
             handler.retry_unremoved();
             if checkpoint.is_due(Instant::now()) {
-                write_checkpoint(&handler, &log);
+                truncate_write_log(&handler, &log);
             }
             if handler.wait_for_waiting(IDLE_CHECK) {
                 for target in handler.targets_to_deliver() {
@@ -105,7 +105,7 @@ impl Drop for RunningRound {
     }
 }
 
-/// Says when the next count checkpoint is due.
+/// Says when the next log checkpoint is due.
 struct CheckpointTimer {
     last: Instant,
 }
@@ -115,10 +115,10 @@ impl CheckpointTimer {
         Self { last: now }
     }
 
-    /// Whether `COUNT_CHECKPOINT` passed since the last checkpoint; says yes
+    /// Whether `LOG_CHECKPOINT` passed since the last checkpoint; says yes
     /// and starts the next period when it did.
     fn is_due(&mut self, now: Instant) -> bool {
-        let is_due = now.saturating_duration_since(self.last) >= COUNT_CHECKPOINT;
+        let is_due = now.saturating_duration_since(self.last) >= LOG_CHECKPOINT;
         if is_due {
             self.last = now;
         }
@@ -126,15 +126,10 @@ impl CheckpointTimer {
     }
 }
 
-/// Writes the running counts, then truncates the write log when an entry row
-/// was removed since the last checkpoint. A failure is logged and tried again
-/// in the next checkpoint (0063/D6).
-fn write_checkpoint(handler: &SendDirectiveHandler, log: &ServerLog) {
-    if let Err(message) = handler.save_counts() {
-        log.error(&format!(
-            "the counts of waiting entries were not saved: {message}"
-        ));
-    }
+/// Truncates the write log when an entry row was removed since the last
+/// checkpoint. A failure is logged and tried again in the next checkpoint
+/// (0063/D6).
+fn truncate_write_log(handler: &SendDirectiveHandler, log: &ServerLog) {
     if let Err(message) = handler.checkpoint_log() {
         log.error(&format!("the write log was not truncated: {message}"));
     }

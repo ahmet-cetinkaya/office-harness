@@ -13,7 +13,7 @@ pub use send_directive_handler::Arrival;
 pub use send_directive_handler::{
     DirectiveOutcome, DirectivePorts, DisplaySender, EntryKind, ListedEntry, ListedReason,
     ListedTask, ParentReport, QueuedAnswer, ScheduledDirective, ScheduledQueue,
-    SendDirectiveHandler, TaskDirectiveAnswer, WaitingList,
+    SendDirectiveHandler, SentReport, TaskDirectiveAnswer, WaitingList,
 };
 pub(crate) use send_directive_handler::{INTERRUPTED, UNSUBMITTED, arrival_at};
 pub use task_choice::TaskRequest;

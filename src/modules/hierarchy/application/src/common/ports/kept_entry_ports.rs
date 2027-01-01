@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::time::Duration;
-
 use hierarchy_domain::EntryId;
-use kernel::{AgentId, Timestamp};
+use kernel::AgentId;
 
 use crate::commands::send_directive::WaitingDirective;
 
@@ -68,31 +66,12 @@ pub trait KeptEntryStore: Send + Sync {
     /// The storage message; then no row left.
     fn remove_raw(&self, keys: &[KeptRowKey]) -> Result<(), String>;
 
-    /// Writes the counted time of each entry; an entry with no row is
-    /// skipped, because a removal may have run since the count was read.
-    ///
-    /// # Errors
-    /// The storage message.
-    fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String>;
-
-    /// Clears `kept_since` for every row of the target.
-    ///
-    /// # Errors
-    /// The storage message.
-    fn runs_again(&self, target: AgentId) -> Result<(), String>;
-
     /// Reads every row in `(target, seq)` order. A row that cannot be read
     /// is a `LostRow`; it never stops the others.
     ///
     /// # Errors
     /// The storage message when the table cannot be read at all.
     fn load(&self) -> Result<KeptLoad, String>;
-
-    /// Sets `kept_since` to `now` for every row where it is null.
-    ///
-    /// # Errors
-    /// The storage message.
-    fn stamp_kept_since(&self, now: Timestamp) -> Result<(), String>;
 
     /// Removes every row, in one transaction.
     ///
@@ -115,14 +94,11 @@ pub struct KeptLoad {
     pub unreadable: Vec<LostRow>,
 }
 
-/// A row that read. The queue entry comes with the stored typing mark; the
-/// count and the first start since the target ran are the stored columns.
+/// A row that read. The queue entry comes with the stored typing mark.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeptRow {
     pub entry: WaitingDirective,
     pub typing_begun: bool,
-    pub counted: Duration,
-    pub kept_since: Option<Timestamp>,
 }
 
 /// How the start step names a row to remove: a row that read by its entry

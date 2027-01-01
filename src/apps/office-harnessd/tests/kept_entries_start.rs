@@ -63,9 +63,9 @@ async fn a_start_with_no_row_records_and_notifies_nothing() {
     assert_eq!(lab.kept_row_count(), 0);
 }
 
-// Scenario 1, SC-001 start side, SC-004: kept_since is the first start.
+// Scenario 1, SC-001 start side.
 #[tokio::test]
-async fn three_kept_entries_come_back_in_order_with_one_kept_record_and_a_start_stamp() {
+async fn three_kept_entries_come_back_in_order_with_one_kept_record() {
     let lab = Lab::new();
     let seed = lab.seed();
     for text in ["one", "two", "three"] {
@@ -85,9 +85,6 @@ async fn three_kept_entries_come_back_in_order_with_one_kept_record_and_a_start_
     );
     assert!(kept[0].actor.contains("office"), "{}", kept[0].actor);
     assert_nothing(&lab.records(Some(lead), "entries_kept"));
-    let stamps = lab.kept_since_of_all_rows();
-    assert_eq!(stamps.len(), 3);
-    assert!(stamps.iter().all(Option::is_some));
     assert_nothing(&lab.notifications());
     // The records of the start reached the hub and none stayed in the
     // thread's buffer.
@@ -95,21 +92,20 @@ async fn three_kept_entries_come_back_in_order_with_one_kept_record_and_a_start_
     assert_nothing(&take_recorded_events());
 }
 
-// SC-004: the 24 hours count from the first start, also after another one.
+// 0121/US1/S3: a stop and a start move the end of the 24 hours by nothing.
 #[tokio::test]
-async fn kept_since_stays_the_time_of_the_first_start_through_a_second_restart() {
+async fn the_accept_time_stays_through_two_restarts() {
     let lab = Lab::new();
     let seed = lab.seed();
     seed.keep_directive("one");
     let member = seed.member;
+    let accepted = lab.accept_times();
     drop(seed);
     drop(lab.restart().await);
-    let first = lab.kept_since_of_all_rows();
-    assert!(first[0].is_some());
 
     let restarted = lab.restart().await;
 
-    assert_eq!(lab.kept_since_of_all_rows(), first);
+    assert_eq!(lab.accept_times(), accepted);
     assert_eq!(restarted.waiting_count(member), 1);
 }
 

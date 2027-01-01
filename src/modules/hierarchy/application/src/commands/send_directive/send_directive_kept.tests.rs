@@ -177,20 +177,8 @@ impl KeptEntryStore for JournalWatchingStore {
         self.inner.remove_raw(keys)
     }
 
-    fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {
-        self.inner.save_counts(counts)
-    }
-
-    fn runs_again(&self, target: AgentId) -> Result<(), String> {
-        self.inner.runs_again(target)
-    }
-
     fn load(&self) -> Result<KeptLoad, String> {
         self.inner.load()
-    }
-
-    fn stamp_kept_since(&self, now: Timestamp) -> Result<(), String> {
-        self.inner.stamp_kept_since(now)
     }
 
     fn clear(&self) -> Result<(), String> {

@@ -53,7 +53,10 @@ fn a_result_notifies_unless_it_is_a_success_a_wait_or_a_loss_at_the_start() {
     ] {
         assert!(notifies(result, Some("why")), "{}", result.as_str());
     }
-    assert!(notifies(RunResult::Withdrawn, Some("10 minutes")));
+    assert!(notifies(
+        RunResult::Withdrawn,
+        Some("not typed within 24 hours")
+    ));
     assert!(!notifies(RunResult::Withdrawn, Some(LOST_AT_START_REASON)));
     assert!(!notifies(RunResult::Withdrawn, Some(WITHDRAWN_BY_PERSON)));
     assert!(!notifies(RunResult::Failed, Some(SETTLED_AT_START_REASON)));

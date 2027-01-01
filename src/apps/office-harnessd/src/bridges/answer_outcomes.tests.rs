@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::errors::PortError;
@@ -311,9 +310,6 @@ fn entry_with(text: &str, quoted: bool) -> WaitingDirective {
         sender_name: String::new(),
         target: AgentId::from_u128(TARGET),
         text: text.to_owned(),
-        counted: Duration::ZERO,
-        count_from: Some(at),
-        kept_since: None,
         accepted_wall: at,
         origin: Origin::Answer(AnswerEntry {
             quoted: quoted.then(|| QuotedAnswer {

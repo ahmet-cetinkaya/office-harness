@@ -227,7 +227,7 @@ impl DirectiveWakes {
 
 impl ReceiverWakes for DirectiveWakes {
     /// Before the server is connected nothing wakes: an entry then waits for
-    /// its 10 minutes, as for any receiver that is not running.
+    /// its 24 hours, as for any receiver that is not running.
     fn wake_for(&self, receiver: AgentId, cause: EntryWakeCause) {
         let Some(runner) = self.runner.get().map(Arc::clone) else {
             return;

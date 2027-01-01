@@ -2,8 +2,7 @@
 
 //! Delivery while the target keeps its entries (0063/D5, D6): nothing is
 //! typed or drained, the tree and the holds are rechecked at once, the 24
-//! hours and the counts are measured from the kept time, and the checkpoint
-//! of the counts and the write log.
+//! hours count from the acceptance, and the checkpoint of the write log.
 
 use std::sync::Barrier;
 use std::thread;
@@ -17,7 +16,7 @@ use crate::common::ports::kept_entry_fake::KeptCall;
 use crate::common::ports::{KeptChange, KeptRow};
 use hierarchy_domain::HoldScope;
 
-const KEPT_TOO_LONG_REASON: &str = "the target did not run again within 24 hours";
+const EXPIRED_REASON: &str = "not typed within 24 hours";
 const DELETED_REASON: &str = "the target was deleted";
 const ARCHIVED_REASON: &str = "the agent was archived";
 const ONE_SECOND: Duration = Duration::from_secs(1);
@@ -43,24 +42,21 @@ fn directive_for(family: &Family, text: &str) -> WaitingDirective {
         Sender::Agent(family.lead),
         family.member,
         text,
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Directive,
     )
 }
 
-/// Puts entries back as the start step does: their counts are paused and
-/// their `kept_since` is the current wall time.
-fn keep(harness: &Harness, entries: Vec<WaitingDirective>, counted: Duration) {
+/// Puts entries back as the start step does.
+fn keep(harness: &Harness, entries: Vec<WaitingDirective>) {
     let rows = entries
         .into_iter()
         .map(|entry| KeptRow {
             entry,
             typing_begun: false,
-            counted,
-            kept_since: None,
         })
         .collect();
-    harness.handler.restore(rows, harness.clock.wall_now(), &[]);
+    harness.handler.restore(rows, &[]);
 }
 
 fn keep_directives(harness: &Harness, family: &Family, texts: &[&str]) -> Vec<WaitingDirective> {
@@ -68,7 +64,7 @@ fn keep_directives(harness: &Harness, family: &Family, texts: &[&str]) -> Vec<Wa
         .iter()
         .map(|text| directive_for(family, text))
         .collect();
-    keep(harness, entries.clone(), Duration::ZERO);
+    keep(harness, entries.clone());
     entries
 }
 
@@ -126,17 +122,13 @@ fn entries_kept_for_24_hours_are_withdrawn_with_the_reason_and_their_runs_settle
         Sender::Schedule(ScheduleId::from_u128(90)),
         family.member,
         "nightly",
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Scheduled {
             run_id: 7,
             objective: false,
         },
     );
-    keep(
-        &harness,
-        vec![directive_for(&family, "plain"), scheduled],
-        Duration::ZERO,
-    );
+    keep(&harness, vec![directive_for(&family, "plain"), scheduled]);
 
     harness.clock.advance(JUST_BEFORE_24_HOURS);
     harness.handler.deliver_waiting();
@@ -150,14 +142,11 @@ fn entries_kept_for_24_hours_are_withdrawn_with_the_reason_and_their_runs_settle
     assert_eq!(harness.handler.waiting_count(family.member), 0);
     assert_eq!(
         withdrawn_reasons(&harness),
-        [KEPT_TOO_LONG_REASON, KEPT_TOO_LONG_REASON]
+        [EXPIRED_REASON, EXPIRED_REASON]
     );
     assert_eq!(
         outcomes_of(&outcomes),
-        [(
-            7,
-            ScheduledOutcome::Withdrawn(KEPT_TOO_LONG_REASON.to_owned())
-        )]
+        [(7, ScheduledOutcome::Withdrawn(EXPIRED_REASON.to_owned()))]
     );
     assert!(harness.writer.lines().is_empty());
 }
@@ -170,13 +159,13 @@ fn a_task_directive_withdrawn_after_24_hours_ends_its_delivery() {
     send_task(&harness, &family, &named("fix login")).expect("queued");
     let task_entry = harness.handler.queue.entries(family.member);
     harness.handler.queue.drain(family.member);
-    keep(&harness, task_entry, Duration::ZERO);
+    keep(&harness, task_entry);
 
     harness.clock.advance(HOURS_24);
     harness.handler.deliver_waiting();
 
     assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
-    assert_eq!(withdrawn_reasons(&harness), [KEPT_TOO_LONG_REASON]);
+    assert_eq!(withdrawn_reasons(&harness), [EXPIRED_REASON]);
 }
 
 #[test]
@@ -191,7 +180,7 @@ fn a_sender_moved_while_kept_withdraws_at_once_and_the_24_hours_do_not_delay_it(
     assert_eq!(harness.handler.waiting_count(family.member), 0);
     let reasons = withdrawn_reasons(&harness);
     assert_eq!(reasons.len(), 1);
-    assert_ne!(reasons[0], KEPT_TOO_LONG_REASON);
+    assert_ne!(reasons[0], EXPIRED_REASON);
     assert!(harness.writer.lines().is_empty());
 }
 
@@ -248,7 +237,6 @@ fn a_continue_that_the_cli_refuses_keeps_every_entry_through_the_fallback_start(
     assert!(emptied.is_empty(), "{emptied:?}");
 
     set_keeps(&harness, Ok(false));
-    *locked(&harness.targets.runs) = Some(true);
     harness.set_readiness(Readiness::Ready);
     harness.deliver_all();
 
@@ -295,7 +283,7 @@ fn a_kept_entry_of_an_archived_target_is_withdrawn_so_a_restore_and_resume_never
     let (harness, _outcomes) = with_outcomes(interrupted_harness(&family));
     let scheduled = queue_scheduled(&harness, &family, false);
     harness.handler.queue.drain(family.member);
-    keep(&harness, vec![scheduled], Duration::ZERO);
+    keep(&harness, vec![scheduled]);
     harness.set_readiness(Readiness::Gone);
     // The archive's own withdrawal missed the entry.
     mark_archived(&harness, family.member);
@@ -379,87 +367,30 @@ fn with_20_kept_entries_a_new_directive_after_the_target_runs_again_is_refused_a
     );
 }
 
+/// 0121/US1/S3: no stop and no restart moves the end of the 24 hours.
 #[test]
-fn after_the_target_runs_again_the_count_continues_from_the_counted_time() {
+fn the_time_of_an_interrupted_target_counts_and_ends_at_24_hours_from_the_acceptance() {
     let family = family();
-    let harness = named_harness(&family);
-    keep(
-        &harness,
-        vec![directive_for(&family, "slow")],
-        Duration::from_mins(8),
-    );
-    harness.set_readiness(Readiness::Busy);
-    *locked(&harness.targets.runs) = Some(true);
-
+    let harness = interrupted_harness(&family);
+    keep_directives(&harness, &family, &["slow"]);
+    harness.clock.advance_wall_alone(Duration::from_hours(8));
     harness.handler.deliver_waiting();
-    harness.clock.advance(Duration::from_secs(119));
+    set_keeps(&harness, Ok(false));
+    harness.set_readiness(Readiness::Busy);
+
+    harness
+        .clock
+        .advance_wall_alone(Duration::from_hours(16).saturating_sub(ONE_SECOND));
     harness.handler.deliver_waiting();
     assert_eq!(harness.handler.waiting_count(family.member), 1);
 
-    harness.clock.advance(ONE_SECOND);
+    harness.clock.advance_wall_alone(ONE_SECOND);
     harness.handler.deliver_waiting();
     assert_eq!(harness.handler.waiting_count(family.member), 0);
     assert_eq!(
         harness.failures(),
-        ["withdrawn before typing: not typed within 10 minutes"]
+        [format!("withdrawn before typing: {EXPIRED_REASON}")]
     );
-}
-
-#[test]
-fn a_paused_count_never_expires_while_the_target_is_kept() {
-    let family = family();
-    let harness = interrupted_harness(&family);
-    keep(
-        &harness,
-        vec![directive_for(&family, "slow")],
-        Duration::from_mins(9),
-    );
-
-    harness.clock.advance(JUST_BEFORE_24_HOURS);
-    harness.handler.deliver_waiting();
-
-    assert_eq!(harness.handler.waiting_count(family.member), 1);
-    assert_eq!(harness.failures(), Vec::<String>::new());
-}
-
-#[test]
-fn runs_again_writes_the_store_only_when_an_entry_was_paused_or_kept_since() {
-    let family = family();
-    let harness = named_harness(&family);
-    *locked(&harness.targets.runs) = Some(true);
-    harness.set_readiness(Readiness::Busy);
-    send(&harness, &family, "running count");
-    harness.handler.deliver_waiting();
-    assert_eq!(
-        count_calls(&harness, &KeptCall::RunsAgain(family.member)),
-        0
-    );
-
-    keep_directives(&harness, &family, &["paused"]);
-    harness.handler.deliver_waiting();
-    harness.handler.deliver_waiting();
-
-    assert_eq!(
-        count_calls(&harness, &KeptCall::RunsAgain(family.member)),
-        1
-    );
-}
-
-#[test]
-fn a_failed_runs_again_keeps_the_counts_paused_and_the_next_round_tries_again() {
-    let family = family();
-    let harness = named_harness(&family);
-    *locked(&harness.targets.runs) = Some(true);
-    harness.set_readiness(Readiness::Ready);
-    keep_directives(&harness, &family, &["one"]);
-    harness.kept_store.fail_on("runs_again");
-
-    harness.deliver_all();
-    assert!(harness.writer.lines().is_empty());
-
-    harness.kept_store.stop_failing("runs_again");
-    harness.deliver_all();
-    assert_eq!(harness.texts_written(), ["one"]);
 }
 
 #[test]
@@ -521,7 +452,7 @@ fn a_scheduled_entry_kept_for_24_hours_is_recorded_once_through_the_journal() {
     harness.set_readiness(Readiness::Busy);
     let entry = queue_scheduled(&harness, &family, false);
     harness.handler.queue.drain(family.member);
-    keep(&harness, vec![entry], Duration::ZERO);
+    keep(&harness, vec![entry]);
     harness.set_readiness(Readiness::Gone);
 
     harness.clock.advance(HOURS_24);
@@ -529,54 +460,9 @@ fn a_scheduled_entry_kept_for_24_hours_is_recorded_once_through_the_journal() {
 
     let kept = harness.journal.kept();
     assert_eq!(kept.len(), 1);
-    assert_eq!(
-        kept[0].1,
-        KeptChange::Withdrawn(KEPT_TOO_LONG_REASON.to_owned())
-    );
+    assert_eq!(kept[0].1, KeptChange::Withdrawn(EXPIRED_REASON.to_owned()));
     let emptied = harness.journal.scheduled();
     assert!(emptied.is_empty(), "{emptied:?}");
-}
-
-#[test]
-fn the_count_checkpoint_writes_running_counts_only() {
-    let family = family();
-    let harness = named_harness(&family);
-    harness.set_readiness(Readiness::Busy);
-    send(&harness, &family, "running");
-    keep_directives(&harness, &family, &["paused"]);
-    let running = harness.handler.queue.entries(family.member)[0].entry_id;
-
-    harness.clock.advance(Duration::from_secs(30));
-    harness.handler.save_counts().expect("saved");
-
-    let saved: Vec<_> = harness
-        .kept_store
-        .calls()
-        .into_iter()
-        .filter_map(|call| match call {
-            KeptCall::SaveCounts(counts) => Some(counts),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(saved, [vec![(running, Duration::from_secs(30))]]);
-}
-
-#[test]
-fn the_count_checkpoint_writes_nothing_when_no_count_runs() {
-    let family = family();
-    let harness = interrupted_harness(&family);
-    keep_directives(&harness, &family, &["paused"]);
-
-    harness.handler.save_counts().expect("saved");
-
-    assert_eq!(count_calls(&harness, &KeptCall::CheckpointLog), 0);
-    assert!(
-        !harness
-            .kept_store
-            .calls()
-            .iter()
-            .any(|call| matches!(call, KeptCall::SaveCounts(_)))
-    );
 }
 
 #[test]

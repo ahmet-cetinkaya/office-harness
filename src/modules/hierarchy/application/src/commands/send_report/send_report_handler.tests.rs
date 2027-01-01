@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use hierarchy_domain::{HierarchyError, Hold, HoldScope, LimitRefusal, RateLimits, Role, TreeRow};
 use kernel::Timestamp;
 
 use super::*;
-use crate::commands::send_directive::{DirectivePorts, REPORT_SHARE};
+use crate::commands::send_directive::{DirectivePorts, REPORT_SHARE, SETTLE_AFTER_TYPING};
 use crate::common::interfaces::{HoldStore, TreeExclusion, TreeSnapshot};
 use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
 use crate::common::ports::{
@@ -294,27 +296,41 @@ impl RateLimitSource for DefaultLimits {
     }
 }
 
-/// One clock for the holds and the queue; tests do not move it, so the
-/// settle gap after a typing is never over and the queue keeps its order.
-struct FixedClock;
+/// One clock for the holds and the queue. It stands still until a test moves
+/// it, so the settle gap after a typing is not over by itself.
+#[derive(Default)]
+struct StandingClock {
+    ahead_millis: AtomicI64,
+}
 
-impl HoldClock for FixedClock {
-    fn now(&self) -> Timestamp {
-        Timestamp::from_unix_millis(NOW_MILLIS)
+impl StandingClock {
+    fn advance(&self, span: Duration) {
+        let millis = i64::try_from(span.as_millis()).expect("small span");
+        self.ahead_millis.fetch_add(millis, Ordering::SeqCst);
     }
 
-    fn steady_now(&self) -> Timestamp {
-        Timestamp::from_unix_millis(NOW_MILLIS)
+    fn time(&self) -> Timestamp {
+        Timestamp::from_unix_millis(NOW_MILLIS + self.ahead_millis.load(Ordering::SeqCst))
     }
 }
 
-impl DirectiveClock for FixedClock {
+impl HoldClock for StandingClock {
+    fn now(&self) -> Timestamp {
+        self.time()
+    }
+
     fn steady_now(&self) -> Timestamp {
-        Timestamp::from_unix_millis(NOW_MILLIS)
+        self.time()
+    }
+}
+
+impl DirectiveClock for StandingClock {
+    fn steady_now(&self) -> Timestamp {
+        self.time()
     }
 
     fn wall_now(&self) -> Timestamp {
-        Timestamp::from_unix_millis(NOW_MILLIS)
+        self.time()
     }
 }
 
@@ -338,9 +354,11 @@ struct Harness {
     targets: Arc<Targets>,
     store: Arc<SettableRows>,
     holds: Arc<HoldService>,
+    clock: Arc<StandingClock>,
 }
 
 fn harness_with(rows: Vec<TreeRow>) -> Harness {
+    let clock = Arc::new(StandingClock::default());
     let recorder = Arc::new(Recorder::default());
     let targets = Arc::new(Targets::default());
     let store = Arc::new(SettableRows {
@@ -353,7 +371,7 @@ fn harness_with(rows: Vec<TreeRow>) -> Harness {
             Arc::new(DefaultLimits),
             Arc::new(Quiet),
             Arc::new(Quiet),
-            Arc::new(FixedClock),
+            clock.clone(),
         )
         .expect("hold service"),
     );
@@ -364,7 +382,7 @@ fn harness_with(rows: Vec<TreeRow>) -> Harness {
             writer: recorder.clone(),
             journal: recorder.clone(),
             receipt: recorder.clone(),
-            clock: Arc::new(FixedClock),
+            clock: clock.clone(),
             kept_store: Arc::new(FakeKeptStore::default()),
             kept_alerts: Arc::new(FakeKeptAlerts::default()),
             briefing_texts: None,
@@ -387,6 +405,7 @@ fn harness_with(rows: Vec<TreeRow>) -> Harness {
         targets,
         store,
         holds,
+        clock,
     }
 }
 
@@ -403,6 +422,18 @@ fn report(sender: u128, text: &str, for_person: bool) -> Report {
         choices: Vec::new(),
         document: None,
     }
+}
+
+fn report_of(kind: ReportKind, sender: u128, text: &str) -> Report {
+    Report {
+        kind,
+        ..report(sender, text, false)
+    }
+}
+
+/// The delivery of a report that replaced none.
+fn parent_got(outcome: DirectiveOutcome) -> ReportDelivery {
+    ReportDelivery::Parent(SentReport::replacing_none(outcome))
 }
 
 fn refusal_reasons(recorder: &Recorder) -> Vec<String> {
@@ -460,10 +491,7 @@ fn a_report_to_a_ready_parent_is_typed_as_one_line_and_sets_no_task_text() {
 
     let delivery = harness.handler.handle(&report(MEMBER, "done?\nyes", false));
 
-    assert_eq!(
-        delivery,
-        Ok(ReportDelivery::Parent(DirectiveOutcome::Submitted))
-    );
+    assert_eq!(delivery, Ok(parent_got(DirectiveOutcome::Submitted)));
     let typed = locked(&harness.recorder.typed).clone();
     assert_eq!(typed.len(), 1);
     assert_eq!(typed[0].0, id(LEAD));
@@ -490,18 +518,26 @@ fn a_report_to_a_ready_parent_is_typed_as_one_line_and_sets_no_task_text() {
 }
 
 #[test]
-fn a_report_to_a_busy_parent_waits_and_a_second_one_replaces_it_in_place() {
+fn an_info_report_to_a_busy_parent_waits_and_a_second_one_replaces_it_in_place() {
     let harness = harness();
     *locked(&harness.targets.busy) = true;
 
-    let first = harness.handler.handle(&report(MEMBER, "first", false));
-    let second = harness.handler.handle(&report(MEMBER, "second", false));
+    let first = harness
+        .handler
+        .handle(&report_of(ReportKind::Info, MEMBER, "first"));
+    let second = harness
+        .handler
+        .handle(&report_of(ReportKind::Info, MEMBER, "second"));
 
-    let waiting_first = Ok(ReportDelivery::Parent(DirectiveOutcome::Waiting {
-        position: 1,
-    }));
-    assert_eq!(first, waiting_first);
-    assert_eq!(second, waiting_first);
+    let at_first_place = DirectiveOutcome::Waiting { position: 1 };
+    assert_eq!(first, Ok(parent_got(at_first_place)));
+    assert_eq!(
+        second,
+        Ok(ReportDelivery::Parent(SentReport {
+            outcome: at_first_place,
+            has_replaced: true,
+        }))
+    );
     assert!(locked(&harness.recorder.typed).is_empty());
     assert!(
         refusal_reasons(&harness.recorder)
@@ -513,7 +549,7 @@ fn a_report_to_a_busy_parent_waits_and_a_second_one_replaces_it_in_place() {
 
     let typed = locked(&harness.recorder.typed).clone();
     assert_eq!(typed.len(), 1);
-    assert!(typed[0].1.ends_with("question] second"), "{}", typed[0].1);
+    assert!(typed[0].1.ends_with("info] second"), "{}", typed[0].1);
     assert!(locked(&harness.recorder.received).is_empty());
 }
 
@@ -549,6 +585,55 @@ fn ten_waiting_reports_leave_room_for_a_directive_from_above_and_refuse_an_eleve
         Ok(DirectiveOutcome::Waiting {
             position: REPORT_SHARE + 1
         })
+    );
+}
+
+/// 0121/SC-009 and US4: what waits beside what, and what is refused.
+#[test]
+fn important_reports_wait_side_by_side_and_the_fourth_is_refused_with_the_rule() {
+    let harness = harness_with([company(), vec![row(5, Role::Member, Some(LEAD))]].concat());
+    *locked(&harness.targets.busy) = true;
+    let send = |kind, sender, text| harness.handler.handle(&report_of(kind, sender, text));
+    for (kind, text) in [
+        (ReportKind::Done, "one"),
+        (ReportKind::Question, "two"),
+        (ReportKind::Blocked, "three"),
+        (ReportKind::Info, "four"),
+    ] {
+        send(kind, MEMBER, text).expect("waits");
+    }
+
+    let refused = send(ReportKind::Done, MEMBER, "five");
+    for (kind, text) in [
+        (ReportKind::Info, "old info"),
+        (ReportKind::Done, "done"),
+        (ReportKind::Info, "new info"),
+    ] {
+        send(kind, 5, text).expect("waits");
+    }
+
+    assert_eq!(
+        refused,
+        Err(HierarchyApplicationError::Refused(
+            "not delivered: 3 of your reports wait for agent-00000000; send it again after your turn, or \
+             put the result into an info report"
+                .to_owned()
+        ))
+    );
+    *locked(&harness.targets.busy) = false;
+    let typed_words = || {
+        locked(&harness.recorder.typed)
+            .iter()
+            .map(|(_, line)| line.rsplit("] ").next().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+    };
+    for _ in 0..harness.directives.waiting_count(id(LEAD)) {
+        harness.directives.deliver_waiting();
+        harness.clock.advance(SETTLE_AFTER_TYPING);
+    }
+    assert_eq!(
+        typed_words(),
+        ["one", "two", "three", "four", "new info", "done"]
     );
 }
 
@@ -668,9 +753,7 @@ fn a_report_to_an_asleep_parent_that_can_continue_waits_for_its_wake_and_types_n
 
     assert_eq!(
         delivery,
-        Ok(ReportDelivery::Parent(DirectiveOutcome::WaitingForWake {
-            position: 1
-        }))
+        Ok(parent_got(DirectiveOutcome::WaitingForWake { position: 1 }))
     );
     assert!(locked(&harness.recorder.typed).is_empty());
     assert!(matches!(
@@ -763,7 +846,7 @@ fn the_report_past_the_limit_is_refused_with_the_limit_name() {
     for _ in 0..RateLimits::default().report {
         harness
             .handler
-            .handle(&report(MEMBER, "step", false))
+            .handle(&report_of(ReportKind::Info, MEMBER, "step"))
             .expect("within the limit");
     }
 
@@ -821,10 +904,7 @@ fn a_report_that_does_not_show_at_the_input_line_is_recorded_as_unsubmitted() {
 
     let delivery = harness.handler.handle(&report(MEMBER, "done", false));
 
-    assert_eq!(
-        delivery,
-        Ok(ReportDelivery::Parent(DirectiveOutcome::Unsubmitted))
-    );
+    assert_eq!(delivery, Ok(parent_got(DirectiveOutcome::Unsubmitted)));
     let entries = locked(&harness.recorder.entries).clone();
     assert!(entries.contains(&Entry::Accepted {
         sender: id(MEMBER),

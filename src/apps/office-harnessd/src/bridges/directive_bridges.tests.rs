@@ -1419,9 +1419,6 @@ fn entry_of(origin: Origin, sender: Sender, text: &str) -> WaitingDirective {
         sender_name: "Nightly".to_owned(),
         target: AgentId::from_u128(TARGET),
         text: text.to_owned(),
-        counted: Duration::ZERO,
-        count_from: Some(at),
-        kept_since: None,
         accepted_wall: at,
         origin,
         from_temp: false,
@@ -1965,7 +1962,6 @@ fn an_interrupted_agent_keeps_its_entries_and_its_cause_never_drains() {
     let bridge = guarded_bridge(AgentStatus::Interrupted, agent_id, &ResumeGuard::default());
 
     assert_eq!(bridge.keeps_entries(agent_id), Ok(true));
-    assert_eq!(bridge.runs(agent_id), Ok(false));
     let cause = bridge.wait_cause(agent_id, false).expect("readable");
     assert_eq!(
         cause,
@@ -1980,7 +1976,7 @@ fn an_interrupted_agent_keeps_its_entries_and_its_cause_never_drains() {
 }
 
 #[test]
-fn a_guarded_running_agent_lists_resume_check_and_does_not_run() {
+fn a_guarded_running_agent_lists_resume_check_and_keeps_its_entries() {
     let agent_id = AgentId::generate();
     let guard = ResumeGuard::default();
     let token = guard.add(agent_id);
@@ -1988,7 +1984,6 @@ fn a_guarded_running_agent_lists_resume_check_and_does_not_run() {
         let bridge = guarded_bridge(status, agent_id, &guard);
 
         assert_eq!(bridge.keeps_entries(agent_id), Ok(true));
-        assert_eq!(bridge.runs(agent_id), Ok(false));
         let cause = bridge.wait_cause(agent_id, false).expect("readable");
         assert_eq!(cause, WaitCause::ResumeCheck);
         assert_eq!(cause.code(), "resume_check");
@@ -1998,7 +1993,6 @@ fn a_guarded_running_agent_lists_resume_check_and_does_not_run() {
     drop(token);
     let bridge = guarded_bridge(AgentStatus::WaitingForInput, agent_id, &guard);
     assert_eq!(bridge.keeps_entries(agent_id), Ok(false));
-    assert_eq!(bridge.runs(agent_id), Ok(true));
     assert_eq!(bridge.wait_cause(agent_id, false), Ok(WaitCause::Ready));
 }
 
@@ -2019,12 +2013,11 @@ fn a_guarded_agent_that_exited_inside_the_check_period_does_not_drain() {
             Ok(Readiness::Busy),
             "{status:?}"
         );
-        assert_eq!(bridge.runs(agent_id), Ok(false));
     }
 }
 
 #[test]
-fn a_missing_agent_keeps_nothing_runs_not_and_is_deleted() {
+fn a_missing_agent_keeps_nothing_and_is_deleted() {
     let known = AgentId::generate();
     let guard = ResumeGuard::default();
     let missing = AgentId::generate();
@@ -2032,7 +2025,6 @@ fn a_missing_agent_keeps_nothing_runs_not_and_is_deleted() {
     let bridge = guarded_bridge(AgentStatus::WaitingForInput, known, &guard);
 
     assert_eq!(bridge.keeps_entries(missing), Ok(false));
-    assert_eq!(bridge.runs(missing), Ok(false));
     assert!(bridge.is_deleted(missing));
     assert!(!bridge.is_deleted(known));
     assert_eq!(bridge.readiness(missing), Ok(Readiness::Gone));
@@ -2049,8 +2041,6 @@ fn a_stopped_or_working_agent_without_a_guard_keeps_nothing() {
         let bridge = guarded_bridge(status, agent_id, &ResumeGuard::default());
         assert_eq!(bridge.keeps_entries(agent_id), Ok(false), "{status:?}");
     }
-    let bridge = guarded_bridge(AgentStatus::Working, agent_id, &ResumeGuard::default());
-    assert_eq!(bridge.runs(agent_id), Ok(true));
 }
 
 /// One record entry as the table below names it: agent, actor, action.
@@ -2129,7 +2119,7 @@ fn a_kept_withdrawal_is_written_per_kind_at_the_targets_of_the_kind() {
 
         journal.record_kept(
             &entry,
-            KeptChange::Withdrawn("the target did not run again within 24 hours".to_owned()),
+            KeptChange::Withdrawn("not typed within 24 hours".to_owned()),
         );
 
         let written: Vec<_> = recorder
@@ -2141,9 +2131,9 @@ fn a_kept_withdrawal_is_written_per_kind_at_the_targets_of_the_kind() {
         for written in recorder.entries() {
             let failure = written.failure.expect("a failure text");
             assert!(
-                failure.trim_start_matches("task T-1: ").starts_with(
-                    "withdrawn before typing: the target did not run again within 24 hours"
-                ),
+                failure
+                    .trim_start_matches("task T-1: ")
+                    .starts_with("withdrawn before typing: not typed within 24 hours"),
                 "{failure}"
             );
         }

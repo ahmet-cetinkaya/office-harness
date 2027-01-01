@@ -6,9 +6,8 @@
 //! The waiting entries across an end of the server (0063, plan T7), through
 //! real offices with fake CLIs on scratch data folders. A normal stop runs
 //! the stop path of the process; a crash is the data folder as a kill leaves
-//! it (`CrashImage`). The fake clock of the plan is the stored stamps:
-//! `kept_since` and `counted_ms` are what the office wrote before the end,
-//! and a test sets them to the value that the wait of hours or minutes would
+//! it (`CrashImage`). The fake clock of the plan is the stored accept
+//! time: a test sets it to the value that the wait of hours or minutes would
 //! have left. The 60 seconds between two groups of entries (SC-001) are
 //! replaced by a raised rate limit, which the SC allows.
 
@@ -36,6 +35,7 @@ use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
 use support::kept_lab::{
     CUT_OFF_REASON, CUT_OFF_TEXT, LOST_REASON, Lab, QUEUE_LIMIT, any_says, assert_nothing, entry,
+    now_millis,
 };
 use support::office_client::{Client, Leave, Office};
 use support::running_office::{CrashImage, ServingOffice};
@@ -113,20 +113,6 @@ struct World {
 impl World {
     async fn open() -> Self {
         let office = Box::pin(Office::open_with_options(FakeClis::new(), options())).await;
-        Self::open_on(office).await
-    }
-
-    /// As `open`, with targets that count as waiting only after
-    /// `quiet_period_ms` without output, for a test whose `busy` targets
-    /// must take no entry for minutes: a loaded runner can stall their
-    /// output for seconds, and a target that looks idle gets its entry typed.
-    async fn open_with_quiet_period(quiet_period_ms: u64) -> Self {
-        let office = Box::pin(Office::open_with_options_and_quiet_period(
-            FakeClis::new(),
-            options(),
-            quiet_period_ms,
-        ))
-        .await;
         Self::open_on(office).await
     }
 
@@ -683,8 +669,9 @@ fn scheduled(
 }
 
 // SC-004, US1 scenario 5: ten targets that do not run again have their
-// entries withdrawn once 24 hours passed, and no entry before. The fake wall
-// clock is the stored `kept_since`, which the start keeps when it is set.
+// entries withdrawn once 24 hours passed since they were accepted, and no
+// entry before (0121/SC-002). The stored accept time takes the place of the
+// wait.
 #[tokio::test]
 async fn ten_targets_that_never_run_have_their_entries_withdrawn_after_twenty_four_hours() {
     const TARGETS: usize = 10;
@@ -722,12 +709,7 @@ async fn ten_targets_that_never_run_have_their_entries_withdrawn_after_twenty_fo
     }
     for (targets, stamp) in [(&due_targets, due), (&fresh_targets, not_due)] {
         for target in targets {
-            seed.connection()
-                .execute(
-                    "UPDATE hierarchy_kept_entries SET kept_since = ?2 WHERE target_id = ?1",
-                    params![target.to_string(), stamp],
-                )
-                .expect("stamp");
+            seed.accepted_at(*target, stamp);
         }
     }
     drop(seed);
@@ -753,28 +735,15 @@ async fn ten_targets_that_never_run_have_their_entries_withdrawn_after_twenty_fo
         assert!(
             any_says(
                 &lab.records(Some(*target), "directive"),
-                "the target did not run again within 24 hours"
+                "not typed within 24 hours"
             ),
             "{target}"
         );
         let (result, reason) = lab.run_result(*run);
         assert_eq!(result, "withdrawn");
-        assert_eq!(
-            reason.as_deref(),
-            Some("the target did not run again within 24 hours")
-        );
+        assert_eq!(reason.as_deref(), Some("not typed within 24 hours"));
     }
     assert_eq!(lab.kept_row_count(), i64::try_from(TARGETS).expect("count"));
-}
-
-fn now_millis() -> i64 {
-    i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("time")
-            .as_millis(),
-    )
-    .expect("millis")
 }
 
 #[tokio::test]
@@ -967,80 +936,44 @@ async fn ten_normal_stops_during_typing_end_the_typing_first_and_cut_off_nothing
     }
 }
 
-// SC-007, US1 scenario 3 with the count: five targets with eight minutes
-// counted when the server was killed, which run again an hour later. The
-// stored count and stamp are what a checkpoint and the first start wrote.
+// 0063/SC-007 as 0121 changes it: five entries accepted eight minutes before
+// the server was killed, whose targets run again an hour later, are typed once.
 #[tokio::test]
-async fn five_targets_with_eight_minutes_counted_are_withdrawn_two_minutes_after_they_run() {
+async fn five_entries_accepted_an_hour_before_their_targets_run_are_typed_once() {
     const TARGETS: usize = 5;
-    const COUNTED_MINUTES: i64 = 8;
-    const LOWER_BOUND: Duration = Duration::from_secs(60);
-    const UPPER_BOUND: Duration = Duration::from_secs(180);
-    const CHECK_MARGIN: Duration = Duration::from_secs(5);
-    const BUSY_QUIET_PERIOD_MS: u64 = 30_000;
-    let mut world = World::open_with_quiet_period(BUSY_QUIET_PERIOD_MS).await;
+    const ACCEPTED_MINUTES_AGO: i64 = 68;
+    let mut world = World::open().await;
     for n in 0..TARGETS {
         world.add_target(&format!("member{n}"), "busy").await;
-        world.send(n, &format!("counted {n}"));
+        world.send(n, &format!("early {n}"));
     }
-    let hour_ago = now_millis() - SECONDS_PER_HOUR * MILLIS_PER_SECOND;
+    let accepted = now_millis() - ACCEPTED_MINUTES_AGO * MILLIS_PER_MINUTE;
     let mut world = Box::pin(world.restart_editing(Leave::ByCrash, |database| {
         open_database(database.to_path_buf())
             .execute(
-                "UPDATE hierarchy_kept_entries SET counted_ms = ?1, kept_since = ?2",
-                params![COUNTED_MINUTES * MILLIS_PER_MINUTE, hour_ago],
+                "UPDATE hierarchy_kept_entries \
+                 SET body = json_set(body, '$.accepted_wall', ?1)",
+                params![accepted],
             )
-            .expect("stored count");
+            .expect("accept time");
     }))
     .await;
+
     for n in 0..TARGETS {
-        assert_eq!(world.waiting_texts(n).await, [format!("counted {n}")]);
+        world.continue_target(n, "ready").await;
     }
 
-    let ran_again = Instant::now();
     for n in 0..TARGETS {
-        world.continue_target(n, "busy").await;
+        let name = world.targets[n].name.clone();
+        let expected = typed_form(&[format!("early {n}")]);
+        wait_until("the entry to be typed", || world.typed(&name) == expected).await;
     }
-    // Just before the lower bound, so the check itself ends within it.
-    let early = ran_again + LOWER_BOUND.saturating_sub(CHECK_MARGIN);
-    sleep(early.saturating_duration_since(Instant::now())).await;
-    for n in 0..TARGETS {
-        let list = world.list(n).await;
-        assert_eq!(
-            texts_of(&list).len(),
-            1,
-            "none before a minute: {list} {:?}",
-            world.audit(&world.targets[n].id, "directive")
-        );
-    }
-    let database = world.database();
-    wait_until_by(
-        "every entry to be withdrawn",
-        ran_again + UPPER_BOUND,
-        || kept_row_count(&database) == 0,
-    )
-    .await;
-    let waited = ran_again.elapsed();
-    assert!(
-        (LOWER_BOUND..UPPER_BOUND).contains(&waited),
-        "withdrawn after {waited:?}"
-    );
-    // Each record follows the removal of its own row, so the record of the
-    // last target withdrawn may come just after the rows are all gone.
+    sleep(NOTHING_MORE_WAIT).await;
     for target in &world.targets {
-        wait_until_by(
-            &format!("the withdrawal record of {}", target.name),
-            Instant::now() + WAIT_LIMIT,
-            || {
-                world
-                    .audit(&target.id, "directive")
-                    .iter()
-                    .any(|row| row.says("not typed within 10 minutes"))
-            },
-        )
-        .await;
+        assert_eq!(world.typed(&target.name).matches('\r').count(), 1);
+        assert_eq!(world.withdrawn_records(&target.id), 0);
     }
-    drop(database);
+    assert_eq!(world.kept_rows(), 0);
     world.stop().await;
 }
 

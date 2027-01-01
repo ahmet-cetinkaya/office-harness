@@ -801,7 +801,10 @@ async fn ten_child_reports_leave_room_for_the_ceos_directive_and_refuse_an_eleve
     )
     .await;
 
-    assert_eq!(again["result"]["position"], 1, "{again}");
+    assert!(
+        refusal_message(&again).contains("no room for reports"),
+        "{again}"
+    );
     assert!(
         refusal_message(&refused).contains("no room for reports"),
         "{refused}"
@@ -813,6 +816,78 @@ async fn ten_child_reports_leave_room_for_the_ceos_directive_and_refuse_an_eleve
         "{directive}"
     );
     office.serving.stop().await;
+}
+
+/// 0121/US4 and SC-009 through the helper: what waits beside what, what the
+/// answers say, and what the parent reads after its turn.
+#[tokio::test]
+async fn a_done_report_outlives_newer_reports_and_the_fourth_is_refused_at_once() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let records = office.records_path();
+    let lead = running_agent(
+        &office,
+        &mut client,
+        "lead",
+        Some((Role::Ceo, None)),
+        &format!(
+            "{}\nstty raw echo\nprintf '\\033[2J\\033[H> '\ncat >> {}/lead.typed",
+            busy_until(records, "turn-ended"),
+            records.display()
+        ),
+    )
+    .await;
+    let member = running_agent(
+        &office,
+        &mut client,
+        "member",
+        Some((Role::Lead, Some(&lead))),
+        "",
+    )
+    .await;
+    client.wait_for_status(&lead, "working").await;
+    let sender = sender_of(records, "member").await;
+
+    let mut waiting = Vec::new();
+    for (kind, text) in [
+        ("done", "one"),
+        ("info", "two"),
+        ("question", "three"),
+        ("blocked", "four"),
+    ] {
+        let answer = report(&sender, kind, text).await;
+        assert_eq!(answer["result"]["delivery"], "waiting", "{answer}");
+        assert!(answer["result"].get("replaced").is_none(), "{answer}");
+        waiting.push(report_line("member", &member, kind, text));
+    }
+    let newer = report(&sender, "info", "newer").await;
+    let fourth = report(&sender, "done", "five").await;
+
+    assert_eq!(newer["result"]["replaced"], true, "{newer}");
+    assert_eq!(newer["result"]["position"], 2, "{newer}");
+    waiting[1] = report_line("member", &member, "info", "newer");
+    let refusal = "not delivered: 3 of your reports wait for lead; send it again after your \
+                   turn, or put the result into an info report";
+    assert!(refusal_message(&fourth).contains(refusal), "{fourth}");
+    for agent in [&lead, &member] {
+        report_failure_containing(&mut client, agent, "3 of your reports wait").await;
+        report_failure_containing(&mut client, agent, "replaced by a newer report").await;
+    }
+
+    fs::write(records.join("turn-ended"), "").expect("end of the turn");
+    let expected = waiting.concat();
+    for _ in 0..600 {
+        let typed = fs::read_to_string(records.join("lead.typed")).unwrap_or_default();
+        if typed == expected {
+            office.serving.stop().await;
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!(
+        "typed: {:?}",
+        fs::read_to_string(records.join("lead.typed"))
+    );
 }
 
 /// Three idle times of the fast office: long enough for any sleep the rule

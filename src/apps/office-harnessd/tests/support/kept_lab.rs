@@ -6,7 +6,7 @@
 //! again (0063), shared by the start-step tests and the restart tests.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{agent_named, config_in};
 use agent_domain::enums::AgentStatus;
@@ -176,9 +176,13 @@ impl Lab {
             .expect("count")
     }
 
-    pub fn kept_since_of_all_rows(&self) -> Vec<Option<i64>> {
+    /// The time that the 24 hours of each row count from, in queue order.
+    pub fn accept_times(&self) -> Vec<i64> {
         self.database()
-            .prepare("SELECT kept_since FROM hierarchy_kept_entries ORDER BY seq")
+            .prepare(
+                "SELECT json_extract(body, '$.accepted_wall') \
+                 FROM hierarchy_kept_entries ORDER BY seq",
+            )
             .expect("prepare")
             .query_map([], |row| row.get(0))
             .expect("query")
@@ -349,6 +353,18 @@ impl Seed {
             .expect("damage");
     }
 
+    /// Moves the accept time of every entry of `target`, in the place of a
+    /// wait of hours.
+    pub fn accepted_at(&self, target: AgentId, millis: i64) {
+        self.connection()
+            .execute(
+                "UPDATE hierarchy_kept_entries \
+                 SET body = json_set(body, '$.accepted_wall', ?2) WHERE target_id = ?1",
+                params![target.to_string(), millis],
+            )
+            .expect("accept time");
+    }
+
     pub fn connection(&self) -> Connection {
         Connection::open(self.config.database_path()).expect("database")
     }
@@ -424,14 +440,22 @@ pub fn entry(sender: Sender, target: AgentId, text: &str, origin: Origin) -> Wai
         sender_name: String::new(),
         target,
         text: text.to_owned(),
-        counted: Duration::ZERO,
-        count_from: None,
-        kept_since: None,
-        accepted_wall: Timestamp::from_unix_millis(NOW_MILLIS),
+        accepted_wall: Timestamp::from_unix_millis(now_millis()),
         origin,
         from_temp: false,
         typing_begun: false,
     }
+}
+
+/// The time of this machine, which the 24 hours of an entry count by.
+pub fn now_millis() -> i64 {
+    i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("time")
+            .as_millis(),
+    )
+    .expect("millis")
 }
 
 /// Whether any record of `records` has `needle` in its failure or detail.

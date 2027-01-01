@@ -21,7 +21,7 @@ use agent_application::common::interfaces::SleepGate;
 use agent_infrastructure::persistence::SharedConnection;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
 use hierarchy_application::commands::send_directive::{
-    AnswerEntry, AnswerItemState, DirectiveOutcome, SendDirectiveHandler,
+    AnswerEntry, AnswerItemState, DirectiveOutcome, SendDirectiveHandler, SentReport,
 };
 use hierarchy_application::commands::send_report::{Report, ReportDelivery};
 use hierarchy_application::common::interfaces::HierarchyStore;
@@ -613,7 +613,10 @@ async fn a_report_to_an_asleep_parent_wakes_it_with_the_reporter_as_actor() {
     assert!(
         matches!(
             delivery,
-            ReportDelivery::Parent(DirectiveOutcome::WaitingForWake { position: 1 })
+            ReportDelivery::Parent(SentReport {
+                outcome: DirectiveOutcome::WaitingForWake { position: 1 },
+                has_replaced: false
+            })
         ),
         "{delivery:?}"
     );
@@ -642,7 +645,10 @@ async fn a_second_entry_joins_the_wake_that_runs_and_both_are_typed_in_accept_or
     assert!(
         matches!(
             delivery,
-            ReportDelivery::Parent(DirectiveOutcome::WaitingForWake { position: 2 })
+            ReportDelivery::Parent(SentReport {
+                outcome: DirectiveOutcome::WaitingForWake { position: 2 },
+                has_replaced: false
+            })
         ),
         "{delivery:?}"
     );
