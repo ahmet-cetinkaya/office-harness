@@ -526,3 +526,18 @@ fn a_waiting_upgrade_is_found_also_in_the_old_place() {
     migrate_all(&mut connection, &LEDGERS).expect("upgraded");
     assert!(!upgrade_waits(&config).expect("current"));
 }
+
+/// The move of the private files can end after the database and before the log.
+#[test]
+fn a_waiting_upgrade_is_found_also_after_half_a_move() {
+    let root = tempfile::tempdir().expect("root");
+    let config = Config::at(root.path().join("office"));
+    private_fs::create_private_dir_all(&config.private_folder_path()).expect("folder");
+    let mut connection = open_database(&config.database_path()).expect("database");
+    let mut older = LEDGERS;
+    older[0].scripts = &older[0].scripts[..1];
+    migrate_all(&mut connection, &older).expect("an older office");
+    fs::write(config.data_folder.join("server.log"), "").expect("a log that did not move");
+
+    assert!(upgrade_waits(&config).expect("older"));
+}

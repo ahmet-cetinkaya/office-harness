@@ -45,12 +45,17 @@ pub fn look_at_office(
 
 /// True while the office of `config` needs a change of its structure before
 /// this version can serve it. It also finds an office whose private files did
-/// not move yet. It changes no record.
+/// not move yet, or not all of them. It changes no record.
 ///
 /// # Errors
 /// The database cannot be read, or a newer version made it.
 pub fn upgrade_waits(config: &Config) -> Result<bool, StartupError> {
-    let database = config.with_layout_of_unmoved_files().database_path();
+    let old_place = config.with_layout_of_unmoved_files().database_path();
+    let database = if old_place.try_exists()? {
+        old_place
+    } else {
+        Config::at(config.data_folder.clone()).database_path()
+    };
     if !database.try_exists()? {
         return Ok(false);
     }
