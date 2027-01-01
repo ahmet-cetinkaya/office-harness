@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Trial only, not for main: the install command of the guide on a clean machine.
+name: nix-trial
+on:
+  push:
+    branches: [trial/nix-clean-machine]
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Install the package in a container with an empty profile
+        run: |
+          docker run --rm nixos/nix:latest sh -ec '
+            export NIX_CONFIG="experimental-features = nix-command flakes"
+            nix --version
+            nix build -L --no-link --print-out-paths "github:ahmet-cetinkaya/office-harness/6ea29174cf1f20c24324590e635a6bf9b158888c#office-harness.nodeModules" 2>&1 | tail -5
+            nix profile install -L "github:ahmet-cetinkaya/office-harness/6ea29174cf1f20c24324590e635a6bf9b158888c" 2>&1 | tail -15
+            nix profile list
+            ls -l "$HOME/.nix-profile/bin/" | grep office-harness
+          '
