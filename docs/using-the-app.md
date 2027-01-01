@@ -194,11 +194,21 @@ Each team and each project has a memory: short notes that agents and you leave f
 - **What waits for you.** A lead and a member write to their own team at once. Every other write of an agent waits: open the entry and choose "Approve", "Edit then approve", or "Reject". A change of an entry that you wrote, approved, or pinned waits too. No agent removes an entry; it can only propose it.
 - **What is new.** The tree marks a team or a project whose memory has a new, changed, or waiting entry. The mark of new and changed entries goes when you open the tab.
 - **Your own changes.** "Add entry", "Edit", "Archive", and "Restore" work at once. "Delete permanently" cannot be undone. "Confirm" says that an entry is still right.
-- **Pin.** The titles of pinned entries are in the briefing of each agent that can read the memory. A running agent gets a new pin at its next start.
+- **Pin.** The briefing of an agent lists the titles of the pinned entries that it can read, as many as fit. A running agent gets a new pin at its next start.
 - **Undo an agent** (under "More"). Pick an agent and a time. The list shows first what the undo does: entries that the agent added are archived, entries that it changed get their earlier text back, and its proposals are rejected. An entry that somebody else changed later stays.
 - **Export to a folder** (under "More"). The app writes one Markdown file for each active entry into a new folder. A saved secret stands in it as `[secret]`.
+- **Links.** Write the title of another entry in double brackets, such as `[[The test server uses port 4100]]`, and it becomes a link. A link in a team finds the entries of the team and of its project. In the Memory view, an open entry lists them under "Links to" and "Linked from". A title that no entry has stays plain text.
 
 A memory holds at most 200 active entries.
+
+**The Memory view.** Choose "Memory" in the navigation to see the memories of all projects and teams that are not archived in one place. The number in that row says how many proposals wait for you.
+
+- **Graph or list.** The graph has one hub for each project and team, one dot for each entry, and one line for each link. The shape of a dot tells the kind of the entry, a larger dot is pinned, and a dashed one waits for you. The list has the same entries as rows. A small window shows the list first.
+- **Find.** One search and the filters work on the graph and the list together. Choose one memory to get all that its Memory tab offers.
+- **Move.** Drag a dot, and the others make room. Drag the ground to move the graph, and zoom with the wheel or the buttons. With the keyboard, use the arrow keys, `+`, `-`, and `0` to show all.
+- **Graph settings.** "Push" sets how strongly the points push each other away, "Pull" how strongly a line pulls, and "Distance" how long a line is. "Reset" brings the first values back. This window keeps your values.
+
+**Search by meaning.** In Settings, the card "Search by meaning" lets your agents also find an entry that says the same in other words. It is off until you set it up with a model program that you run, such as Ollama or LM Studio. Your own search still finds by words. Read first [what goes where](operations.md#search-by-meaning). Then choose "Set up", say where the model runs, pick a model, and choose "Switch on". The office asks the model program first, which can take up to about half a minute, and the dialog stays open until the answer is there. The card then shows how far the preparing is. "Cancel" in the dialog ends a running switch on and leaves the setting as it was. "Change" opens the dialog again, with "Switch off" in it.
 
 **Checks.** The part "Checks" at the end of the tab helps you to keep the memory right.
 
@@ -208,15 +218,15 @@ A memory holds at most 200 active entries.
 
 ## Needs you
 
-The "Needs you" view lists the agents that wait for you. The navigation also shows a short list of them. An agent gets one item when it asks for input (it was quiet for the quiet period), asks a question on its screen ("asks permission"), rings the terminal bell, fails, exits, is put on hold by the office after it hit a limit, or sends you a report. Each item shows the agent's name, its project, what the office saw, and how long the agent has waited, as text. A deleted agent, an agent that starts working again, and an agent that you stop have no item.
+The "Needs you" view lists the agents that wait for you. The navigation also shows a short list of them. An agent gets one item when it asks for input (it was quiet for the quiet period), asks a question on its screen ("asks permission"), rings the terminal bell, fails, exits, is put on hold by the office after it hit a limit, or sends you a report. Each item shows the agent's name, its project, what the office saw, and how long the agent has waited, as text. A deleted agent and an agent that you stop have no item. An agent that starts working again has none either, unless it sent you a report.
 
 The items are in groups: failed agents first, then agents that wait for input, ring the bell, or were held by the office, then exited agents. Inside a group the longest wait comes first. The number of items shows next to "Needs you" in the navigation, in the status bar, and in the office building. The server keeps the items, so events that happened while the app was closed show when it opens.
 
-Press `Ctrl+Shift+J` (`Cmd+J` on macOS) to open the terminal of the agent at the top of the list, with keyboard focus, from any view of the window, from a focused terminal, or from the Office building view. The item leaves the list. Press the key again for the next agent. When the list is empty the view stays and the app says "No agent needs you". An exited agent that you will not restart can leave the list with its "Dismiss" button, which changes nothing else. Opening an agent's terminal by any route also removes its item. In the Office view, the "Next waiting" button, or the key `N` on a desk, moves keyboard focus to the desk of the next agent that needs you. It opens nothing and removes no item.
+Press `Ctrl+Shift+J` (`Cmd+J` on macOS) to open the terminal of the agent at the top of the list, with keyboard focus, from any view of the window, from a focused terminal, or from the Office building view. The item leaves the list, unless it holds a question that the agent sent you. Press the key again for the next agent. When the list is empty the view stays and the app says "No agent needs you". An exited agent that you will not restart can leave the list with its "Dismiss" button, which changes nothing else. Opening an agent by any other route also removes its item, except a request that waits for your Accept or Decline, and a report or a question as the text below says. In the Office view, the "Next waiting" button, or the key `N` on a desk, moves keyboard focus to the desk of the next agent that needs you. It opens nothing and removes no item.
 
 If two shortcuts have the same keys (a stored setting can hold that), the shortcut higher in the table keeps them and the other has none. When the jump loses its keys this way, the Needs you section says which shortcut has them. Change one of them in Settings, under Shortcuts.
 
-A report from an agent shows its kind and text on the item; a long text shows its first three lines and a "Show the whole report" button. The item stays when the agent works again, and leaves when you open its terminal or dismiss it. Answer the agent from the item (see below) or in its terminal.
+A report from an agent shows its kind and text on the item; a long text shows its first three lines and a "Show the whole report" button. The item stays when the agent works again. A report that is no question leaves when you open the agent or dismiss the item; "Open terminal" in the detail of the item and the Terminal tab of the agent leave it there. A question stays until you answer it, send the agent a message in its terminal, or dismiss the item. A newer report of the agent takes its place, and it goes when you stop, archive, or delete the agent. Answer the agent from the item (see below) or in its terminal.
 
 ### Answer from an item
 

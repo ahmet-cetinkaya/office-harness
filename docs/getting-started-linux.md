@@ -13,62 +13,71 @@ Choose the way for your system.
 
 ### A. NixOS
 
-The repository flake has a development shell, not a package. So on NixOS you build the app once with that shell and copy the two programs to a folder of your own. You need nix with flakes enabled. Building takes some minutes.
+The repository is a flake with a package for `x86_64-linux`. You need nix with flakes enabled. Nix builds the app from source, which can take more than ten minutes the first time and needs no other tool. The app and its libraries take about 1 GB. On another Linux with nix, the window can stay without graphics, because the package uses the graphics drivers of NixOS. Use the `.deb` or the AppImage there.
 
-1. Get the code and build it:
+To try the app without installing it, run `nix run github:ahmet-cetinkaya/office-harness/v0.1.0`. This uses your real data folder and registers the server at login, as an installed app does.
 
-   ```sh
-   git clone https://github.com/ahmet-cetinkaya/office-harness.git ~/src/office-harness
-   cd ~/src/office-harness
-   mkdir -p ~/.local/state/office-harness
-   nix develop --profile ~/.local/state/office-harness/build-shell \
-     -c bash -c "bun install --frozen-lockfile && cd src/apps/desktop && bun run tauri build --no-bundle"
-   ```
+**With a profile.** This is the shortest way:
 
-   The programs link the GTK and WebKit libraries of the shell. `--profile` keeps that shell as a garbage collector root, so `nix-collect-garbage` does not remove the libraries that the app needs. Keep the `build-shell` link.
+```sh
+nix profile install github:ahmet-cetinkaya/office-harness/v0.1.0
+```
 
-2. Copy the two programs into one folder. The app finds the server program next to itself.
+**In your NixOS configuration.** Add the input and the package to your `flake.nix`:
 
-   ```sh
-   mkdir -p ~/.local/opt/office-harness
-   install -m 755 target/release/office-harness-desktop target/release/office-harnessd \
-     ~/.local/opt/office-harness/
-   ```
+```nix
+{
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.office-harness.url = "github:ahmet-cetinkaya/office-harness/v0.1.0";
 
-   If you set `CARGO_TARGET_DIR`, the programs are in `$CARGO_TARGET_DIR/release/` instead of `target/release/`.
+  outputs = { nixpkgs, office-harness, ... }: {
+    nixosConfigurations.my-computer = nixpkgs.lib.nixosSystem {
+      modules = [
+        ./configuration.nix
+        { environment.systemPackages = [ office-harness.packages.x86_64-linux.default ]; }
+      ];
+    };
+  };
+}
+```
 
-3. Add the app to your application menu:
+**With Home Manager.** Add the same input, and put the package into `home.packages`:
 
-   ```sh
-   mkdir -p ~/.local/share/applications
-   cat > ~/.local/share/applications/office-harness.desktop <<EOF
-   [Desktop Entry]
-   Type=Application
-   Name=office-harness
-   Exec=$HOME/.local/opt/office-harness/office-harness-desktop
-   StartupWMClass=office-harness
-   Terminal=false
-   EOF
-   ```
+```nix
+{ home.packages = [ office-harness.packages.x86_64-linux.default ]; }
+```
 
-4. Start "office-harness" from the menu, or run `~/.local/opt/office-harness/office-harness-desktop`.
+Do not set `inputs.office-harness.inputs.nixpkgs.follows`: the package was tried only with the nixpkgs version of its own lock file.
 
-To update later:
+Then start "office-harness" from the application menu, or run `office-harness-desktop`. The menu of some desktops shows a new app only after you log in again.
 
-1. Stop your agents, and copy `~/.local/share/office-harness/private/office.db` to a safe place. The database upgrade cannot be undone.
-2. Run `git pull` in `~/src/office-harness`, then steps 1 and 2 again.
-3. Open the app. If it shows "The server has another version", choose "Restart server" and confirm.
+To update:
 
-Notes for NixOS:
+1. Close the app, stop the server, and copy the office: follow [Copy the office before an update](operations.md#copy-the-office-before-an-update). The database upgrade cannot be undone.
+2. With a profile, run `nix profile remove office-harness`, then the install command with the new version. In a configuration, change the version in the input and rebuild.
+3. Open the app, and choose "Start server".
 
-- Do not build an AppImage on NixOS. The AppImage tool (`linuxdeploy`) does not run there, and the build fails at the bundle step. The CI installers (deb and AppImage) expect the libraries of other distributions.
-- The folder picker of the app needs the GTK settings schemas. A NixOS desktop with GNOME or another GTK desktop has them. Without them, type the folder path instead.
+The server that starts at login is a copy in `~/.local/share/office-harness/bin`. It needs libraries of the package that it came from, so the app keeps that package with the link `~/.local/state/office-harness/nix-package`. Therefore `nix-collect-garbage` cannot break the start at login. Each start of the app moves the copy and the link to the installed version.
+
+To remove the app, close it and run these commands. The second one stops the server and your agents. In a configuration, take the package out and rebuild instead of the last command. Your data folder stays.
+
+```sh
+office-harnessd unregister
+pkill -x office-harnessd
+rm ~/.local/state/office-harness/nix-package
+nix profile remove office-harness
+```
+
+If you built the app by hand before, into `~/.local/opt/office-harness`: install the package, then delete that folder, `~/.local/share/applications/office-harness.desktop` (it hides the menu entry of the package), and `~/.local/state/office-harness/build-shell`. Your office stays, because both use the same data folder.
+
+Do not build an AppImage on NixOS: the AppImage tool (`linuxdeploy`) does not run there. The installers of a release (deb and AppImage) expect the libraries of other distributions.
 
 ### B. Debian, Ubuntu, and other apt systems
 
-1. Open the Actions tab of the repository on GitHub and run the `release` workflow.
-2. When the run ends, download the artifact `installers-ubuntu-latest` and unzip it.
-3. Install the package:
+The package needs glibc 2.39 or later, for example Ubuntu 24.04. `ldd --version` shows your version. On an older system `apt` can install the package, but the app does not start; build from source there (see [Install](install.md#build-the-linux-installers-yourself)).
+
+1. Download the `.deb` file from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases).
+2. Install the package:
 
    ```sh
    sudo apt install ./office-harness_0.1.0_amd64.deb
@@ -78,7 +87,9 @@ The package puts `office-harness-desktop` and `office-harnessd` in `/usr/bin` an
 
 ### C. Other distributions (AppImage)
 
-1. Get the `installers-ubuntu-latest` artifact as in B.
+The AppImage needs glibc 2.39 or later, for example Ubuntu 24.04. `ldd --version` shows your version. On an older system, build from source (see [Install](install.md#build-the-linux-installers-yourself)).
+
+1. Download the `.AppImage` file from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases).
 2. Make the AppImage executable and start it:
 
    ```sh
@@ -96,7 +107,7 @@ Install and sign in to each CLI that you want to run as an agent, in your own te
 2. Choose "Start server". The app connects and shows the setup of a new office.
 3. Follow the setup: check your CLI, create the CEO, and, if you want, add a project and a team and pick the look of the app. "Skip setup" closes it. You find it again in the "Setup guide" card of the "Agents" group in "Settings". See [Set up a new office](using-the-app.md#set-up-a-new-office).
 
-The first start also registers the server to start when you log in (a systemd user unit, or an XDG autostart entry). To check it, run `office-harnessd status` (on NixOS, `~/.local/opt/office-harness/office-harnessd status`).
+The first start also registers the server to start when you log in (a systemd user unit, or an XDG autostart entry). To check it, run `office-harnessd status`.
 
 The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME/office-harness`).
 
@@ -109,6 +120,8 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 5. Choose "Create agent".
 6. Select the agent, open its Details tab, and choose "Start agent".
 7. Open the Terminal tab and type into the CLI. Press `Alt+0` to move focus back to the app.
+
+Claude Code asks two questions of its own: whether you trust a new folder (choose "Yes, I trust this folder"; the first answer ends the session), and whether the agent may call the office (choose "Yes, and don't ask again"; the agent then sends every request of its role without a question). See [Questions of Claude Code](supported-clis.md#questions-of-claude-code).
 
 ## 5. Make a team (optional)
 
@@ -132,6 +145,6 @@ The office keeps its data in `~/.local/share/office-harness` (or `$XDG_DATA_HOME
 
 - **"The office server is not running".** Choose "Start server". If it does not start, read the last lines of `~/.local/share/office-harness/private/server.log`.
 - **"The server has another version".** This happens after you install a new version while the old server runs. Choose "Restart server" and confirm. This stops the running agents.
-- **Before you install a new version,** copy `~/.local/share/office-harness/private/office.db`. The database upgrade cannot be undone.
+- **Before you install a new version,** stop the server and copy the office. The database upgrade cannot be undone. See [Copy the office before an update](operations.md#copy-the-office-before-an-update).
 
 For more, see [Troubleshooting](operations.md#troubleshooting).
