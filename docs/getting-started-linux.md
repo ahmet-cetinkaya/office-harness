@@ -58,7 +58,7 @@ To update:
 
 The database upgrade cannot be undone. The server copies the office before it, and you can go back with that copy: see [Copy the office before an update](operations.md#copy-the-office-before-an-update).
 
-The server that starts at login is a copy in `~/.local/share/office-harness/bin`. It needs libraries of the package that it came from, so the app keeps that package with the link `~/.local/state/office-harness/nix-package`. Therefore `nix-collect-garbage` cannot break the start at login. Each start of the app moves the copy and the link to the installed version.
+The server that starts at login is a copy in `~/.local/share/office-harness/bin`. It needs libraries of the package that it came from, so the app keeps that package with the link `~/.local/state/office-harness/nix-package`. Therefore `nix-collect-garbage` cannot break the start at login. Each start of the app moves the link to the installed version, and the copy too once the upgrade of the office is done.
 
 To remove the app, close it and run these commands. The second one stops the server and your agents. In a configuration, take the package out and rebuild instead of the last command. Your data folder stays.
 
