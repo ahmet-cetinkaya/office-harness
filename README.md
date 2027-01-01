@@ -23,11 +23,12 @@
 
 ## Features
 
-- **An office for your agents.** Every agent sits at a desk in an isometric office, one floor for each team, with its status on a plate.
+- **An office for your agents.** Every agent sits at a desk in an isometric office, one floor for each team, with its status on a plate. The teams of one project stand together under its name.
 - **Live terminals.** A background server runs each CLI in its own terminal and keeps it running while the app is closed. Attach to any agent and type as in a normal terminal.
 - **Needs you.** One list of the agents that wait for input, ask for permission, ring the bell, fail, or send you a report, with a shortcut to the next one.
 - **An organization.** A CEO, projects, teams, leads, and members. Agents send directives and reports to each other through the office.
 - **A task board** for you and for your lead agents, with comments and attached files on each card, and a task line on each agent.
+- **A memory** for each team and project: short notes that agents and you leave for the agents that come later. What an agent writes outside its own team waits for your approval. A network graph shows all entries and the links between them.
 - **Safety controls.** Hold the whole office or one agent, rate limits for each agent, Git worktree isolation, and encrypted secrets that you grant to single agents.
 - **More:** templates, temporary agents, schedules, idle sleep and wake, and resume after a crash.
 - **Local only.** The server runs on your machine, accepts only local clients that have the office token, and sends no office data to any outside service, unless you switch on search by meaning and give it the address of another computer.
@@ -60,14 +61,14 @@
 
 ## Install
 
-There is no release yet. To get an installer for your OS, run the `release` workflow in the Actions tab and download the installers from its artifacts, or build them from source as [Install](docs/install.md) shows.
+Download the installer for your OS from the [Releases page](https://github.com/ahmet-cetinkaya/office-harness/releases), or build it from source as [Install](docs/install.md) shows.
 
-| OS      | Installer               | Install                                             |
-| ------- | ----------------------- | --------------------------------------------------- |
-| Linux   | `.deb` package          | `sudo apt install ./<file>.deb`                     |
-| Linux   | `.AppImage` file        | `chmod +x <file>.AppImage`, then start the file     |
-| macOS   | `.dmg` image            | Open it and move the app to the Applications folder |
-| Windows | `.exe` installer (NSIS) | Start the `.exe`                                    |
+| OS      | Installer               | Install                                                                 |
+| ------- | ----------------------- | ----------------------------------------------------------------------- |
+| Linux   | `.deb` package          | `sudo apt install ./<file>.deb`                                         |
+| Linux   | `.AppImage` file        | `chmod +x <file>.AppImage`, then start the file                         |
+| macOS   | `.dmg` image            | Apple silicon only. Open it and move the app to the Applications folder |
+| Windows | `.exe` installer (NSIS) | Start the `.exe`                                                        |
 
 The installers are not signed. macOS can refuse to open the app: open System Settings, go to Privacy & Security, and choose the option to open the app anyway. Windows SmartScreen can show "Windows protected your PC": choose "More info", then "Run anyway". The macOS installer has not been tested by hand yet, and the Windows installer only once, in a virtual machine with an earlier build.
 

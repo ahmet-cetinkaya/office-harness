@@ -1,5 +1,7 @@
 # Four-CLI task run (AC-01, 0001 SC-002)
 
+**2026-12-29:** findings 1 and 2 are repaired since this run (#296, #299). The run was not repeated. The report below is unchanged.
+
 | Field | Value |
 | --- | --- |
 | Date | 2026-12-15 |

@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.9 |
-| Date | 2026-12-06 |
-| Status | The MVP specs 0001, 0002, 0003, and 0005 are shipped and archived. The section 9 acceptance is not met yet: on Linux 25 of 29 success criteria pass and 4 have no evidence, and no macOS or Windows hands-on run exists. See [mvp-readiness.md](mvp-readiness.md). |
+| Version | 0.10 |
+| Date | 2026-12-30 |
+| Status | The MVP specs 0001, 0002, 0003, and 0005 are shipped and archived. The section 9 acceptance is not met yet: on Linux 25 of 29 success criteria pass and 4 have no evidence (one of them is the task in four CLIs: both faults that its run of 2026-12-15 found are repaired, and the full run was not repeated); on Windows a hands-on run exists (2026-12-16, a virtual machine), in which the server started too late after the login; on macOS no hands-on run exists. See [mvp-readiness.md](mvp-readiness.md). |
 | First user | The owner, a developer who runs many AI agent CLIs |
 | First goal | Run, watch, and steer every agent of the owner from one window, on his own machines |
 | Long-term possibility | An open-source tool for other developers who run many agents |
@@ -253,7 +253,7 @@ Approving this PRD does not start development. Each change starts when its spec 
 
 - A fork of another agent office app.
 - A new coding agent, or changes to how a CLI works inside.
-- Features that the owner did not ask for: voice input, screen sharing, and project boards on walls.
+- Features that the owner did not ask for: voice input and screen sharing.
 - A hosted service run by anyone other than the user.
 
 ## 13. Version history
@@ -268,4 +268,5 @@ Approving this PRD does not start development. Each change starts when its spec 
 | 0.6 | 2026-12-06 | Status: specs 0001, 0002, 0003, and 0005 are shipped and archived. The MVP readiness report, [mvp-readiness.md](mvp-readiness.md), records the evidence for section 9. |
 | 0.7 | 2026-12-06 | Statuses: `asleep` added. Section 4.3 lists the capabilities shipped after the first specs. Section 5 and the data concepts describe the window of 0031 and the later features. |
 | 0.8 | 2026-12-11 | NFR-02 and D-13: the About view may check GitHub for a newer release while it is open (spec 0042). |
-| 0.9 | 2026-12-30 | R4 and NFR-02: search by meaning, off by default, can send memory entries to a model program that the person names (spec 0120). |
+| 0.9 | 2026-12-29 | Section 12: boards on the walls are no longer a non-goal. The Office view shows the tasks of each team on a cork board (spec 0115). The status names the Windows hands-on run of 2026-12-16. |
+| 0.10 | 2026-12-30 | R4 and NFR-02: search by meaning, off by default, can send memory entries to a model program that the person names (spec 0120). |
