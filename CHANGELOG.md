@@ -98,6 +98,7 @@ This is the first release. office-harness is a self-hosted control room for AI a
 - A report button on each error. It shows you the text of a GitHub issue first, and nothing is sent until you choose.
 - A "Support the project" link, which opens https://ahmetcetinkaya.me/donate/ in your browser.
 - Linux installers (`.deb` and AppImage, for glibc 2.39 or later), a macOS image for Apple silicon, and a Windows installer, with the licenses of the third-party packages in the `THIRD_PARTY_LICENSES` file.
+- A nix flake package for NixOS on x86-64, built from source.
 - From the AppImage, links, PDF files, and the code editor open in the programs of your system.
 
 ### Known limits
