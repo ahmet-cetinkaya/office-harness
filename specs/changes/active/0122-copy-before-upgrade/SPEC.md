@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: small
 capability: server-and-terminal
 supersedes:
-approved_by:
-approved_at:
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2027-01-01
 ---
 
 # 0122: Save a copy of the office before an upgrade changes it
