@@ -14,6 +14,7 @@ const VERSION: &str = "1.2.3";
 struct FakeLoginItem {
     enabled_program: RefCell<Option<PathBuf>>,
     enable_calls: Cell<u32>,
+    refresh_calls: Cell<u32>,
     refuses: Cell<bool>,
 }
 
@@ -24,6 +25,11 @@ impl LoginItem for FakeLoginItem {
         }
         self.enable_calls.set(self.enable_calls.get() + 1);
         *self.enabled_program.borrow_mut() = Some(program.to_path_buf());
+        Ok(())
+    }
+
+    fn refresh(&self) -> Result<(), LoginItemError> {
+        self.refresh_calls.set(self.refresh_calls.get() + 1);
         Ok(())
     }
 
@@ -305,6 +311,7 @@ fn a_newer_build_of_the_same_version_replaces_the_copy() {
     assert_eq!(outcome, AppStartOutcome::Replaced(installed.clone()));
     assert_eq!(fs::read(&installed).expect("copy"), b"newer build");
     assert_eq!(login_item.enable_calls.get(), 1);
+    assert_eq!(login_item.refresh_calls.get(), 1, "the rule beside it");
     #[cfg(unix)]
     assert_eq!(
         io::read_to_string(older_copy).expect("the open old copy"),
@@ -391,4 +398,56 @@ fn a_program_that_is_the_start_of_another_is_not_the_same() {
     .expect("compare");
 
     assert!(!same);
+}
+
+/// 0122: after a failed upgrade the person goes back to the version before,
+/// and the login item must still start that one.
+#[test]
+fn nothing_is_registered_while_the_office_waits_for_its_upgrade() {
+    let data = TempDir::new().expect("data folder");
+    let source = TempDir::new().expect("source folder");
+    let login_item = FakeLoginItem::default();
+    let older = LoginStart::new(data.path(), "1.2.2", &login_item);
+    older
+        .register_at_app_start(&running_program(&source, b"older version"))
+        .expect("the version before");
+    let newer = LoginStart::new(data.path(), VERSION, &login_item).with_upgrade_waiting(true);
+    let program = running_program(&source, b"newer version");
+
+    let at_app_start = newer.register_at_app_start(&program).expect("app start");
+    let by_the_person = newer.register(&program);
+
+    assert_eq!(at_app_start, AppStartOutcome::UpgradeWaits);
+    assert!(matches!(by_the_person, Err(CliError::UpgradeWaits)));
+    assert!(!newer.installed_program().exists());
+    assert_eq!(
+        *login_item.enabled_program.borrow(),
+        Some(older.installed_program())
+    );
+    assert_eq!(login_item.refresh_calls.get(), 0);
+
+    let after = newer
+        .with_upgrade_waiting(false)
+        .register_at_app_start(&program)
+        .expect("after the upgrade");
+    assert!(matches!(after, AppStartOutcome::Registered(_)));
+}
+
+#[test]
+fn a_waiting_upgrade_also_keeps_the_copy_of_the_same_version() {
+    let data = TempDir::new().expect("data folder");
+    let source = TempDir::new().expect("source folder");
+    let login_item = FakeLoginItem::default();
+    let login_start = LoginStart::new(data.path(), VERSION, &login_item);
+    login_start
+        .register_at_app_start(&running_program(&source, b"older build"))
+        .expect("first app start");
+
+    let waiting = login_start.with_upgrade_waiting(true);
+    waiting
+        .register_at_app_start(&running_program(&source, b"newer build"))
+        .expect("app start of a newer build");
+
+    let copy = fs::read(waiting.installed_program()).expect("copy");
+    assert_eq!(copy, b"older build");
 }

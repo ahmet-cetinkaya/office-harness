@@ -26,6 +26,8 @@ pub enum AppStartOutcome {
     Replaced(PathBuf),
     /// The copy has the same bytes, or login start is off.
     Unchanged,
+    /// The office is not upgraded to this version yet, so nothing was done.
+    UpgradeWaits,
 }
 
 /// Starts a stable copy of the server at login. The copy exists because the
@@ -35,6 +37,7 @@ pub struct LoginStart<'a> {
     data_folder: &'a Path,
     version: &'a str,
     login_item: &'a dyn LoginItem,
+    is_upgrade_waiting: bool,
 }
 
 impl<'a> LoginStart<'a> {
@@ -44,7 +47,17 @@ impl<'a> LoginStart<'a> {
             data_folder,
             version,
             login_item,
+            is_upgrade_waiting: false,
         }
+    }
+
+    /// While the office has to be upgraded to this version, the login item
+    /// stays as it is: after a failed upgrade the person goes back to the
+    /// version before, which does not take the login item back (0122).
+    #[must_use]
+    pub const fn with_upgrade_waiting(mut self, is_waiting: bool) -> Self {
+        self.is_upgrade_waiting = is_waiting;
+        self
     }
 
     /// Where the copy of this version lives.
@@ -60,8 +73,12 @@ impl<'a> LoginStart<'a> {
     /// any number of times with the same result.
     ///
     /// # Errors
-    /// The copy cannot be written, or the operating system refuses the entry.
+    /// The copy cannot be written, the operating system refuses the entry, or
+    /// the office is not upgraded to this version yet.
     pub fn register(&self, running_program: &Path) -> Result<PathBuf, CliError> {
+        if self.is_upgrade_waiting {
+            return Err(CliError::UpgradeWaits);
+        }
         self.files(remove_if_present(&self.turned_off_marker()))?;
         self.install(running_program)
     }
@@ -69,7 +86,8 @@ impl<'a> LoginStart<'a> {
     /// Registers as `register` does on the first start of the app and on the
     /// first start of a new version, which is when this version has no copy
     /// yet (plan D13). When the copy exists with other bytes, a newer build of
-    /// this version replaces it, and the login item stays as it is (0048).
+    /// this version replaces it, and the login item stays as it is (0048); only
+    /// the restart rule beside it is written again (0122).
     /// Nothing changes when the copy has the same bytes or the user turned
     /// login start off with `unregister`.
     ///
@@ -79,6 +97,9 @@ impl<'a> LoginStart<'a> {
         &self,
         running_program: &Path,
     ) -> Result<AppStartOutcome, CliError> {
+        if self.is_upgrade_waiting {
+            return Ok(AppStartOutcome::UpgradeWaits);
+        }
         if path_exists(self.turned_off_marker())? {
             return Ok(AppStartOutcome::Unchanged);
         }
@@ -88,6 +109,7 @@ impl<'a> LoginStart<'a> {
                 .map(AppStartOutcome::Registered);
         }
         if self.copy(running_program)? {
+            self.login_item.refresh()?;
             return Ok(AppStartOutcome::Replaced(self.installed_program()));
         }
         Ok(AppStartOutcome::Unchanged)

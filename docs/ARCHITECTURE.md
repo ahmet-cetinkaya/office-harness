@@ -308,7 +308,7 @@ async fn run() -> Result<(), StartupError> {
 
 1. Load the configuration and the data folder.
 2. Take the single-instance lock. A second server exits with a clear message.
-3. Run each module's migrations, every module on its own ledger.
+3. Upgrade the database (`upgrade_office`, 0122): compare every ledger with the scripts of this version, and refuse a newer one before any write. When an existing office is behind, save a copy in `private/upgrade-copies` and check it. Then run the missing scripts of all modules in one transaction. A failed copy ends the server with the exit code 76 and a failed change with 77, and both leave the database as it was. The systemd rule does not start the server again after these codes.
 4. Mark the agents of an unclean stop as `interrupted` (0001/FR-004).
 5. Build the infrastructure adapters, the office token, and the terminal runtime.
 6. Build the use-case services with the ports injected (the bridges included).
@@ -551,6 +551,7 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 ├── worktrees/               # own git worktrees of agents (agent)
 └── private/                 # hidden from agent sessions where the system allows it (0080)
     ├── office.db            # SQLite, WAL mode
+    ├── upgrade-copies/      # checked copies of office.db from before an upgrade: the last two, and one of a failed try
     ├── token                # office token (access)
     ├── server.log           # the server log
     ├── secrets.key          # store key file, only where the OS keyring is not used (secret)
@@ -561,9 +562,11 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 
 - **One database file, one owner per table.** Each module's tables carry its prefix: `agent_`, `audit_`, `hierarchy_`, `notification_`, `schedule_`, `secret_`, `template_`, `board_`, `memory_`. Each module has its own migration ledger table (`<module>_schema_version`; the board's is `board_schema_version`, and its one table is `board_cards`; script 0002 adds the project, the assignee, the changer, and the revision) and its own forward-only migrations, so modules stay independent. SQLite has no schemas, so this replaces the per-module schema that a server database would use. A bridge never joins tables of two modules.
 - **Writes run in one transaction per command.** A full disk produces a `storage.error` event, and the agents keep running.
+- **An upgrade is one transaction (0122).** All scripts of a server start, of every module, are made together or not at all. So a script must not hold a transaction of its own or a statement that SQLite refuses inside one.
 - **An office import is one transaction (ADR 0001).** The backup bridge holds the one connection lock and writes the tables of every module in one transaction, through the `backup_store.rs` of each module, so the import completes or leaves the office as it was.
 - **Backup and removal:**
   - Use "Export office" in Settings to back up the office to one file while it runs, and "Import office" to bring that file into an empty office (0061). The file holds no secret, no store key, no token, and no environment value.
+  - The server copies the database before an upgrade (0122), for the way back to the previous version. The steps are in [Copy the office before an update](operations.md#copy-the-office-before-an-update).
   - Or stop the server, then copy the data folder to back it up.
   - `office-harnessd unregister` removes the login item.
   - Deleting the data folder removes all office state.

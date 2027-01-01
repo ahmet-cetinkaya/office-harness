@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use private_fs::replace_private_file;
 
-use super::StartupError;
+use super::{StartupError, UPGRADE_COPIES_FOLDER};
 use crate::config::{
     Config, DATABASE_FILE, DOCUMENTS_FOLDER, Layout, OUTPUT_FOLDER, PRIVATE_ENTRIES,
 };
@@ -25,6 +25,9 @@ store key, the log, and the session output) moved into the folder named private 
 this file.\n";
 const DATABASE_SIDE_SUFFIXES: [&str; 2] = ["-wal", "-shm"];
 const UPDATE_SUFFIX: &str = ".new";
+/// The copies of the server, and the two folders that the guide for a copy by
+/// hand makes (0122). They never move.
+const COPY_FOLDERS: [&str; 3] = [UPGRADE_COPIES_FOLDER, "before-update", "after-update"];
 
 /// What the move did at this start.
 #[derive(Debug, PartialEq, Eq)]
@@ -190,7 +193,8 @@ fn is_office_entry(name: &OsString) -> bool {
         return false;
     };
     let base = name.strip_suffix(UPDATE_SUFFIX).unwrap_or(name);
-    PRIVATE_ENTRIES.contains(&base)
+    COPY_FOLDERS.contains(&name)
+        || PRIVATE_ENTRIES.contains(&base)
         || DATABASE_SIDE_SUFFIXES
             .iter()
             .any(|suffix| base.strip_suffix(suffix) == Some(DATABASE_FILE))

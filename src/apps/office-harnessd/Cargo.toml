@@ -59,7 +59,7 @@ jiff.workspace = true
 kernel = { path = "../../kernel" }
 private-fs = { path = "../../shared/private-fs" }
 console-control = { path = "../../shared/console-control" }
-rusqlite.workspace = true
+rusqlite = { workspace = true, features = ["backup"] }
 serde.workspace = true
 # The journal's cap names an over-long directive text by its hash.
 sha2.workspace = true

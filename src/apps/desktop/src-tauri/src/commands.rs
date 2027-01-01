@@ -8,8 +8,8 @@
 #![allow(clippy::needless_pass_by_value)]
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
@@ -17,6 +17,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+use wire::{OFFICE_NOT_COPIED_EXIT_CODE, OFFICE_NOT_UPGRADED_EXIT_CODE};
 
 use crate::api_error::{
     APP_ICON_FAILED, ATTACHMENT_COPY_FAILED, ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED,
@@ -34,7 +35,7 @@ use crate::memory_export;
 use crate::office_files;
 use crate::office_transfer;
 use crate::repository_links;
-use crate::server_process::{self, LoginStartError};
+use crate::server_process::{self, LoginStartError, ServerExit};
 use crate::system_info;
 use crate::system_programs;
 use crate::template_files;
@@ -49,6 +50,9 @@ const START_WAIT: Duration = Duration::from_secs(90);
 
 /// How often the wait looks at whether the server process has exited.
 const START_POLL: Duration = Duration::from_millis(500);
+
+const OFFICE_NOT_COPIED: &str = "This version must upgrade your office, and it could not make a copy first. Nothing was changed. The version that you used before can still open your office.";
+const OFFICE_NOT_UPGRADED: &str = "The upgrade of your office failed. Nothing was changed. The version that you used before can still open your office.";
 
 /// The window title without a count; it is the one in `tauri.conf.json`.
 const APP_TITLE: &str = "office-harness";
@@ -127,13 +131,47 @@ pub async fn start_server(connection: State<'_, Connection>) -> Result<(), ApiEr
         .map_err(start_failed)?
         .map_err(start_failed)?;
     connection.retry_now();
+    tauri::async_runtime::spawn(run_once_served(
+        connection.inner().clone(),
+        Arc::clone(&server_exit),
+        server_process::refresh_login_start_quietly,
+    ));
     if wait_while_server_runs(&connection, &server_exit, START_WAIT).await {
         return Ok(());
     }
-    Err(ApiError::new(
-        START_TIMEOUT,
-        "The server started but did not answer in time. Its log file in the office data folder says why.",
-    ))
+    Err(unanswered_start(server_exit.get().copied().flatten()))
+}
+
+/// Runs `work` when the started server serves the office, however long its
+/// upgrade takes, and never when the start failed. The login item takes a new
+/// version only then, because an office that is not upgraded yet still belongs
+/// to the version before (0122).
+async fn run_once_served(
+    connection: Connection,
+    server_exit: ServerExit,
+    work: impl FnOnce() + Send + 'static,
+) {
+    if wait_while_server_runs(&connection, &server_exit, Duration::MAX).await {
+        // Dropping the handle does not end the work.
+        drop(tauri::async_runtime::spawn_blocking(work));
+    }
+}
+
+/// What the person reads when no server answered. The exit codes of an upgrade
+/// that did not happen have their own texts (0122/FR-002).
+fn unanswered_start(exit_code: Option<i32>) -> ApiError {
+    match exit_code {
+        Some(code) if code == i32::from(OFFICE_NOT_COPIED_EXIT_CODE) => {
+            ApiError::new(START_FAILED, OFFICE_NOT_COPIED)
+        }
+        Some(code) if code == i32::from(OFFICE_NOT_UPGRADED_EXIT_CODE) => {
+            ApiError::new(START_FAILED, OFFICE_NOT_UPGRADED)
+        }
+        _ => ApiError::new(
+            START_TIMEOUT,
+            "The server started but did not answer in time. Its log file in the office data folder says why.",
+        ),
+    }
 }
 
 /// True when the connection settled. It keeps waiting up to `limit` while the

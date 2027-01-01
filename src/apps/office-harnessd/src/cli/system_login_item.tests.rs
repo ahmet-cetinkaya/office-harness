@@ -41,12 +41,14 @@ fn a_macos_path_is_kept_as_is() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn the_systemd_rule_stops_restarts_of_a_second_server() {
+fn the_systemd_rule_stops_restarts_of_a_second_server_and_of_a_failed_upgrade() {
     let content = systemd_restart_rule::content();
 
     assert!(content.starts_with("[Service]\n"));
     assert!(content.contains(&format!(
-        "RestartPreventExitStatus={}",
-        crate::bootstrap::ALREADY_RUNNING_EXIT_CODE
+        "RestartPreventExitStatus={} {} {}\n",
+        crate::bootstrap::ALREADY_RUNNING_EXIT_CODE,
+        wire::OFFICE_NOT_COPIED_EXIT_CODE,
+        wire::OFFICE_NOT_UPGRADED_EXIT_CODE
     )));
 }

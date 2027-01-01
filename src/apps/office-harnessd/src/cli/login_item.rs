@@ -18,6 +18,13 @@ pub trait LoginItem {
     /// The operating system refused the entry.
     fn enable(&self, program: &Path) -> Result<(), LoginItemError>;
 
+    /// Brings what stands beside an existing entry to this version, and leaves
+    /// the entry as it is.
+    ///
+    /// # Errors
+    /// The operating system refused the change.
+    fn refresh(&self) -> Result<(), LoginItemError>;
+
     /// Removes the entry. Succeeds when there is none.
     ///
     /// # Errors

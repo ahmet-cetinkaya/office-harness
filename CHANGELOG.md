@@ -4,6 +4,10 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- The screens for a server that did not start or did not accept the app name the right place of the server log and the token file. Both are in the folder `private` of the data folder.
+
 ## [0.1.0] - 2027-01-01
 
 This is the first release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service, unless you switch on search by meaning and give it the address of another computer.

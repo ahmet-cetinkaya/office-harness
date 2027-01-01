@@ -171,6 +171,62 @@ async fn a_start_ends_when_the_server_process_has_failed() {
 }
 
 #[test]
+fn a_start_that_did_not_upgrade_the_office_says_which_step_failed() {
+    let not_copied = unanswered_start(Some(i32::from(OFFICE_NOT_COPIED_EXIT_CODE)));
+    let not_upgraded = unanswered_start(Some(i32::from(OFFICE_NOT_UPGRADED_EXIT_CODE)));
+
+    assert!(not_copied.message.contains("could not make a copy"));
+    assert!(
+        not_upgraded
+            .message
+            .contains("upgrade of your office failed")
+    );
+    for failure in [not_copied, not_upgraded] {
+        assert_eq!(failure.code, START_FAILED);
+        assert!(failure.message.contains("Nothing was changed"));
+        assert!(failure.message.contains("used before can still open"));
+    }
+}
+
+#[test]
+fn a_start_that_ended_in_any_other_way_keeps_its_text() {
+    for code in [
+        None,
+        Some(1),
+        Some(server_process::ALREADY_RUNNING_EXIT_CODE),
+    ] {
+        assert_eq!(unanswered_start(code).code, START_TIMEOUT);
+    }
+}
+
+/// Whether the work ran for a connection in `state` within a few polls.
+async fn runs_once_served(state: ConnectionState, server_exit: ServerExit) -> bool {
+    let (ran, answer) = tokio::sync::oneshot::channel();
+    let waiting = run_once_served(Connection::standing_in(state), server_exit, move || {
+        let _ = ran.send(());
+    });
+    tokio::time::timeout(START_POLL * 4, async {
+        waiting.await;
+        answer.await.is_ok()
+    })
+    .await
+    .unwrap_or(false)
+}
+
+#[tokio::test]
+async fn the_login_item_is_refreshed_once_the_server_serves_the_office() {
+    assert!(runs_once_served(ConnectionState::Connected, ServerExit::default()).await);
+}
+
+#[tokio::test]
+async fn the_login_item_stays_while_the_server_is_not_ready_or_has_failed() {
+    let failed = Arc::new(exited_with(Some(i32::from(OFFICE_NOT_UPGRADED_EXIT_CODE))));
+
+    assert!(!runs_once_served(ConnectionState::NotReachable, ServerExit::default()).await);
+    assert!(!runs_once_served(ConnectionState::NotReachable, failed).await);
+}
+
+#[test]
 fn the_webview_cannot_send_a_kind_that_carries_the_office_file_text() {
     for kind in [
         "office.export.chunk",

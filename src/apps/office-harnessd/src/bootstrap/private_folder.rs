@@ -5,7 +5,6 @@
 
 #[cfg(unix)]
 use std::fs;
-#[cfg(unix)]
 use std::io;
 use std::path::Path;
 
@@ -36,7 +35,7 @@ pub fn prepare_folders(config: &Config) -> Result<(), StartupError> {
 }
 
 #[cfg(unix)]
-fn prepare_private_folder(folder: &Path) -> Result<(), StartupError> {
+pub(super) fn prepare_private_folder(folder: &Path) -> io::Result<()> {
     open_private_folder(folder)?;
     Ok(())
 }
@@ -89,8 +88,14 @@ fn refusal(folder: &Path, reason: &str) -> io::Error {
 }
 
 #[cfg(not(unix))]
-fn prepare_private_folder(folder: &Path) -> Result<(), StartupError> {
-    Ok(create_private_dir_all(folder)?)
+pub(super) fn prepare_private_folder(folder: &Path) -> io::Result<()> {
+    if folder.is_symlink() {
+        return Err(io::Error::other(format!(
+            "the private folder {} cannot be used: it is a link",
+            folder.display()
+        )));
+    }
+    create_private_dir_all(folder)
 }
 
 #[cfg(all(test, unix))]

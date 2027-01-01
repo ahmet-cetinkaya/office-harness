@@ -7,6 +7,7 @@ use access_application::common::errors::AccessError;
 use agent_infrastructure::persistence::PersistenceError;
 use terminal_domain::errors::TerminalError;
 use thiserror::Error;
+use wire::{OFFICE_NOT_COPIED_EXIT_CODE, OFFICE_NOT_UPGRADED_EXIT_CODE};
 
 use crate::config::ConfigError;
 use crate::server::ServerError;
@@ -55,6 +56,18 @@ pub enum StartupError {
         found: i64,
         supported: i64,
     },
+    /// No checked copy, so no upgrade (0122/FR-002).
+    #[error(
+        "the office could not be copied before its upgrade: {reason}. Nothing was changed, and the version that you used before can still open this office. The copies go into {}",
+        .folder.display()
+    )]
+    CopyBeforeUpgrade { folder: PathBuf, reason: String },
+    /// A change failed, and all changes were taken back (0122/FR-002).
+    #[error(
+        "the office could not be upgraded: {source}. Nothing was changed, and the version that you used before can still open this office. A copy is in {}",
+        .folder.display()
+    )]
+    Upgrade { folder: PathBuf, source: Box<Self> },
     #[error("{0} is not a valid ledger table name")]
     InvalidLedgerName(String),
     #[error(transparent)]
@@ -77,6 +90,8 @@ impl StartupError {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::AlreadyRunning(_) => ALREADY_RUNNING_EXIT_CODE,
+            Self::CopyBeforeUpgrade { .. } => OFFICE_NOT_COPIED_EXIT_CODE,
+            Self::Upgrade { .. } => OFFICE_NOT_UPGRADED_EXIT_CODE,
             _ => FAILURE_EXIT_CODE,
         }
     }

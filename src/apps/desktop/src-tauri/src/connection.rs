@@ -69,6 +69,14 @@ impl Connection {
         }
     }
 
+    /// A connection that stands in `state` and does not change.
+    #[cfg(test)]
+    pub fn standing_in(state: ConnectionState) -> Self {
+        let connection = Self::new(DataFolder::at(std::env::temp_dir()));
+        connection.shared.publish(state);
+        connection
+    }
+
     pub fn subscribe_state(&self) -> watch::Receiver<ConnectionState> {
         self.shared.state.subscribe()
     }

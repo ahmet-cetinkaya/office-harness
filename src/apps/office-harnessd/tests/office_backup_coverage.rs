@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use agent_domain::value_objects::SettingKey;
-use office_harnessd::bootstrap::migrate_all;
+use office_harnessd::bootstrap::{LEDGERS, migrate_all};
 use office_harnessd::bridges::backup_rules::coverage::{
     Coverage, DATA_FOLDER, SETTINGS, TABLES, TableCoverage, carried_lines,
 };
@@ -29,7 +29,7 @@ type Schema = BTreeMap<String, BTreeSet<String>>;
 
 fn migrated_schema() -> Schema {
     let mut connection = Connection::open_in_memory().expect("database");
-    migrate_all(&mut connection).expect("every migration runs");
+    migrate_all(&mut connection, &LEDGERS).expect("every migration runs");
     let tables: Vec<String> = connection
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
         .expect("prepare")

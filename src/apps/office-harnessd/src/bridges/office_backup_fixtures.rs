@@ -29,7 +29,7 @@ use super::office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
 };
 use super::office_backup_rules_bridge::OfficeRulesBridge;
-use crate::bootstrap::migrate_all;
+use crate::bootstrap::{LEDGERS, migrate_all};
 
 pub const IMPORTED_AT: i64 = 1_800_000_000_000;
 pub const FIRST_CREATED_AT: i64 = 1_700_000_000_000;
@@ -244,7 +244,7 @@ pub fn migrated_connection() -> Connection {
     connection
         .execute_batch("PRAGMA foreign_keys = ON;")
         .expect("pragma");
-    migrate_all(&mut connection).expect("migrate");
+    migrate_all(&mut connection, &LEDGERS).expect("migrate");
     connection
         .execute(
             "INSERT INTO agent_machines (id, name) VALUES (?1, 'host')",
