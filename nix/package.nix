@@ -8,6 +8,7 @@
   adwaita-icon-theme,
   bun,
   dconf,
+  diffutils,
   gdk-pixbuf,
   glib-networking,
   gsettings-desktop-schemas,
@@ -144,7 +145,8 @@ rustPlatform.buildRustPackage {
       --prefix GIO_EXTRA_MODULES : $runtime/gio-tls:$runtime/gio-dconf \
       --set-default GDK_PIXBUF_MODULE_FILE $runtime/loaders.cache \
       --run ". $out/lib/office-harness/keep-libraries.sh"
-    substitute ${./keep-libraries.sh} $out/lib/office-harness/keep-libraries.sh --subst-var out
+    substitute ${./keep-libraries.sh} $out/lib/office-harness/keep-libraries.sh \
+      --subst-var out --subst-var-by cmp ${lib.getExe' diffutils "cmp"}
     runHook postInstall
   '';
 
