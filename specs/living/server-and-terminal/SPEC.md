@@ -22,6 +22,7 @@ Archived change specs merged here:
 - [0103-model-and-level](../../changes/archive/0103-model-and-level/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [New agent form](../agent-form/SPEC.md))
 - [0113-office-calls-by-name](../../changes/archive/0113-office-calls-by-name/SPEC.md) (modifies 0001/FR-020 only; its other entries are in [Agent briefing](../agent-briefing/SPEC.md))
 - [0122-copy-before-upgrade](../../changes/archive/0122-copy-before-upgrade/SPEC.md)
+- [0125-own-office-of-a-development-build](../../changes/archive/0125-own-office-of-a-development-build/SPEC.md)
 
 ## How to read this file
 
@@ -43,6 +44,7 @@ Modified requirements:
 | 0001/FR-020 | 0024, 0053, 0057, 0103, 0113 | Change 0001, Requirements |
 | 0061/FR-001, 0061/FR-003, 0061/FR-004 | 0100 | Change 0061, Requirements |
 | 0061/FR-008 | 0090 | Change 0061, Requirements |
+| 0084/FR-001, 0084/FR-002, 0084/PB-2, 0084/PB-4 | 0125 | Change 0084, Requirements and Preserved behaviors |
 | 0053/FR-001, 0053/SC-007 | 0072 | Change 0053, Requirements and Success criteria |
 
 Changes of other capabilities that this file names:
@@ -557,15 +559,15 @@ The app's identity repeats its own name: the macOS data folder is `dev.office-ha
 
 ### Requirements
 
-- **0084/FR-001**: THE SYSTEM SHALL keep its default data folder in the OS user's local application data folder at `office-harness` on Linux, `me.ahmetcetinkaya.office-harness` on macOS, and `ahmetcetinkaya\office-harness\data` on Windows.
-- **0084/FR-002**: THE SYSTEM SHALL use `me.ahmetcetinkaya.office-harness` as the identifier of the desktop app bundle.
+- **0084/FR-001**: THE SYSTEM SHALL keep its default data folder in the OS user's local application data folder at `office-harness` on Linux, `me.ahmetcetinkaya.office-harness` on macOS, and `ahmetcetinkaya\office-harness\data` on Windows. In a development build (0125) the name is `office-harness-dev` in each of them. (modified by 0125)
+- **0084/FR-002**: THE SYSTEM SHALL use `me.ahmetcetinkaya.office-harness` as the identifier of the desktop app bundle, and `me.ahmetcetinkaya.office-harness-dev` in a development build (0125). (modified by 0125)
 
 ### Preserved behaviors
 
 - **0084/PB-1:** The desktop app and the server find the same default data folder, so the app reads the server's `server.json` and token as before.
-- **0084/PB-2:** On Linux the default data folder stays `$XDG_DATA_HOME/office-harness`, or `~/.local/share/office-harness`.
+- **0084/PB-2:** On Linux the default data folder stays `$XDG_DATA_HOME/office-harness`, or `~/.local/share/office-harness`, in a release build. (modified by 0125)
 - **0084/PB-3:** `--data-folder <path>` still replaces the default data folder.
-- **0084/PB-4:** The keyring service name, the login item name, and the names of the files inside the data folder do not change.
+- **0084/PB-4:** The keyring service name, the login item name, and the names of the files inside the data folder do not change in a release build. A development build has a keyring service name and a login item name of its own (0125/FR-001). (modified by 0125)
 
 ### Success criteria
 
@@ -684,6 +686,49 @@ An **upgrade** is the set of all changes that one server start must make to the 
 - A button or a command that restores a copy, a copy on a schedule or on request, and a copy outside the machine.
 - Attachments, session output, kept documents, and every other file outside the database. After going back they are as they are then.
 
+## Change 0125: A development build has its own office
+
+### Intent
+
+A person who works on office-harness and also uses it every day runs two builds on one computer. Both used the same names, so the build from the source folder opened, stopped, and changed the office of the installed app, and the installed app showed the records of the trial. A development build must never touch the office that the person relies on.
+
+A **development build** is a build without `--release`, as `just dev` makes it. Every other build is a **release build**. The installers, the Nix package, and `just build` make release builds.
+
+### Requirements
+
+- **0125/FR-001:** THE SYSTEM SHALL use names of its own in a development build for each thing that a build keeps outside its program files: the data folder, the folder of the webview, the login item, the service name in the keyring, the folder of the temporary copies of attachments, and the title and the application id of the window. No development name SHALL equal a release name.
+- **0125/FR-002:** IF a development build of the app finds a release build of the server beside it, THEN THE SYSTEM SHALL open, start, stop, and register no office, and "Start server" SHALL fail.
+- **0125/FR-003:** THE SYSTEM SHALL refuse the default data folder of both kinds of build in the check that protects the office of the person from a test or a scratch run (0061, Test constraint).
+
+### Preserved behaviors
+
+- **0125/PB-1:** A release build keeps every name of version 0.1.0, so an installed app finds its office, its login item, and its keyring entry after the update.
+- **0125/PB-2:** The app and the server of one build find the same data folder (0084/PB-1), and `--data-folder` still replaces it (0084/PB-3).
+
+### Success criteria
+
+- **0125/SC-001:** With a release build in use, a development build starts beside it, makes an office, registers its login item, stops, and removes its login item: 0 files of the release build changed, its server still runs, and both offices show only their own records.
+- **0125/SC-002:** A test compares every name of FR-001 and fails when one is shared. A name that is added later fails to compile until the test compares it.
+- **0125/SC-003:** A development build of the app beside a release build of the server makes 0 files in the data folder and the login folders of the release build.
+
+### Edge cases
+
+- **`tauri build --debug`:** it makes a development build of both programs.
+- **An office that a development build made before this change:** it lies in the folder of the installed app, which opens it. Nothing is moved (Out of scope).
+- **A start of the app from a terminal of an agent:** the variables of that agent name no data folder, so they change nothing.
+
+### Assumptions
+
+- **0125/A1:** The kind of build decides, not a setting, so nobody has to remember it.
+- **0125/A2:** A development build registers a login item as an installed app does, because this is a part that has to be tried too. The guide says how to remove it.
+- **0125/A3:** The sessions and settings of the agent CLIs and the repositories of the person stay common to both. They belong to the person. A branch for a worktree takes the next free name, whichever build made the last one.
+
+### Out of scope
+
+- Moving records between the two offices, and a switch for the person.
+- Protection of the installed office from the agents of a development office. The private folder of an office is hidden from its own agents only (0080).
+- Two development builds of two source folders at the same time. They share the one development office.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
@@ -706,4 +751,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0100-project-team-memory - 2026-12-27 - modified 0061/FR-001, 0061/FR-003, and 0061/FR-004 (one row added to the kinds of the office backup); its own requirements are in [Memory of projects and teams](../project-team-memory/SPEC.md)
 - 0113-office-calls-by-name - 2026-12-28 - modified 0001/FR-020; its own requirements are in [Agent briefing](../agent-briefing/SPEC.md)
 - 0122-copy-before-upgrade - 2027-01-01
+- 0125-own-office-of-a-development-build - 2027-01-01 - modified 0084/FR-001, 0084/FR-002, 0084/PB-2, and 0084/PB-4
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

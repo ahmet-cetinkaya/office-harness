@@ -1,10 +1,10 @@
 ---
-status: draft
+status: shipped
 shape: small
 capability: server-and-terminal
 supersedes:
-approved_by:
-approved_at:
+approved_by: Ahmet Çetinkaya (by delegated review)
+approved_at: 2027-01-01
 ---
 
 # 0125: A development build has its own office
