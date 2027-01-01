@@ -9,11 +9,13 @@
 
 use secret_application::StoreKeyVault;
 use secret_infrastructure::KeyringVault;
+use wire::APP_IDENTITY;
 
 /// A real read of an account that no office uses.
 fn vault_of_a_test_office() -> KeyringVault {
     let folder = tempfile::tempdir().expect("folder");
-    KeyringVault::for_office(&folder.path().join("id")).expect("vault")
+    KeyringVault::for_office(APP_IDENTITY.keyring_service, &folder.path().join("id"))
+        .expect("vault")
 }
 
 #[tokio::test(flavor = "multi_thread")]

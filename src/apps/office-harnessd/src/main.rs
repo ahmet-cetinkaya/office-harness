@@ -15,9 +15,17 @@ use office_harnessd::config::Config;
 use office_harnessd::confine;
 use office_harnessd::server::{RestartSignal, Server, ServerOptions};
 use tokio::sync::oneshot;
+use wire::{DEVELOPMENT_BUILD_ARGUMENT, IS_DEVELOPMENT_BUILD};
 
 fn main() -> ExitCode {
-    let arguments: Vec<_> = env::args_os().skip(1).collect();
+    let mut arguments: Vec<_> = env::args_os().skip(1).collect();
+    if IS_DEVELOPMENT_BUILD
+        && arguments
+            .first()
+            .is_some_and(|first| first == DEVELOPMENT_BUILD_ARGUMENT)
+    {
+        arguments.remove(0);
+    }
     // Before the async runtime and before anything that opens the data
     // folder, the server file, or the log: the sender starts no extra
     // threads of its own and its time budget starts at once.
@@ -43,22 +51,22 @@ fn main() -> ExitCode {
             return confine::run_exec(&arguments[1..]);
         }
     }
-    run_with_runtime(&arguments)
+    run_with_runtime(arguments)
 }
 
 #[tokio::main]
-async fn run_with_runtime(arguments: &[OsString]) -> ExitCode {
+async fn run_with_runtime(arguments: Vec<OsString>) -> ExitCode {
     if arguments
         .first()
         .is_some_and(|first| first == cli::agent_call::AGENT_CALL)
     {
         return cli::agent_call::run(&arguments[1..]).await;
     }
-    if let Some((command, rest)) = cli::split_command(arguments) {
+    if let Some((command, rest)) = cli::split_command(&arguments) {
         return cli::run(command, rest);
     }
     // The start futures hold every service the server builds, which is large.
-    match Box::pin(run()).await {
+    match Box::pin(run(arguments)).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("office-harnessd: {error}");
@@ -67,9 +75,9 @@ async fn run_with_runtime(arguments: &[OsString]) -> ExitCode {
     }
 }
 
-async fn run() -> Result<(), StartupError> {
+async fn run(arguments: Vec<OsString>) -> Result<(), StartupError> {
     bootstrap::enable_os_keyring();
-    let mut config = Config::load(env::args_os().skip(1))?;
+    let mut config = Config::load(arguments)?;
     // The lock comes first: the move of the private files runs only while
     // this server is the only one for the data folder (0080/FR-004).
     let _instance = match lock_data_folder(&config) {

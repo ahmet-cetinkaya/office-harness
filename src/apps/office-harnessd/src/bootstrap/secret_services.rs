@@ -10,6 +10,7 @@ use secret_infrastructure::persistence::SecretRepository;
 use secret_infrastructure::{
     ChaChaRecordSealer, KeyFileVault, KeyringVault, OsStoreKeyGenerator, UnavailableKeyring,
 };
+use wire::APP_IDENTITY;
 
 use crate::bridges::{AgentDirectoryBridge, SystemClock};
 use crate::config::Config;
@@ -68,7 +69,10 @@ fn keyring(config: &Config) -> Arc<dyn StoreKeyVault> {
     if !OS_KEYRING_ENABLED.load(Ordering::SeqCst) {
         return Arc::new(UnavailableKeyring);
     }
-    match KeyringVault::for_office(&config.secret_office_id_path()) {
+    match KeyringVault::for_office(
+        APP_IDENTITY.keyring_service,
+        &config.secret_office_id_path(),
+    ) {
         Ok(vault) => Arc::new(vault),
         Err(_) => Arc::new(UnavailableKeyring),
     }

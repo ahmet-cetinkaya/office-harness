@@ -49,7 +49,7 @@ nix profile install github:ahmet-cetinkaya/office-harness/v0.1.0
 
 Do not set `inputs.office-harness.inputs.nixpkgs.follows`: the package was tried only with the nixpkgs version of its own lock file.
 
-Then start "office-harness" from the application menu, or run `office-harness-desktop`. The menu of some desktops shows a new app only after you log in again.
+Then start "office-harness" from the application menu, or run `office-harness-desktop`. The menu of some desktops shows a new app only after you log in again. On KDE Plasma, the app can show without its icon after the first install: log out and in once, and the icon appears.
 
 To update:
 

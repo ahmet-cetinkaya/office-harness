@@ -40,6 +40,7 @@ mod window_close;
 
 use connection::{Connection, DataFolder};
 use tauri::Manager;
+use wire::APP_IDENTITY;
 
 fn main() {
     #[cfg(target_os = "linux")]
@@ -122,7 +123,7 @@ fn main() {
             #[cfg(target_os = "linux")]
             file_drops::read_dropped_file,
         ])
-        .build(tauri::generate_context!());
+        .build(context());
     match result {
         Ok(app) => app.run(|_, event| {
             if matches!(event, tauri::RunEvent::Exit) {
@@ -134,6 +135,21 @@ fn main() {
             std::process::exit(1);
         }
     }
+}
+
+/// The context of `tauri.conf.json` with the names of this build. The
+/// identifier decides the folder of the webview.
+fn context() -> tauri::Context {
+    let mut context = tauri::generate_context!();
+    let config = context.config_mut();
+    APP_IDENTITY
+        .bundle_identifier
+        .clone_into(&mut config.identifier);
+    config.product_name = Some(APP_IDENTITY.application.to_owned());
+    for window in &mut config.app.windows {
+        APP_IDENTITY.application.clone_into(&mut window.title);
+    }
+    context
 }
 
 /// Removes every copy of an attachment that an earlier run or this one left in

@@ -101,7 +101,9 @@ fn a_missing_or_broken_server_file_is_an_error() {
 fn the_bundle_identifier_is_the_app_identity_of_the_data_folder() {
     let config: serde_json::Value =
         serde_json::from_str(include_str!("../../tauri.conf.json")).expect("tauri.conf.json");
-    let identity = [APP_QUALIFIER, APP_ORGANIZATION, APP_APPLICATION].join(".");
 
-    assert_eq!(config["identifier"], identity.as_str());
+    assert_eq!(
+        config["identifier"],
+        wire::RELEASE_IDENTITY.bundle_identifier
+    );
 }

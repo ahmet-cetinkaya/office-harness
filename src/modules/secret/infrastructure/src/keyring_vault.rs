@@ -12,7 +12,6 @@ use zeroize::Zeroizing;
 
 use crate::keyring_connection::KeyringConnection;
 
-const SERVICE: &str = "office-harness";
 const ACCOUNT_PREFIX: &str = "secret-store-key-";
 const OFFICE_ID_BYTES: usize = 16;
 
@@ -22,6 +21,7 @@ const OFFICE_ID_BYTES: usize = 16;
 /// or remove each other's key.
 #[derive(Debug)]
 pub struct KeyringVault {
+    service: &'static str,
     account: String,
     connection: KeyringConnection,
 }
@@ -29,11 +29,11 @@ pub struct KeyringVault {
 impl KeyringVault {
     /// The vault of the office whose random id is kept in `id_path`, in its
     /// data folder. The file is made at the first call, so the account moves
-    /// with the data folder.
+    /// with the data folder. `service` names the app to the keyring.
     ///
     /// # Errors
     /// `Failed` when the id file cannot be read, made, or is damaged.
-    pub fn for_office(id_path: &Path) -> Result<Self, VaultError> {
+    pub fn for_office(service: &'static str, id_path: &Path) -> Result<Self, VaultError> {
         let id = office_id(id_path).map_err(|error| {
             VaultError::Failed(format!(
                 "the office id file could not be used ({:?})",
@@ -41,6 +41,7 @@ impl KeyringVault {
             ))
         })?;
         Ok(Self {
+            service,
             account: account_for(&id),
             connection: KeyringConnection::to_os_keyring(),
         })
@@ -51,7 +52,7 @@ impl KeyringVault {
         request: impl Fn(&Entry) -> Result<Answer, Error>,
     ) -> Result<Answer, Error> {
         self.connection
-            .ask(|store| request(&store.build(SERVICE, &self.account, None)?))
+            .ask(|store| request(&store.build(self.service, &self.account, None)?))
     }
 }
 

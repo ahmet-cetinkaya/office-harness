@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
 use thiserror::Error;
-use wire::{APP_APPLICATION, APP_ORGANIZATION, APP_QUALIFIER, SERVER_FILE_NAME};
+use wire::{APP_IDENTITY, APP_ORGANIZATION, APP_QUALIFIER, SERVER_FILE_NAME};
 
 use super::server_file::ServerFile;
 
@@ -39,7 +39,7 @@ pub struct DataFolder {
 
 impl DataFolder {
     pub fn locate() -> Result<Self, DataFolderError> {
-        ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_APPLICATION)
+        ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_IDENTITY.application)
             .map(|directories| Self {
                 path: directories.data_local_dir().to_path_buf(),
             })

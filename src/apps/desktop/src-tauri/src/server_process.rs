@@ -10,7 +10,9 @@ use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use thiserror::Error;
-use wire::LOGIN_START_NOT_REGISTERED_EXIT_CODE;
+use wire::{
+    DEVELOPMENT_BUILD_ARGUMENT, IS_DEVELOPMENT_BUILD, LOGIN_START_NOT_REGISTERED_EXIT_CODE,
+};
 
 use crate::system_programs::leave_app;
 
@@ -71,7 +73,7 @@ pub type ServerExit = Arc<OnceLock<Option<i32>>>;
 /// Starts the sidecar that sits next to the app, as a process of its own. The
 /// exit it returns is set when that process has ended.
 pub fn start_detached() -> Result<ServerExit, StartServerError> {
-    let mut command = Command::new(locate_sidecar().map_err(StartServerError::NoAppFolder)?);
+    let mut command = sidecar_command(&locate_sidecar().map_err(StartServerError::NoAppFolder)?);
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -144,6 +146,17 @@ pub fn is_login_start_registered() -> Result<bool, LoginStartError> {
     answer_to_registered(&answer)
 }
 
+/// A development build of the app can find a release build of the server beside
+/// it, which would open the office of the installed app. That server does not
+/// know the argument, so it ends first.
+fn sidecar_command(program: &Path) -> Command {
+    let mut command = Command::new(program);
+    if IS_DEVELOPMENT_BUILD {
+        command.arg(DEVELOPMENT_BUILD_ARGUMENT);
+    }
+    command
+}
+
 /// What a finished sidecar left behind.
 struct SidecarAnswer {
     exit_code: Option<i32>,
@@ -152,7 +165,7 @@ struct SidecarAnswer {
 
 fn run_sidecar(arguments: &[&str]) -> Result<SidecarAnswer, LoginStartError> {
     let program = locate_sidecar().map_err(LoginStartError::NoAppFolder)?;
-    let mut command = Command::new(program);
+    let mut command = sidecar_command(&program);
     command.args(arguments).stdin(Stdio::null());
     // The sidecar asks `systemctl`, which does not start with the libraries of
     // an AppImage: the login item would then miss its restart after a failure.

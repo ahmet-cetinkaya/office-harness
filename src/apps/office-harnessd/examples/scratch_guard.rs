@@ -2,7 +2,8 @@
 
 //! Runs the scratch guard (0061 SC-008) on one folder before a hands-on run
 //! of the desktop app: it exits with a non-zero code when the folder is the
-//! owner's data folder, lies inside it, holds it, or already holds a file.
+//! data folder of the installed app or of a development build, lies inside
+//! one, holds one, or already holds a file.
 //! `scripts/scratch-desktop.sh` runs it first. An example is never shipped.
 
 #[allow(
@@ -16,7 +17,7 @@ mod guard;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use office_harnessd::config::default_data_folder;
+use office_harnessd::config::default_data_folders_of_all_builds;
 
 const USAGE: &str = "usage: scratch_guard <scratch folder>";
 
@@ -25,14 +26,14 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;
     };
-    let default_folder = match default_data_folder() {
-        Ok(default_folder) => default_folder,
+    let default_folders = match default_data_folders_of_all_builds() {
+        Ok(default_folders) => default_folders,
         Err(error) => {
             eprintln!("scratch guard: no default data folder to compare with: {error}");
             return ExitCode::FAILURE;
         }
     };
-    match guard::check(&guard::RealFileSystem, &default_folder, &folder) {
+    match guard::check(&guard::RealFileSystem, &default_folders, &folder) {
         Ok(checked) => {
             println!("scratch guard: {} may be used", checked.display());
             ExitCode::SUCCESS

@@ -6,15 +6,16 @@
 //! nothing of the owner's office is read or written.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use office_harnessd::config::{Config, default_data_folder};
+use office_harnessd::config::{Config, default_data_folders_of_all_builds};
 use secret_application::StoreKeyVault;
 use secret_infrastructure::KeyringVault;
+use wire::APP_IDENTITY;
 
 use super::fake_cli::FakeClis;
 use super::guard::{self, RealFileSystem};
@@ -40,12 +41,13 @@ const ENVIRONMENT_FOLDERS: [(&str, &str); 10] = [
 #[cfg(windows)]
 const WINDOWS_SYSTEM_VARIABLES: [&str; 3] = ["SystemRoot", "windir", "ComSpec"];
 static FOLDER_COUNTER: AtomicUsize = AtomicUsize::new(0);
-static DEFAULT_FOLDER: OnceLock<PathBuf> = OnceLock::new();
+static DEFAULT_FOLDERS: OnceLock<[PathBuf; 2]> = OnceLock::new();
 
-/// The owner's own data folder, computed once, before a test changes any
-/// variable of its own.
-pub fn owner_data_folder() -> &'static Path {
-    DEFAULT_FOLDER.get_or_init(|| default_data_folder().expect("a default data folder"))
+/// The owner's own data folders, of the installed app and of a development
+/// build, computed once, before a test changes any variable of its own.
+pub fn owner_data_folders() -> &'static [PathBuf] {
+    DEFAULT_FOLDERS
+        .get_or_init(|| default_data_folders_of_all_builds().expect("the default data folders"))
 }
 
 /// A scratch office folder that is removed when the value is dropped, with the
@@ -58,7 +60,6 @@ impl ScratchOffice {
     /// # Panics
     /// When the guard refuses the new folder or the folder cannot be made.
     pub fn new() -> Self {
-        let default_folder = owner_data_folder();
         let root = std::env::temp_dir().join(format!(
             "office-scratch-{}-{}-{}",
             std::process::id(),
@@ -68,7 +69,7 @@ impl ScratchOffice {
                 .expect("a time after the epoch")
                 .as_nanos()
         ));
-        let root = guard::prepare_folder(&RealFileSystem, default_folder, &root)
+        let root = guard::prepare_folder(&RealFileSystem, owner_data_folders(), &root)
             .expect("the guard accepts a new scratch folder");
         for (_, folder) in ENVIRONMENT_FOLDERS {
             fs::create_dir_all(root.join(folder)).expect("a scratch environment folder");
@@ -134,7 +135,8 @@ impl ScratchOffice {
         let id = id.trim();
         let account = secret_infrastructure::account_for(id);
         guard::check_keyring_account(&account, id).expect("the account of the scratch office");
-        let removed = KeyringVault::for_office(&id_path).and_then(|vault| vault.remove());
+        let removed = KeyringVault::for_office(APP_IDENTITY.keyring_service, &id_path)
+            .and_then(|vault| vault.remove());
         if let Err(error) = removed {
             eprintln!("no keyring entry removed for the scratch office: {error}");
         }
