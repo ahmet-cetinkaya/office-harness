@@ -326,6 +326,21 @@ fn an_info_report_never_replaces_the_claimed_head_and_joins_the_end_instead() {
 }
 
 #[test]
+fn of_two_waiting_info_reports_the_newer_one_is_replaced() {
+    let queue = new_queue();
+    let start = at(Duration::ZERO);
+    queue.push_report(info_from(2, "first", start));
+    queue.claim_head(target(), start, start);
+    queue.push_report(info_from(2, "second", start));
+    queue.release(target());
+
+    let pushed = queue.push_report(info_from(2, "third", start));
+
+    assert!(matches!(pushed, ReportPush::Replaced { position: 2, .. }));
+    assert_eq!(texts_of(&queue.entries(target())), ["first", "third"]);
+}
+
+#[test]
 fn reports_take_at_most_their_share_and_directives_keep_the_rest() {
     let queue = new_queue();
     for sender in 0..u128::try_from(REPORT_SHARE).expect("small share") {

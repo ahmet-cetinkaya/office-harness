@@ -590,14 +590,15 @@ impl TargetQueue {
 
     /// The sender's waiting `info` report, which a newer one may replace:
     /// never the head whose delivery is claimed, which a delivery may be
-    /// typing.
+    /// typing. Two wait when the claimed one came back; the last one is
+    /// replaced, so the parent never reads the older text last.
     fn replaceable_info_of(&self, sender: Sender) -> Option<usize> {
         let first_free = usize::from(self.delivering);
         self.waiting
             .iter()
             .enumerate()
             .skip(first_free)
-            .find(|(_, waiting)| waiting.is_report_of(sender, |class| class == ReportClass::Info))
+            .rfind(|(_, waiting)| waiting.is_report_of(sender, |class| class == ReportClass::Info))
             .map(|(index, _)| index)
     }
 
