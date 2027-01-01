@@ -51,6 +51,7 @@ A build without `--release`, such as the one of `just dev`, is a development bui
 
 The names stand in `src/shared/wire/src/app_identity.rs`, and its tests fail when the two kinds of build share one. A new name outside the data folder belongs there.
 
+- On macOS, an app bundle from `tauri build --debug` keeps the release identifier in its `Info.plist`, so its webview can share the folder of the installed app. `just dev` makes no bundle.
 - `just build` and `nix build` make a release build. It uses the office of the installed app.
 - A development build registers its own login item, as the installed app does. To remove it, run `target/debug/office-harnessd unregister`.
 - A development build of the app refuses a release build of the server beside it: "Start server" then fails. Run `just sidecar`, and start the app again.
