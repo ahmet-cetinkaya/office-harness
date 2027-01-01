@@ -17,11 +17,12 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use thiserror::Error;
+use wire::APP_IDENTITY;
 
 use crate::api_error::{ATTACHMENT_COPY_FAILED, ApiError};
 use crate::office_transfer::OfficeRequests;
 
-const FOLDER_NAME: &str = "office-harness-attachment-copies";
+const FOLDER_NAME: &str = APP_IDENTITY.attachment_copies_folder;
 const PDF_SIGNATURE: &[u8] = b"%PDF-";
 const PDF_EXTENSION: &str = "pdf";
 /// The most bytes of an attachment: 10 MB, as the office keeps it.

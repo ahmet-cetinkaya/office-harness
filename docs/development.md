@@ -34,6 +34,30 @@ The browser tests build the app and serve it on port 4173, and they use a server
 
 CI runs the Rust tests on Linux, macOS, and Windows, and the other steps on Linux. The `justfile` sets PowerShell as the Windows shell. Every recipe is written to run there, but CI does not run `just` on Windows. The boundary check runs through `bash`, which Git for Windows provides. The commands are the same ones that `.github/workflows/ci.yml` runs.
 
+## A development build and an installed app
+
+A build without `--release`, such as the one of `just dev`, is a development build. It has an office of its own, so you can run it beside the app that you installed and use every day. It never opens, stops, or registers over the office of that app, and its first start shows an empty office. Your agents and settings of the installed app do not come over.
+
+| What                                   | Installed app                                                    | Development build                                      |
+| -------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------ |
+| Data folder on Linux                   | `~/.local/share/office-harness`                                  | `~/.local/share/office-harness-dev`                    |
+| Data folder on macOS                   | `~/Library/Application Support/me.ahmetcetinkaya.office-harness` | the same with `office-harness-dev` at the end          |
+| Data folder on Windows                 | `%LOCALAPPDATA%\ahmetcetinkaya\office-harness\data`              | `%LOCALAPPDATA%\ahmetcetinkaya\office-harness-dev\data` |
+| Folder of the webview                  | named after `me.ahmetcetinkaya.office-harness`                   | named after `me.ahmetcetinkaya.office-harness-dev`     |
+| Login item                             | `office-harnessd`                                                | `office-harnessd-dev`                                  |
+| Service name in the keyring            | `office-harness`                                                 | `office-harness-dev`                                   |
+| Window title and application id        | `office-harness`                                                 | `office-harness-dev`                                   |
+| Temporary copies of opened attachments | `office-harness-attachment-copies`                               | `office-harness-dev-attachment-copies`                 |
+
+The names stand in `src/shared/wire/src/app_identity.rs`, and its tests fail when the two kinds of build share one. A new name outside the data folder belongs there.
+
+- `just build` and `nix build` make a release build. It uses the office of the installed app.
+- A development build registers its own login item, as the installed app does. To remove it, run `target/debug/office-harnessd unregister`.
+- A development build of the app refuses a release build of the server beside it: "Start server" then fails. Run `just sidecar`, and start the app again.
+- Two things stay common, because they are yours and not of the app: the sessions and settings of your agent CLIs, and the repositories that you work in.
+
+## Try the app in a scratch home
+
 To try the desktop app by hand without touching your own office, build it with `bunx tauri build --debug --no-bundle` in `src/apps/desktop`, then run `scripts/scratch-desktop.sh <app binary> <office-harnessd binary>`. The script refuses your own data folder, runs the app in a scratch home, stops the scratch server at the end, and fails when your login items changed.
 
 `bun run tauri build` builds the installers for your OS. They appear under `target/release/bundle/`.

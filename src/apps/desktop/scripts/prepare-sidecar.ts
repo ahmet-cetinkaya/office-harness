@@ -9,7 +9,12 @@ import { cargoTargetFolder } from "./cargo-target-folder";
 
 const repositoryRoot = join(import.meta.dir, "..", "..", "..", "..");
 const sidecarName = "office-harnessd";
-const buildProfile = process.argv.includes("--release") ? "release" : "debug";
+// `tauri build --debug` runs the same command as a release build. The server of
+// a development build of the app is one too, or it would open the installed
+// office.
+const isReleaseBuild =
+  process.argv.includes("--release") && process.env.TAURI_ENV_DEBUG !== "true";
+const buildProfile = isReleaseBuild ? "release" : "debug";
 
 function runOrExit(command: string[]): string {
   const outcome = Bun.spawnSync(command, {

@@ -10,5 +10,7 @@ export default defineConfig({
   resolve: {
     alias: { $shared: fileURLToPath(new URL("./src/shared", import.meta.url)) },
   },
+  // The webview names the data folder of its own kind of build.
+  envPrefix: ["VITE_", "TAURI_ENV_DEBUG"],
   clearScreen: false,
 });

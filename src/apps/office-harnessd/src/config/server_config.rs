@@ -4,7 +4,10 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
-use wire::{APP_APPLICATION, APP_ORGANIZATION, APP_QUALIFIER};
+use wire::{
+    APP_IDENTITY, APP_ORGANIZATION, APP_QUALIFIER, AppIdentity, DEVELOPMENT_IDENTITY,
+    RELEASE_IDENTITY,
+};
 
 use super::ConfigError;
 
@@ -249,12 +252,28 @@ impl Config {
 }
 
 /// The user's own data folder, where the server keeps the office unless
-/// `--data-folder` names another one. Public so a test can refuse to touch it.
+/// `--data-folder` names another one. A development build has one of its own.
 ///
 /// # Errors
 /// `NoHomeFolder` when the OS names no home folder.
 pub fn default_data_folder() -> Result<PathBuf, ConfigError> {
-    ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_APPLICATION)
+    data_folder_of(APP_IDENTITY)
+}
+
+/// The default data folders of an installed app and of a development build.
+/// Public so that a test and a trial run can refuse to touch either.
+///
+/// # Errors
+/// `NoHomeFolder` when the OS names no home folder.
+pub fn default_data_folders_of_all_builds() -> Result<[PathBuf; 2], ConfigError> {
+    Ok([
+        data_folder_of(RELEASE_IDENTITY)?,
+        data_folder_of(DEVELOPMENT_IDENTITY)?,
+    ])
+}
+
+fn data_folder_of(identity: AppIdentity) -> Result<PathBuf, ConfigError> {
+    ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, identity.application)
         .map(|directories| directories.data_local_dir().to_path_buf())
         .ok_or(ConfigError::NoHomeFolder)
 }

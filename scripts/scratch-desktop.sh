@@ -33,7 +33,8 @@
 set -euo pipefail
 
 readonly USAGE="usage: scripts/scratch-desktop.sh <desktop app binary> <office-harnessd binary>"
-readonly APP_FOLDER_NAME="office-harness"
+# The data folder of a release build and of a development build.
+readonly APP_FOLDER_NAMES=("office-harness" "office-harness-dev")
 readonly STOP_LIMIT_SECONDS=20
 
 if [[ $# -ne 2 ]]; then
@@ -73,8 +74,12 @@ is_scratch_server() {
   local command_line
   command_line=$(ps -ww -p "$1" -o args= 2>/dev/null) || return 1
   [[ "$command_line" == "$server_binary" ||
-    "$command_line" == "$server_binary "* ||
-    "$command_line" == "$XDG_DATA_HOME/$APP_FOLDER_NAME/bin/"* ]]
+    "$command_line" == "$server_binary "* ]] && return 0
+  local folder_name
+  for folder_name in "${APP_FOLDER_NAMES[@]}"; do
+    [[ "$command_line" == "$XDG_DATA_HOME/$folder_name/bin/"* ]] && return 0
+  done
+  return 1
 }
 
 # Stops the server that the server file names and waits until it is gone.
@@ -134,7 +139,9 @@ app_status=0
 echo "the app ended with code $app_status"
 
 is_server_stopped=true
-stop_scratch_server "$XDG_DATA_HOME/$APP_FOLDER_NAME/server.json" || is_server_stopped=false
+for folder_name in "${APP_FOLDER_NAMES[@]}"; do
+  stop_scratch_server "$XDG_DATA_HOME/$folder_name/server.json" || is_server_stopped=false
+done
 
 "$server_binary" unregister
 

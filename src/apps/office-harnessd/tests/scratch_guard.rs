@@ -17,6 +17,7 @@ use support::guard::{self, GuardFileSystem, Refusal};
 use support::scratch_office::ScratchOffice;
 
 const DEFAULT_FOLDER: &str = "/home/owner/.local/share/office-harness";
+const DEVELOPMENT_FOLDER: &str = "/home/owner/.local/share/office-harness-dev";
 const SCRATCH_ID: &str = "00000000000000000000000000000001";
 const OWNER_ID: &str = "000000000000000000000000000000ff";
 
@@ -34,6 +35,7 @@ impl FakeFileSystem {
         let mut files = Self::default();
         files.folders.insert(PathBuf::from("/"));
         files.add_folder(DEFAULT_FOLDER);
+        files.add_folder(DEVELOPMENT_FOLDER);
         files.add_folder("/tmp");
         files.links.insert(
             PathBuf::from("/tmp/to-default"),
@@ -72,8 +74,13 @@ impl GuardFileSystem for FakeFileSystem {
     }
 }
 
+/// The data folders that the guard keeps safe: those of both kinds of build.
+fn default_folders() -> [PathBuf; 2] {
+    [DEFAULT_FOLDER, DEVELOPMENT_FOLDER].map(PathBuf::from)
+}
+
 fn refusal_of(files: &FakeFileSystem, folder: &str) -> Refusal {
-    guard::prepare_folder(files, Path::new(DEFAULT_FOLDER), Path::new(folder))
+    guard::prepare_folder(files, &default_folders(), Path::new(folder))
         .expect_err("the folder is refused")
 }
 
@@ -87,6 +94,32 @@ fn assert_refused_without_read_or_write(files: &FakeFileSystem, folder: &str, ex
 fn the_default_data_folder_is_refused() {
     let files = FakeFileSystem::with_default_folder();
     assert_refused_without_read_or_write(&files, DEFAULT_FOLDER, Refusal::IsDefaultFolder);
+}
+
+#[test]
+fn the_data_folder_of_a_development_build_is_refused() {
+    let files = FakeFileSystem::with_default_folder();
+    assert_refused_without_read_or_write(&files, DEVELOPMENT_FOLDER, Refusal::IsDefaultFolder);
+}
+
+#[test]
+fn the_guard_knows_the_data_folder_of_each_kind_of_build() {
+    let names = support::scratch_office::owner_data_folders()
+        .iter()
+        .map(|folder| folder.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+
+    for identity in [wire::RELEASE_IDENTITY, wire::DEVELOPMENT_IDENTITY] {
+        assert!(
+            names.iter().any(|folder| {
+                Path::new(folder).components().any(|part| {
+                    let part = part.as_os_str();
+                    part == identity.application || part == identity.bundle_identifier
+                })
+            }),
+            "{identity:?} is not guarded"
+        );
+    }
 }
 
 #[test]
@@ -176,11 +209,7 @@ fn the_account_of_the_default_office_is_refused() {
 fn a_new_folder_elsewhere_is_accepted_and_made_once() {
     let files = FakeFileSystem::with_default_folder();
 
-    let accepted = guard::prepare_folder(
-        &files,
-        Path::new(DEFAULT_FOLDER),
-        Path::new("/tmp/scratch-new"),
-    );
+    let accepted = guard::prepare_folder(&files, &default_folders(), Path::new("/tmp/scratch-new"));
 
     assert_eq!(accepted, Ok(PathBuf::from("/tmp/scratch-new")));
     assert_eq!(files.writes.get(), 1);
@@ -204,5 +233,7 @@ fn a_scratch_office_lies_under_the_temp_folder_and_outside_the_owners_folder() {
     let root = folder.parent().expect("the scratch root");
     let canonical_root = root.canonicalize().expect("the scratch root exists");
     assert!(canonical_root.starts_with(std::env::temp_dir().canonicalize().expect("temp")));
-    assert!(!folder.starts_with(support::scratch_office::owner_data_folder()));
+    for owner_folder in support::scratch_office::owner_data_folders() {
+        assert!(!folder.starts_with(owner_folder));
+    }
 }
