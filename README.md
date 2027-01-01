@@ -67,12 +67,13 @@ Download the installer for your OS from the [Releases page](https://github.com/a
 | ------- | ----------------------- | ----------------------------------------------------------------------- |
 | Linux   | `.deb` package          | `sudo apt install ./<file>.deb`                                         |
 | Linux   | `.AppImage` file        | `chmod +x <file>.AppImage`, then start the file                         |
+| NixOS   | nix flake               | `nix profile install github:ahmet-cetinkaya/office-harness/v0.1.0`      |
 | macOS   | `.dmg` image            | Apple silicon only. Open it and move the app to the Applications folder |
 | Windows | `.exe` installer (NSIS) | Start the `.exe`                                                        |
 
 The installers are not signed. macOS can refuse to open the app: open System Settings, go to Privacy & Security, and choose the option to open the app anyway. Windows SmartScreen can show "Windows protected your PC": choose "More info", then "Run anyway". The macOS installer has not been tested by hand yet, and the Windows installer only once, in a virtual machine with an earlier build.
 
-For NixOS, for building the installers yourself, and for updates, see [Install](docs/install.md) and [Getting started on Linux](docs/getting-started-linux.md).
+For a NixOS or Home Manager configuration, for building the installers yourself, and for updates, see [Install](docs/install.md) and [Getting started on Linux](docs/getting-started-linux.md).
 
 ## Quick start
 
