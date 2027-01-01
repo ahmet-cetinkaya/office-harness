@@ -29,7 +29,7 @@ let
 
   # After a change of bun.lock, put lib.fakeHash here, build, and take the hash
   # that nix reports. Without that, nix keeps using the old packages.
-  nodeModulesHash = "sha256-dja1F+JwgWw3EHY9+gcSudlHuTiYrNvYFRUhSwc0WqA=";
+  nodeModulesHash = "sha256-QG5yjoAsFo0H89q4UkgJFGquy0cqyNf3T0uTKdAnuRQ=";
 
   nodeModules = stdenvNoCC.mkDerivation {
     pname = "office-harness-node-modules";
@@ -49,6 +49,11 @@ let
       runHook preBuild
       export HOME=$TMPDIR BUN_INSTALL_CACHE_DIR=$TMPDIR/bun-cache
       bun install --frozen-lockfile --ignore-scripts --no-progress
+      # Bun links the commands of the packages while it installs them side by
+      # side, and the order decides which links it makes. The build uses only
+      # the commands of the app's own folder; with the others the hash would
+      # differ from one run to the next.
+      find node_modules/.bun -type d -name .bin -prune -exec rm -r {} +
       runHook postBuild
     '';
     installPhase = ''
