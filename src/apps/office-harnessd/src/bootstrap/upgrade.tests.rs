@@ -475,36 +475,158 @@ fn two_copies_of_one_second_and_a_clock_that_went_back_lose_no_copy() {
     );
 }
 
+/// One row in each table that a later script builds again, with the rows that
+/// refer to it, by the version that made the table.
+const ROWS_OF_OLDER_VERSIONS: [(&str, usize, &str); 7] = [
+    (
+        "schedule_schema_version",
+        1,
+        "INSERT INTO schedule_schedules (id, name, name_key, text, target_agent_id, repeat_kind,
+             repeat_time, switched_on, anchor, next_due, notified_since_success)
+         VALUES ('s1', 'Daily', 'daily', 'check', 'a1', 'daily', '09:00', 1, 1, 2, 0);
+         INSERT INTO schedule_runs (schedule_id, due, started, via, result)
+         VALUES ('s1', 1, 1, 'due', 'submitted'), ('s1', 2, 2, 'now', NULL);",
+    ),
+    (
+        "schedule_schema_version",
+        4,
+        "INSERT INTO schedule_changes (schedule_id, changed_at, changer_kind, kind) VALUES ('s1', 3, 'person', 'edited');",
+    ),
+    (
+        "audit_schema_version",
+        1,
+        "INSERT INTO audit_actions (actor, target_agent_id, action, result, at)
+         VALUES ('user', 'a1', 'start', 'ok', 1);",
+    ),
+    (
+        "notification_schema_version",
+        1,
+        "INSERT INTO notification_notifications (id, agent_id, agent_name, event, created_at)
+         VALUES ('n1', 'a1', 'Ana', 'exited', 1);",
+    ),
+    (
+        "hierarchy_schema_version",
+        1,
+        "INSERT INTO hierarchy_teams (id, name, name_key, lead_agent_id)
+         VALUES ('t1', 'Core', 'core', 'a1');
+         INSERT INTO hierarchy_team_members (agent_id, team_id, joined_at) VALUES ('a1', 't1', 1);",
+    ),
+    (
+        "board_schema_version",
+        1,
+        "INSERT INTO board_cards (id, title, note, status, seq, version)
+         VALUES ('c1', 'task', 'note', 'todo', 1, 1);",
+    ),
+    (
+        "memory_schema_version",
+        1,
+        "INSERT INTO memory_entries (id, scope_kind, scope_id, state, version, title, title_key, text,
+             kind, author_kind, author_name, has_person_word, changed_at, state_changed_at,
+             added_change_number, change_number)
+         VALUES ('e1', 'team', 't1', 'active', 1, 'Port', 'port', 'text', 'fact', 'person', 'Ana', 1, 1, 1, 1, 1);
+         INSERT INTO memory_versions (entry_id, number, title, text, kind, author_kind, author_name,
+             has_person_word, written_at)
+         VALUES ('e1', 1, 'Port', 'text', 'fact', 'person', 'Ana', 1, 1);",
+    ),
+];
+
+/// An office with rows, whose scripts ran one by one: `table` up to `version`,
+/// and every other module up to date.
+fn office_script_by_script(table: &str, version: usize) -> Connection {
+    let mut office = Connection::open_in_memory().expect("database");
+    office
+        .pragma_update(None, "foreign_keys", true)
+        .expect("foreign keys");
+    for ledger in LEDGERS {
+        let count = if ledger.table == table {
+            version
+        } else {
+            ledger.scripts.len()
+        };
+        for end in 1..=count {
+            run_migrations(
+                &mut office,
+                ledger.table,
+                &ledger.scripts[..end],
+                ledger.checks,
+            )
+            .expect("one script");
+            for (_, _, rows) in ROWS_OF_OLDER_VERSIONS
+                .iter()
+                .filter(|(of, made_at, _)| *of == ledger.table && *made_at == end)
+            {
+                office.execute_batch(rows).expect("rows");
+            }
+        }
+    }
+    office
+}
+
+/// Every row of every table, without what a script takes from the clock: the
+/// ledgers, and the time of the activity line that a board script writes.
+fn all_rows_of(connection: &Connection) -> Vec<(String, Vec<Vec<rusqlite::types::Value>>)> {
+    connection
+        .execute("UPDATE board_activity SET at = 0", [])
+        .expect("the time of the script");
+    let tables: Vec<String> = connection
+        .prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' \
+             AND name NOT LIKE '%_schema_version' ORDER BY name",
+        )
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("tables");
+    tables
+        .into_iter()
+        .map(|table| {
+            let mut statement = connection
+                .prepare(&format!("SELECT * FROM {table} ORDER BY 1"))
+                .expect("prepare");
+            let columns = statement.column_count();
+            let rows = statement
+                .query_map([], |row| {
+                    (0..columns).map(|column| row.get(column)).collect()
+                })
+                .expect("query")
+                .collect::<Result<_, _>>()
+                .expect("rows");
+            (table, rows)
+        })
+        .collect()
+}
+
 /// Each module at each older version, with every other module up to date,
 /// ends as an office whose scripts ran one by one.
 #[test]
-fn every_older_office_ends_with_the_tables_of_a_new_one() {
+fn every_older_office_ends_with_the_tables_and_rows_of_one_upgraded_script_by_script() {
     let mut new = Connection::open_in_memory().expect("database");
     migrate_all(&mut new, &LEDGERS).expect("new office");
-    let expected = schema_of(&new);
+    let expected_tables = schema_of(&new);
+    let expected_rows = all_rows_of(&office_script_by_script("", 0));
 
     for ledger in LEDGERS {
         for version in 1..ledger.scripts.len() {
-            let mut older = Connection::open_in_memory().expect("database");
-            for other in LEDGERS {
-                let count = if other.table == ledger.table {
-                    version
-                } else {
-                    other.scripts.len()
-                };
-                for end in 1..=count {
-                    run_migrations(&mut older, other.table, &other.scripts[..end], other.checks)
-                        .expect("one script");
-                }
-            }
+            let mut older = office_script_by_script(ledger.table, version);
             assert_eq!(
                 look_at_office(&older, &LEDGERS).expect("look"),
                 OfficeState::Behind
             );
+            let later_rows: Vec<&str> = ROWS_OF_OLDER_VERSIONS
+                .iter()
+                .filter(|(table, made_at, _)| *table == ledger.table && *made_at > version)
+                .map(|(_, _, rows)| *rows)
+                .collect();
 
             migrate_all(&mut older, &LEDGERS).expect("upgraded");
+            for rows in later_rows {
+                older.execute_batch(rows).expect("rows");
+            }
 
-            assert_eq!(schema_of(&older), expected, "{} {version}", ledger.table);
+            let name = format!("{} {version}", ledger.table);
+            assert_eq!(schema_of(&older), expected_tables, "{name}");
+            assert_eq!(all_rows_of(&older), expected_rows, "{name}");
         }
     }
 }
