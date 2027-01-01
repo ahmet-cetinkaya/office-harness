@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { defaultDataFolderFile } from "./data-folder-place";
+import { defaultPrivateFile } from "./data-folder-place";
 
 const TAURI_CONFIG = join(
   import.meta.dir,
@@ -24,27 +24,27 @@ function bundleIdentifierNames(): {
   return { identifier, organization, application };
 }
 
-describe("defaultDataFolderFile", () => {
-  test("names the file in the default data folder of each platform", () => {
-    expect(defaultDataFolderFile("server.log", "linux")).toBe(
-      "~/.local/share/office-harness/server.log",
+describe("defaultPrivateFile", () => {
+  test("names the file in the private folder of each platform", () => {
+    expect(defaultPrivateFile("server.log", "linux")).toBe(
+      "~/.local/share/office-harness/private/server.log",
     );
-    expect(defaultDataFolderFile("token", "mac")).toBe(
-      "~/Library/Application Support/me.ahmetcetinkaya.office-harness/token",
+    expect(defaultPrivateFile("token", "mac")).toBe(
+      "~/Library/Application Support/me.ahmetcetinkaya.office-harness/private/token",
     );
-    expect(defaultDataFolderFile("server.log", "windows")).toBe(
-      "%LOCALAPPDATA%\\ahmetcetinkaya\\office-harness\\data\\server.log",
+    expect(defaultPrivateFile("server.log", "windows")).toBe(
+      "%LOCALAPPDATA%\\ahmetcetinkaya\\office-harness\\data\\private\\server.log",
     );
   });
 
   test("follows the bundle identifier, which names the data folder on macOS and Windows", () => {
     const { identifier, organization, application } = bundleIdentifierNames();
 
-    expect(defaultDataFolderFile("token", "mac")).toBe(
-      `~/Library/Application Support/${identifier}/token`,
+    expect(defaultPrivateFile("token", "mac")).toBe(
+      `~/Library/Application Support/${identifier}/private/token`,
     );
-    expect(defaultDataFolderFile("token", "windows")).toBe(
-      `%LOCALAPPDATA%\\${organization}\\${application}\\data\\token`,
+    expect(defaultPrivateFile("token", "windows")).toBe(
+      `%LOCALAPPDATA%\\${organization}\\${application}\\data\\private\\token`,
     );
   });
 });

@@ -105,6 +105,9 @@ test.describe("not authorized", () => {
       page.getByRole("heading", { name: "The server did not accept this app" }),
     ).toBeVisible();
     await expect(page.getByRole("listitem")).toHaveCount(3);
+    await expect(
+      page.locator("code", { hasText: "office-harness/private/token" }),
+    ).toBeVisible();
     await expectNoAccessibilityViolations(page);
   });
 
@@ -130,7 +133,9 @@ async function expectOfficeNotUpgraded(page: Page): Promise<void> {
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("The server did not start.");
   await expect(alert).toContainText(officeNotUpgraded.message);
-  await expect(page.locator("code", { hasText: "server.log" })).toBeVisible();
+  await expect(
+    page.locator("code", { hasText: "office-harness/private/server.log" }),
+  ).toBeVisible();
 }
 
 test.describe("version mismatch", () => {
@@ -389,7 +394,9 @@ test.describe("0085 friendlier server screens", () => {
     });
 
     await page.getByRole("button", { name: "Start server" }).click();
-    const place = page.locator("code", { hasText: "server.log" });
+    const place = page.locator("code", {
+      hasText: "office-harness/private/server.log",
+    });
     await expect(place).toBeVisible();
     await page.getByRole("button", { name: "Copy" }).click();
 

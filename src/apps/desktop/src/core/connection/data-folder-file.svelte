@@ -2,7 +2,7 @@
 <script lang="ts">
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import Button from "$shared/ui/button.svelte";
-  import { defaultDataFolderFile } from "./data-folder-place";
+  import { defaultPrivateFile } from "./data-folder-place";
 
   interface Props {
     /** The sentence before the place, such as what the file holds. */
@@ -15,7 +15,7 @@
   const COPIED_TEXT = "Copied";
   const NOT_COPIED_TEXT = "Not copied. Select the text to copy it.";
 
-  const place = $derived(defaultDataFolderFile(fileName));
+  const place = $derived(defaultPrivateFile(fileName));
   let copyResult = $state("");
 
   async function copyPlace(): Promise<void> {
