@@ -11,6 +11,11 @@ const TAURI_CONFIG = join(
   "../../../src-tauri/tauri.conf.json",
 );
 
+const APP_IDENTITIES = join(
+  import.meta.dir,
+  "../../../../../shared/wire/src/app_identity.rs",
+);
+
 /** The organization and application names in the app's bundle identifier. */
 function bundleIdentifierNames(): {
   identifier: string;
@@ -34,6 +39,18 @@ describe("defaultPrivateFile", () => {
     );
     expect(defaultPrivateFile("server.log", "windows")).toBe(
       "%LOCALAPPDATA%\\ahmetcetinkaya\\office-harness\\data\\private\\server.log",
+    );
+  });
+
+  test("names the folder of a development build, which is not that of the installed app", () => {
+    const identities = readFileSync(APP_IDENTITIES, "utf8");
+    const development = /DEVELOPMENT_IDENTITY[^}]*application: "([^"]+)"/.exec(
+      identities,
+    )?.[1];
+
+    expect(development).toBeDefined();
+    expect(defaultPrivateFile("server.log", "linux", true)).toBe(
+      `~/.local/share/${development}/private/server.log`,
     );
   });
 

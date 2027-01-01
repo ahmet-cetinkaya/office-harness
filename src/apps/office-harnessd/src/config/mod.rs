@@ -6,5 +6,5 @@ mod server_config;
 pub use config_error::ConfigError;
 pub use server_config::{
     Config, DATABASE_FILE, DOCUMENTS_FOLDER, INSTRUCTIONS_FOLDER, Layout, OUTPUT_FOLDER,
-    PRIVATE_ENTRIES, WORKTREES_FOLDER, default_data_folder,
+    PRIVATE_ENTRIES, WORKTREES_FOLDER, default_data_folder, default_data_folders_of_all_builds,
 };

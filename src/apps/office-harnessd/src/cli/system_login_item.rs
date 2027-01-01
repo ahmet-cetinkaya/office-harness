@@ -9,10 +9,11 @@ use auto_launch::LinuxLaunchMode;
 #[cfg(target_os = "macos")]
 use auto_launch::MacOSLaunchMode;
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
+use wire::APP_IDENTITY;
 
 use super::{LoginItem, LoginItemError};
 
-const APP_NAME: &str = "office-harnessd";
+const APP_NAME: &str = APP_IDENTITY.login_item;
 /// Characters that the Linux unit and desktop entry would read as a variable,
 /// a field code, a specifier, or an escape inside the quoted path.
 #[cfg(target_os = "linux")]

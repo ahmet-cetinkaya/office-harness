@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
-use wire::{OFFICE_NOT_COPIED_EXIT_CODE, OFFICE_NOT_UPGRADED_EXIT_CODE};
+use wire::{APP_IDENTITY, OFFICE_NOT_COPIED_EXIT_CODE, OFFICE_NOT_UPGRADED_EXIT_CODE};
 
 use crate::api_error::{
     APP_ICON_FAILED, ATTACHMENT_COPY_FAILED, ApiError, CORE_ONLY_REQUEST, EDITOR_FAILED,
@@ -54,8 +54,9 @@ const START_POLL: Duration = Duration::from_millis(500);
 const OFFICE_NOT_COPIED: &str = "This version must upgrade your office, and it could not make a copy first. Nothing was changed. The version that you used before can still open your office.";
 const OFFICE_NOT_UPGRADED: &str = "The upgrade of your office failed. Nothing was changed. The version that you used before can still open your office.";
 
-/// The window title without a count; it is the one in `tauri.conf.json`.
-const APP_TITLE: &str = "office-harness";
+/// The window title without a count; a release build has the one in
+/// `tauri.conf.json`.
+const APP_TITLE: &str = APP_IDENTITY.application;
 
 /// The office setting that names the code editor program (0043).
 const CODE_EDITOR_SETTING: &str = "code_editor";

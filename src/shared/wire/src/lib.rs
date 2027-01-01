@@ -13,7 +13,10 @@ mod handshake;
 mod proof;
 mod protocol;
 
-pub use app_identity::{APP_APPLICATION, APP_ORGANIZATION, APP_QUALIFIER};
+pub use app_identity::{
+    APP_IDENTITY, APP_ORGANIZATION, APP_QUALIFIER, AppIdentity, DEVELOPMENT_BUILD_ARGUMENT,
+    DEVELOPMENT_IDENTITY, IS_DEVELOPMENT_BUILD, RELEASE_IDENTITY,
+};
 pub use auth_message::AuthMessage;
 pub use build_id::program_build_id;
 pub use envelope::{ErrorCode, Event, Request, Response};

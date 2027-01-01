@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::DESKTOP_ENTRY;
+use wire::RELEASE_IDENTITY;
 
 const TEMPLATE_KEY: &str = "/bundle/linux/deb/desktopTemplate";
 const TEMPLATE: &str = include_str!("../packaging/office-harness.desktop.hbs");
@@ -15,7 +15,7 @@ fn config() -> Value {
 fn the_name_is_that_of_the_packaged_file() {
     // The bundler names the file `{productName}.desktop` in the .deb and in the
     // AppImage.
-    assert_eq!(config()["productName"], DESKTOP_ENTRY);
+    assert_eq!(config()["productName"], RELEASE_IDENTITY.application);
 }
 
 #[test]

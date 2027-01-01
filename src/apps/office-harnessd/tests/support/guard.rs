@@ -87,24 +87,26 @@ pub fn resolve(files: &dyn GuardFileSystem, folder: &Path) -> PathBuf {
     }
 }
 
-/// The folder in its resolved form, or the reason it is refused: it is the
-/// default data folder, lies inside it, holds it (it is the default folder or
-/// any folder above it), or already holds a file.
+/// The folder in its resolved form, or the reason it is refused: it is one of
+/// the default data folders, lies inside one, holds one (it is any folder
+/// above it), or already holds a file.
 pub fn check(
     files: &dyn GuardFileSystem,
-    default_folder: &Path,
+    default_folders: &[PathBuf],
     folder: &Path,
 ) -> Result<PathBuf, Refusal> {
     let candidate = resolve(files, folder);
-    let default = resolve(files, default_folder);
-    if candidate == default {
-        return Err(Refusal::IsDefaultFolder);
-    }
-    if candidate.starts_with(&default) {
-        return Err(Refusal::InsideDefaultFolder);
-    }
-    if default.starts_with(&candidate) {
-        return Err(Refusal::HoldsDefaultFolder);
+    for default_folder in default_folders {
+        let default = resolve(files, default_folder);
+        if candidate == default {
+            return Err(Refusal::IsDefaultFolder);
+        }
+        if candidate.starts_with(&default) {
+            return Err(Refusal::InsideDefaultFolder);
+        }
+        if default.starts_with(&candidate) {
+            return Err(Refusal::HoldsDefaultFolder);
+        }
     }
     if files.holds_file(&candidate) {
         return Err(Refusal::AlreadyHoldsFile);
@@ -115,10 +117,10 @@ pub fn check(
 /// Checks the folder, then makes it. Nothing is made for a refused folder.
 pub fn prepare_folder(
     files: &dyn GuardFileSystem,
-    default_folder: &Path,
+    default_folders: &[PathBuf],
     folder: &Path,
 ) -> Result<PathBuf, Refusal> {
-    let checked = check(files, default_folder, folder)?;
+    let checked = check(files, default_folders, folder)?;
     files
         .create_folder(&checked)
         .expect("the scratch folder can be made");
