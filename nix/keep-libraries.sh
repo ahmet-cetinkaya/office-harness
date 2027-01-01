@@ -33,9 +33,10 @@
   done
 
   mkdir -p "$links"
-  # Before the link of the app moves away from the package of the login copy.
+  # The link of the app may be the only one to the package of the login copy, so
+  # it moves only after that package has its own.
   if [ -n "$login_package" ]; then
-    nix-store --realise "$login_package" --add-root "$login_link" || true
+    nix-store --realise "$login_package" --add-root "$login_link" || exit 1
   else
     rm -f "$login_link"
   fi
