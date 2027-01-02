@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use hierarchy_application::commands::send_directive::{
     AnswerEntry, AnswerItemState, Origin, QueuedRename, QueuedTask, QuotedAnswer, Sender,
@@ -116,9 +115,6 @@ fn entry(target: u128, entry: u128, origin: Origin) -> WaitingDirective {
         sender_name: "Ana".to_owned(),
         target: agent(target),
         text: GOOD_TEXT.to_owned(),
-        counted: Duration::ZERO,
-        count_from: None,
-        kept_since: None,
         accepted_wall: Timestamp::from_unix_millis(WALL_MILLIS),
         origin,
         from_temp: true,
@@ -307,7 +303,7 @@ fn a_name_command_reads_back_for_the_person_and_for_an_agent() {
 }
 
 #[test]
-fn a_new_row_has_no_typing_no_count_and_no_kept_since() {
+fn a_new_row_has_no_typing_and_keeps_its_accept_time() {
     let fixture = Fixture::new();
     fixture
         .repository
@@ -317,8 +313,10 @@ fn a_new_row_has_no_typing_no_count_and_no_kept_since() {
     let row = &load(&fixture).readable[0];
 
     assert!(!row.typing_begun && !row.entry.typing_begun);
-    assert_eq!(row.counted, Duration::ZERO);
-    assert_eq!(row.kept_since, None);
+    assert_eq!(
+        row.entry.accepted_wall,
+        Timestamp::from_unix_millis(WALL_MILLIS)
+    );
 }
 
 #[test]
@@ -333,53 +331,15 @@ fn the_row_columns_follow_the_writes() {
         .repository
         .mark_typing(first.entry_id, true)
         .expect("mark");
-    fixture
-        .repository
-        .save_counts(&[(first.entry_id, Duration::from_millis(1_500))])
-        .expect("counts");
-    fixture
-        .repository
-        .stamp_kept_since(Timestamp::from_unix_millis(42))
-        .expect("stamp");
-    fixture
-        .repository
-        .runs_again(agent(SECOND_TARGET))
-        .expect("runs again");
-
     let rows = load(&fixture).readable;
     assert!(rows[0].typing_begun && rows[0].entry.typing_begun);
-    assert_eq!(rows[0].counted, Duration::from_millis(1_500));
-    assert_eq!(rows[0].kept_since, Some(Timestamp::from_unix_millis(42)));
-    assert_eq!(rows[1].kept_since, None);
+    assert!(!rows[1].typing_begun);
 
     fixture
         .repository
         .mark_typing(first.entry_id, false)
         .expect("clear mark");
     assert!(!load(&fixture).readable[0].typing_begun);
-}
-
-#[test]
-fn stamp_kept_since_keeps_an_older_stamp() {
-    let fixture = Fixture::new();
-    fixture
-        .repository
-        .insert(&directive(FIRST_TARGET, 1))
-        .expect("insert");
-    fixture
-        .repository
-        .stamp_kept_since(Timestamp::from_unix_millis(10))
-        .expect("first");
-
-    fixture
-        .repository
-        .stamp_kept_since(Timestamp::from_unix_millis(20))
-        .expect("second");
-
-    assert_eq!(
-        load(&fixture).readable[0].kept_since,
-        Some(Timestamp::from_unix_millis(10))
-    );
 }
 
 #[test]
@@ -414,12 +374,6 @@ fn a_change_of_a_missing_row_is_an_error_and_a_removal_is_not() {
             .is_err()
     );
     assert!(fixture.repository.remove(missing.entry_id).is_ok());
-    assert!(
-        fixture
-            .repository
-            .save_counts(&[(missing.entry_id, Duration::from_secs(1))])
-            .is_ok()
-    );
     assert_eq!(fixture.count(), 0);
 }
 
@@ -785,8 +739,8 @@ fn each_unreadable_rule_gives_a_lost_row_and_the_other_rows_stay_readable() {
 fn a_row_with_a_column_of_the_wrong_type_is_lost_and_the_readable_columns_are_kept() {
     let fixture = Fixture::new();
     fixture.execute(&format!(
-        "INSERT INTO hierarchy_kept_entries (entry_id, target_id, seq, run_id, delivery_id, counted_ms, body) \
-         VALUES ('{}', '{}', 1, 'seven', 'd-1', -5, 'x')",
+        "INSERT INTO hierarchy_kept_entries (entry_id, target_id, seq, run_id, delivery_id, body) \
+         VALUES ('{}', '{}', 1, 'seven', 'd-1', 'x')",
         EntryId::from_u128(1).as_uuid_text(),
         agent(FIRST_TARGET).as_uuid_text(),
     ));
@@ -856,12 +810,56 @@ fn load_fails_when_the_table_cannot_be_read_and_clear_still_empties_it() {
             .insert(&directive(FIRST_TARGET, id))
             .expect("insert");
     }
-    fixture.execute("ALTER TABLE hierarchy_kept_entries DROP COLUMN counted_ms");
+    fixture.execute("ALTER TABLE hierarchy_kept_entries DROP COLUMN typing_begun");
 
     assert!(fixture.repository.load().is_err());
 
     fixture.repository.clear().expect("clear");
     assert_eq!(fixture.count(), 0);
+}
+
+/// 0121/SC-011: the waiting rows of the version before, for a target that did
+/// not run, keep their order and the time the 24 hours count from.
+#[test]
+fn the_rows_of_version_5_load_after_the_step_that_drops_the_counts() {
+    let connection = Connection::open_in_memory().expect("database");
+    connection
+        .execute_batch(&SCRIPTS[..5].concat())
+        .expect("version 5");
+    for place in (1..=5).rev() {
+        connection
+            .execute(
+                "INSERT INTO hierarchy_kept_entries \
+                 (entry_id, target_id, seq, counted_ms, kept_since, body) \
+                 VALUES (?1, ?2, ?3, 480000, 42, ?4)",
+                params![
+                    EntryId::from_u128(place).as_uuid_text(),
+                    agent(FIRST_TARGET).as_uuid_text(),
+                    i64::try_from(place).expect("place"),
+                    good_body(r#"{"kind":"directive"}"#),
+                ],
+            )
+            .expect("old row");
+    }
+
+    connection
+        .execute_batch(&SCRIPTS[5..].concat())
+        .expect("the steps after version 5");
+
+    let loaded = load(&Fixture::on_migrated(connection));
+    assert_eq!(loaded.unreadable.len(), 0);
+    let ids: Vec<_> = loaded
+        .readable
+        .iter()
+        .map(|row| row.entry.entry_id)
+        .collect();
+    assert_eq!(ids, [1, 2, 3, 4, 5].map(EntryId::from_u128));
+    assert!(
+        loaded
+            .readable
+            .iter()
+            .all(|row| row.entry.accepted_wall == Timestamp::from_unix_millis(WALL_MILLIS))
+    );
 }
 
 #[test]

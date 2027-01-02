@@ -707,7 +707,8 @@ fn end_temp_after_done(state: &ServerState, accepted: &(AgentId, ReportKind, Str
 }
 
 /// The answer of an accepted report (0015 contract, `report.send` result):
-/// the receiver, and the 0012 outcome for a report to a parent.
+/// the receiver, and for a report to a parent the 0012 outcome and whether it
+/// replaced a waiting `info` report (0015/FR-010).
 fn report_answer(delivery: ReportDelivery) -> Value {
     match delivery {
         ReportDelivery::NeedsYou(document) => {
@@ -717,10 +718,11 @@ fn report_answer(delivery: ReportDelivery) -> Value {
             }
             answer
         }
-        ReportDelivery::Parent(outcome) => {
-            let mut answer = delivery_json(outcome);
-            if let Value::Object(fields) = &mut answer {
-                fields.insert("receiver".to_owned(), json!("parent"));
+        ReportDelivery::Parent(sent) => {
+            let mut answer = delivery_json(sent.outcome);
+            answer["receiver"] = json!("parent");
+            if sent.has_replaced {
+                answer["replaced"] = json!(true);
             }
             answer
         }

@@ -18,8 +18,8 @@ pub use self::waiting_list::{
 };
 use super::directive_queue::{
     AnswerEntry, AnswerPush, BrokenAt, DirectivePush, DirectiveQueue, EntryRefusal, Origin,
-    QUEUE_LIMIT, QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, TakeBackMiss,
-    WaitingDirective, at_least,
+    QUEUE_LIMIT, QueuedTask, REPORT_SHARE, ReportClass, ReportPush, ReportRoom,
+    SENDER_REPORT_SHARE, Sender, TakeBackMiss, WaitingDirective, at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::archive::ArchivingList;
@@ -106,8 +106,8 @@ pub(crate) const UNSUBMITTED: &str =
 /// (0110/FR-002).
 pub(crate) const INTERRUPTED: &str = "typed but not submitted: a person pressed Ctrl+C";
 
-/// The reason a directive that waited too long is withdrawn (0012/FR-005).
-const EXPIRED: &str = "not typed within 10 minutes";
+/// The reason an entry that waited too long is withdrawn (0012/FR-005).
+const EXPIRED: &str = "not typed within 24 hours";
 
 /// The refusal of a directive sent while the server stops (0012/FR-005).
 const STOPPING: &str = "the office server is stopping";
@@ -115,10 +115,6 @@ const STOPPING: &str = "the office server is stopping";
 /// The fixed words of the refusal of an entry that the store could not keep;
 /// the store's own message goes to the log and to the alerts only (0063/D3).
 const NOT_KEPT: &str = "the office could not keep the entry";
-
-/// The reason of an entry that waited kept for 24 hours without the target
-/// running again (0063/D5).
-const KEPT_TOO_LONG: &str = "the target did not run again within 24 hours";
 
 /// The reason of an entry whose target no longer exists (0063/D5).
 const TARGET_DELETED: &str = "the target was deleted";
@@ -241,6 +237,24 @@ pub enum DirectiveOutcome {
     /// In the queue of a receiver that is asleep or going to sleep, at this
     /// place counted from 1; the office wakes it (0059/FR-001).
     WaitingForWake { position: usize },
+}
+
+/// What became of an accepted report to a parent (0015/FR-010).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SentReport {
+    pub outcome: DirectiveOutcome,
+    /// It took the place of the sender's waiting `info` report.
+    pub has_replaced: bool,
+}
+
+impl SentReport {
+    #[must_use]
+    pub const fn replacing_none(outcome: DirectiveOutcome) -> Self {
+        Self {
+            outcome,
+            has_replaced: false,
+        }
+    }
 }
 
 /// What `queue_scheduled` did for a schedule run (0059/D5).
@@ -475,7 +489,7 @@ impl SendDirectiveHandler {
 
     /// Wakes a receiver that is asleep or going to sleep once per accepted
     /// entry (0059/FR-001). Without it an accepted entry waits for a wake that
-    /// another path starts, or for its 10 minutes.
+    /// another path starts, or for its 24 hours.
     #[must_use]
     pub fn with_receiver_wakes(mut self, receiver_wakes: Arc<dyn ReceiverWakes>) -> Self {
         self.receiver_wakes = Some(receiver_wakes);
@@ -707,9 +721,10 @@ impl SendDirectiveHandler {
         &self,
         report: &ParentReport,
         rows: &[TreeRow],
-    ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
+    ) -> Result<SentReport, HierarchyApplicationError> {
         let arrival = report.arrival;
-        let room = self.queue.report_room(report.parent, report.sender);
+        let class = ReportClass::of_report(report.kind, self.targets.is_temp(report.sender));
+        let room = self.queue.report_room(report.parent, report.sender, class);
         self.check_report_room(report.parent, room)?;
         let report_slot = match &self.hold_guard {
             Some(hold_guard) => {
@@ -732,19 +747,14 @@ impl SendDirectiveHandler {
                 return Err(HierarchyApplicationError::Refused(STOPPING.to_owned()));
             }
             if let Some(_line) = self.free_line(report.parent) {
-                return self.type_report_now(report);
+                return self.type_report_now(report).map(SentReport::replacing_none);
             }
             self.queue.release(report.parent);
         }
-        match self.queue_report(report) {
-            Ok(outcome) => Ok(outcome),
-            Err(error) => {
-                if matches!(error, HierarchyApplicationError::Storage(_)) {
-                    self.release_report(report_slot);
-                }
-                Err(error)
-            }
-        }
+        // A report that the queue did not take counts toward no limit
+        // (0015/FR-010).
+        self.queue_report(report)
+            .inspect_err(|_| self.release_report(report_slot))
     }
 
     fn check_report_room(
@@ -754,7 +764,9 @@ impl SendDirectiveHandler {
     ) -> Result<(), HierarchyApplicationError> {
         match room {
             ReportRoom::Replace | ReportRoom::Add => Ok(()),
-            ReportRoom::NoRoomForReports | ReportRoom::Full => Err(self.no_room(parent, room)),
+            ReportRoom::NoRoomForSender | ReportRoom::NoRoomForReports | ReportRoom::Full => {
+                Err(self.no_room(parent, room))
+            }
         }
     }
 
@@ -764,9 +776,18 @@ impl SendDirectiveHandler {
             return self.queue_full(parent);
         }
         let name = self.name_of(parent);
-        HierarchyApplicationError::Refused(format!(
-            "the queue of {name} has no room for reports: {REPORT_SHARE} reports wait"
-        ))
+        HierarchyApplicationError::Refused(if room == ReportRoom::NoRoomForSender {
+            format!(
+                "not delivered: {SENDER_REPORT_SHARE} of your reports wait for {name}; send it \
+                 again after your turn, or put the result into an info report"
+            )
+        } else {
+            format!(
+                "not delivered: the queue of {name} has no room for reports: {REPORT_SHARE} \
+                 reports wait; send it again after your turn, or put the result into an info \
+                 report when one of yours waits there"
+            )
+        })
     }
 
     /// The refusal of an entry that finds `QUEUE_LIMIT` entries waiting in
@@ -802,10 +823,7 @@ impl SendDirectiveHandler {
         }
     }
 
-    fn queue_report(
-        &self,
-        report: &ParentReport,
-    ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
+    fn queue_report(&self, report: &ParentReport) -> Result<SentReport, HierarchyApplicationError> {
         let waiting = self.entry(
             Sender::Agent(report.sender),
             self.name_of(report.sender),
@@ -821,9 +839,14 @@ impl SendDirectiveHandler {
             sender: report.sender,
             entry: waiting.entry_id,
         };
-        match self.push_report_entry(waiting) {
+        let pushed = self.push_report_entry(waiting);
+        let has_replaced = matches!(pushed, ReportPush::Replaced { .. });
+        match pushed {
             ReportPush::Added { position } | ReportPush::Replaced { position, .. } => {
-                Ok(self.after_push(report.arrival, report.parent, cause, position))
+                Ok(SentReport {
+                    outcome: self.after_push(report.arrival, report.parent, cause, position),
+                    has_replaced,
+                })
             }
             // The queue filled between the room check and the push.
             ReportPush::Refused(room) => Err(self.no_room(report.parent, room)),
@@ -874,10 +897,10 @@ impl SendDirectiveHandler {
         Ok(position)
     }
 
-    /// Queues the line that tells `parent` its temp ended, under the temp's
-    /// one report place and the report share (0020/FR-007). It never types
-    /// at once and takes no rate-window slot. Says whether it was queued:
-    /// not when the queue has no room or the server is stopping.
+    /// Queues the line that tells `parent` its temp ended (0020/FR-007). It
+    /// replaces no report, never types at once, and takes no rate-window
+    /// slot. Says whether it was queued: not when the queue is full or the
+    /// server is stopping.
     pub fn push_end_notice(&self, temp: AgentId, parent: AgentId, line: &str) -> bool {
         let notice = self.entry(
             Sender::Agent(temp),
@@ -889,10 +912,7 @@ impl SendDirectiveHandler {
             },
             true,
         );
-        matches!(
-            self.push_report_entry(notice),
-            ReportPush::Added { .. } | ReportPush::Replaced { .. }
-        )
+        matches!(self.push_report_entry(notice), ReportPush::Added { .. })
     }
 
     /// Queues the office line that tells `asker` the outcome of its
@@ -1242,7 +1262,7 @@ impl SendDirectiveHandler {
     /// Ends the delivery for a normal server stop and keeps every waiting
     /// entry (0063/D8): no new typing starts, the typing in flight ends and
     /// its outcome is recorded, a task directive between its steps goes back
-    /// to untyped, and the counts are saved. Waits at most `wait` for the
+    /// to untyped. Waits at most `wait` for the
     /// deliveries in flight. Says what went wrong, in words for the server
     /// log; the stop goes on in every case.
     pub fn stop_for_server_end(&self, wait: Duration) -> Vec<String> {
@@ -1257,11 +1277,6 @@ impl SendDirectiveHandler {
         self.close_task_steps();
         self.end_open_task_steps();
         self.queue.retry_unremoved();
-        if let Err(message) = self.save_counts() {
-            problems.push(format!(
-                "the counts of waiting entries were not saved: {message}"
-            ));
-        }
         if let Err(message) = self.checkpoint_log() {
             problems.push(format!("the write log was not truncated: {message}"));
         }
@@ -1299,28 +1314,15 @@ impl SendDirectiveHandler {
         self.queue.wait_until_idle(timeout)
     }
 
-    /// The counted time of every entry whose count runs, for the checkpoint
-    /// of the stored counts (0063/D6).
-    #[must_use]
-    pub fn entries_counting(&self, now: Timestamp) -> Vec<(EntryId, Duration)> {
-        self.queue.entries_counting(now)
-    }
-
-    /// Lets the counts of `target`'s kept entries run and ends their
-    /// `kept_since`; says whether the store took it (0063/D5).
-    pub fn runs_again(&self, target: AgentId, now: Timestamp) -> bool {
-        self.queue.runs_again(target, now)
-    }
-
     /// Puts the entries that the start step kept back into their queues
     /// (0063/D9 step 10). `orphan_runs` are the runs of scheduled entries
     /// that no run settles for (0063/D10).
-    pub fn restore(&self, rows: Vec<KeptRow>, kept_since_default: Timestamp, orphan_runs: &[i64]) {
+    pub fn restore(&self, rows: Vec<KeptRow>, orphan_runs: &[i64]) {
         self.orphan_runs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .extend(orphan_runs);
-        self.queue.restore(rows, kept_since_default);
+        self.queue.restore(rows);
     }
 
     /// Records an entry whose typing the end of the server cut off: the
@@ -1356,25 +1358,32 @@ impl SendDirectiveHandler {
         );
     }
 
-    /// Gives the entries that the tree or a hold no longer allows, with
-    /// their reasons, from one read of the tree; it writes nothing, so the
-    /// caller removes the rows first and then calls `withdraw_at_start`
-    /// (0063/D9 step 6). A tree that cannot be read refuses nothing: the kept
-    /// recheck tries again every second.
+    /// Gives the entries whose 24 hours ended, then the ones that the tree or
+    /// a hold no longer allows, with their reasons, from one read of the
+    /// tree; it writes nothing, so the caller removes the rows first and then
+    /// calls `withdraw_at_start` (0063/FR-002). A tree that cannot be read
+    /// refuses nothing: the kept recheck tries again every second.
     pub fn refused_at_start(
         &self,
         entries: &[WaitingDirective],
     ) -> Vec<(WaitingDirective, String)> {
+        let wall_now = self.clock.wall_now();
+        let (expired, others): (Vec<_>, Vec<_>) =
+            entries.iter().partition(|entry| entry.is_expired(wall_now));
+        let mut refused: Vec<(WaitingDirective, String)> = expired
+            .into_iter()
+            .map(|entry| (entry.clone(), EXPIRED.to_owned()))
+            .collect();
         let Ok(snapshot) = self.store.snapshot() else {
-            return Vec::new();
+            return refused;
         };
-        entries
-            .iter()
-            .filter_map(|entry| match self.recheck_at_start(entry, &snapshot.rows) {
+        refused.extend(others.into_iter().filter_map(|entry| {
+            match self.recheck_at_start(entry, &snapshot.rows) {
                 Recheck::Refused(reason) => Some((entry.clone(), reason)),
                 Recheck::Allowed | Recheck::Unreadable => None,
-            })
-            .collect()
+            }
+        }));
+        refused
     }
 
     /// `recheck_against` at a server start, which ends every name command:
@@ -1408,15 +1417,6 @@ impl SendDirectiveHandler {
     /// The storage message.
     pub fn clear_kept_rows(&self) -> Result<(), String> {
         self.queue.clear_rows()
-    }
-
-    /// Writes the counted time of every entry whose count runs; the delivery
-    /// thread calls it every 30 seconds (0063/D6).
-    ///
-    /// # Errors
-    /// The storage message.
-    pub fn save_counts(&self) -> Result<(), String> {
-        self.queue.save_counts(self.clock.steady_now())
     }
 
     /// Truncates the write log when an entry row was removed since the last
@@ -1754,7 +1754,7 @@ impl SendDirectiveHandler {
         Ok(QueuedEntry { entry_id, position })
     }
 
-    /// A new entry for a queue: a new id, version 1, and the accept times.
+    /// A new entry for a queue: a new id, version 1, and the accept time.
     fn entry(
         &self,
         sender: Sender,
@@ -1771,9 +1771,6 @@ impl SendDirectiveHandler {
             sender_name,
             target,
             text: text.to_owned(),
-            counted: Duration::ZERO,
-            count_from: Some(self.clock.steady_now()),
-            kept_since: None,
             accepted_wall: self.clock.wall_now(),
             origin,
             from_temp,
@@ -2134,16 +2131,9 @@ impl SendDirectiveHandler {
             Ok(true) => return self.deliver_kept(target),
             Ok(false) => {}
         }
-        // A target that runs again, or sleeps, lets the paused counts of its
-        // entries run;
-        // when the store cannot say so, the entries stay paused and the next
-        // round tries again.
-        if self.targets.counts_on(target) == Ok(true)
-            && !self.queue.runs_again(target, self.clock.steady_now())
-        {
-            return;
-        }
-        let claim = self.queue.claim_head(target, self.clock.steady_now());
+        let claim = self
+            .queue
+            .claim_head(target, self.clock.steady_now(), self.clock.wall_now());
         let Some(head) = &claim.head else {
             return self.record_expired(&claim.expired);
         };
@@ -2257,14 +2247,14 @@ impl SendDirectiveHandler {
     }
 
     /// A round for a target that keeps its entries: nothing is claimed or
-    /// typed and nothing drains. The entries that the tree or a hold no
-    /// longer allows are withdrawn at once, then the ones kept for 24 hours
-    /// (0063/D5).
+    /// typed and nothing drains. The entries whose 24 hours ended are
+    /// withdrawn, and so are the ones that the tree or a hold no longer
+    /// allows (0063/FR-002).
     fn deliver_kept(&self, target: AgentId) {
+        self.withdraw_expired_kept(target);
         if self.recheck_is_due(target) {
             self.withdraw_refused_kept(target);
         }
-        self.withdraw_kept_too_long(target);
     }
 
     /// Whether `KEPT_RECHECK_PERIOD` passed since the last recheck of the
@@ -2297,11 +2287,11 @@ impl SendDirectiveHandler {
         }
     }
 
-    fn withdraw_kept_too_long(&self, target: AgentId) {
+    fn withdraw_expired_kept(&self, target: AgentId) {
         let wall_now = self.clock.wall_now();
         for entry in self.queue.waiting_of(target) {
-            if entry.is_kept_too_long(wall_now) {
-                self.withdraw_kept_entry(&entry, KEPT_TOO_LONG);
+            if entry.is_expired(wall_now) {
+                self.withdraw_kept_entry(&entry, EXPIRED);
             }
         }
     }

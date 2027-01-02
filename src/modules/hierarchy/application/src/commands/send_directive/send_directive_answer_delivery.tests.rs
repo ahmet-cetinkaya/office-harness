@@ -18,7 +18,7 @@ const CURRENT_KEY: &str = "session-1";
 const OTHER_KEY: &str = "session-2";
 const NOT_SHOWN: &str = "the text did not show at the input line";
 const NEW_SESSION: &str = "the agent started a new session";
-const KEPT_TOO_LONG: &str = "the target did not run again within 24 hours";
+const EXPIRED_REASON: &str = "not typed within 24 hours";
 const HOURS_24: Duration = Duration::from_hours(24);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,7 +304,7 @@ fn a_session_change_leaves_an_answer_that_is_being_typed() {
 }
 
 #[test]
-fn an_answer_that_waits_ten_minutes_is_withdrawn_with_the_limit_reason() {
+fn an_answer_that_waits_24_hours_is_withdrawn_with_the_limit_reason() {
     let fixture = Fixture::new();
     fixture.harness.set_readiness(Readiness::Busy);
     fixture.answer();
@@ -314,7 +314,7 @@ fn an_answer_that_waits_ten_minutes_is_withdrawn_with_the_limit_reason() {
 
     assert_eq!(
         fixture.log.outcomes(),
-        [Outcome::Withdrawn("not typed within 10 minutes".to_owned())]
+        [Outcome::Withdrawn(EXPIRED_REASON.to_owned())]
     );
     fixture.assert_no_directive_record();
 }
@@ -410,7 +410,7 @@ fn an_answer_to_an_asleep_agent_with_no_wake_waits_and_ends_at_the_ten_minute_li
 
     assert_eq!(
         fixture.log.outcomes(),
-        [Outcome::Withdrawn("not typed within 10 minutes".to_owned())]
+        [Outcome::Withdrawn(EXPIRED_REASON.to_owned())]
     );
 }
 
@@ -438,19 +438,14 @@ fn keep_answer(fixture: &Fixture) -> WaitingDirective {
         Sender::Person,
         fixture.family.member,
         ANSWER_TEXT,
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Answer(AnswerEntry::for_test()),
     );
     let row = KeptRow {
         entry: entry.clone(),
         typing_begun: false,
-        counted: Duration::ZERO,
-        kept_since: None,
     };
-    fixture
-        .harness
-        .handler
-        .restore(vec![row], fixture.harness.clock.wall_now(), &[]);
+    fixture.harness.handler.restore(vec![row], &[]);
     entry
 }
 
@@ -471,7 +466,7 @@ fn a_kept_answer_withdrawn_after_24_hours_is_reported_once_and_writes_no_kept_re
 
     assert_eq!(
         fixture.log.outcomes(),
-        [Outcome::Withdrawn(KEPT_TOO_LONG.to_owned())]
+        [Outcome::Withdrawn(EXPIRED_REASON.to_owned())]
     );
     fixture.assert_no_directive_record();
 }
@@ -513,17 +508,14 @@ fn a_hold_withdraws_a_kept_directive_in_the_recheck_that_keeps_the_answer() {
         Sender::Agent(fixture.family.lead),
         fixture.family.member,
         "deploy",
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Directive,
     );
     fixture.harness.handler.restore(
         vec![KeptRow {
             entry: directive,
             typing_begun: false,
-            counted: Duration::ZERO,
-            kept_since: None,
         }],
-        fixture.harness.clock.wall_now(),
         &[],
     );
     keep_answer(&fixture);
@@ -687,7 +679,7 @@ fn a_gone_target_drains_the_answer_with_the_report_behind_it() {
         Sender::Agent(fixture.family.lead),
         fixture.family.member,
         "status",
-        Timestamp::from_unix_millis(0),
+        wall_start(),
         Origin::Directive,
     );
     assert!(matches!(

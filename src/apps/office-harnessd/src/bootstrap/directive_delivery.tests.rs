@@ -11,9 +11,9 @@ fn the_checkpoint_is_due_every_thirty_seconds_and_not_before() {
 
     assert!(!timer.is_due(began));
     assert!(!timer.is_due(began + Duration::from_secs(29)));
-    assert!(timer.is_due(began + COUNT_CHECKPOINT));
-    assert!(!timer.is_due(began + COUNT_CHECKPOINT + Duration::from_secs(29)));
-    assert!(timer.is_due(began + COUNT_CHECKPOINT * 2));
+    assert!(timer.is_due(began + LOG_CHECKPOINT));
+    assert!(!timer.is_due(began + LOG_CHECKPOINT + Duration::from_secs(29)));
+    assert!(timer.is_due(began + LOG_CHECKPOINT * 2));
 }
 
 /// An agent whose CLI shows nothing for 2 seconds holds back no other agent,

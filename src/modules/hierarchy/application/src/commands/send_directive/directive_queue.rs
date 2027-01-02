@@ -17,12 +17,13 @@ pub const QUEUE_LIMIT: usize = 20;
 /// above always keep the rest of the queue (0015/FR-010).
 pub const REPORT_SHARE: usize = 10;
 
-/// How long a directive may wait before it is withdrawn (0012/FR-005).
-pub const WAIT_LIMIT: Duration = Duration::from_mins(10);
+/// How many `done`, `question`, and `blocked` reports of one sender may wait
+/// in one queue (0015/FR-010).
+pub const SENDER_REPORT_SHARE: usize = 3;
 
-/// How long the entries of a target that does not run stay kept, counted
-/// from the first server start since the target last ran (0063/D5).
-pub const KEPT_LIMIT: Duration = Duration::from_hours(24);
+/// How long an entry may wait before it is withdrawn, by the wall clock from
+/// its acceptance (0012/FR-005).
+pub const WAIT_LIMIT: Duration = Duration::from_hours(24);
 
 /// The least time between two deliveries to one target, so the target's
 /// status has left `waiting for input` for the previous one before the gate
@@ -250,11 +251,8 @@ impl Origin {
 /// `entry_id` names the entry for good and `version` counts its edits from 1,
 /// so a person's action on a stale view finds the entry changed instead of
 /// acting on other text (0058/D2). `accepted_wall` is the time the person
-/// reads. The wait limit counts `counted` plus the steady time since
-/// `count_from`; `count_from` is `None` while the count is paused, which is
-/// the case for an entry kept across a server restart until its target runs
-/// again (0063/D5). `kept_since` is the wall time of the first server start
-/// since the target last ran, `None` while the target runs.
+/// reads, and the wait limit counts from it, also while the server is off
+/// (0012/FR-005).
 /// `sender_name` is the name of the sender the list shows, at accept time, and
 /// empty for the person and the office. `typing_begun` stays true once the
 /// typing of the entry began (0058/D3).
@@ -266,9 +264,6 @@ pub struct WaitingDirective {
     pub sender_name: String,
     pub target: AgentId,
     pub text: String,
-    pub counted: Duration,
-    pub count_from: Option<Timestamp>,
-    pub kept_since: Option<Timestamp>,
     pub accepted_wall: Timestamp,
     pub origin: Origin,
     pub from_temp: bool,
@@ -276,31 +271,13 @@ pub struct WaitingDirective {
 }
 
 impl WaitingDirective {
-    /// How long the entry has waited with its count running (0012/FR-005).
-    #[must_use]
-    pub fn waited(&self, now: Timestamp) -> Duration {
-        let running = self.count_from.map_or(Duration::ZERO, |from| {
-            let millis = now.as_unix_millis().saturating_sub(from.as_unix_millis());
-            Duration::from_millis(u64::try_from(millis).unwrap_or(0))
-        });
-        self.counted.saturating_add(running)
+    /// Whether the entry waited past the limit (0012/FR-005). A name command
+    /// has none (0102/FR-003).
+    pub(super) fn is_expired(&self, wall_now: Timestamp) -> bool {
+        self.origin.rename().is_none() && at_least(self.accepted_wall, wall_now, WAIT_LIMIT)
     }
 
-    /// Whether the target of the entry did not run for the whole `KEPT_LIMIT`
-    /// since the first start that kept it; `wall_now` is the wall time, as
-    /// `kept_since` is.
-    pub(super) fn is_kept_too_long(&self, wall_now: Timestamp) -> bool {
-        self.kept_since
-            .is_some_and(|since| at_least(since, wall_now, KEPT_LIMIT))
-    }
-
-    /// A name command has no wait limit (0102/FR-003).
-    fn is_expired(&self, now: Timestamp) -> bool {
-        self.origin.rename().is_none() && self.waited(now) >= WAIT_LIMIT
-    }
-
-    /// A report and an end notice share the report share and the one place
-    /// per sender, so the person can only withdraw them (0058/D8). A
+    /// The person can only withdraw a report or an end notice (0058/D8). A
     /// references message is built from the tray and the office fixes the text
     /// of a review request, so they are not edited either (0091/D12,
     /// 0101/FR-009), and a name command shows the stored name (0102/FR-003).
@@ -311,8 +288,18 @@ impl WaitingDirective {
             && self.origin.rename().is_none()
     }
 
-    fn is_report_of(&self, sender: Sender) -> bool {
-        self.origin.report_text().is_some() && self.sender == sender
+    /// What the report rules of a queue ask about this entry, or `None` for
+    /// an entry that is no report (0015/FR-010).
+    pub(super) fn report_class(&self) -> Option<ReportClass> {
+        match self.origin {
+            Origin::Report { kind, .. } => Some(ReportClass::of_report(kind, self.from_temp)),
+            Origin::EndNotice { .. } => Some(ReportClass::EndNotice),
+            _ => None,
+        }
+    }
+
+    fn is_report_of(&self, sender: Sender, is_class: impl Fn(ReportClass) -> bool) -> bool {
+        self.sender == sender && self.report_class().is_some_and(is_class)
     }
 
     /// True when the entry waits for one of `agents` or was sent by one.
@@ -350,8 +337,8 @@ impl AnswerEntry {
 
 #[cfg(test)]
 impl WaitingDirective {
-    /// The one place tests build an entry: version 1, a new id, the wall time
-    /// of the steady one, and no sender name.
+    /// The one place tests build an entry: version 1, a new id, and no sender
+    /// name.
     pub(crate) fn for_test(
         sender: Sender,
         target: AgentId,
@@ -366,9 +353,6 @@ impl WaitingDirective {
             sender_name: String::new(),
             target,
             text: text.to_owned(),
-            counted: Duration::ZERO,
-            count_from: Some(accepted_at),
-            kept_since: None,
             accepted_wall: accepted_at,
             origin,
             from_temp: false,
@@ -434,13 +418,44 @@ pub struct EditedEntry {
     pub entry: WaitingDirective,
 }
 
+/// How the report rules of a queue treat a report (0015/FR-010).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportClass {
+    /// A newer one of the same sender replaces it.
+    Info,
+    /// A `done`, a `question`, or a `blocked`: never replaced, and limited
+    /// for each sender.
+    Important,
+    /// The `done` of a temp, its last report: only a full queue refuses it.
+    TempDone,
+    /// The line about an ended temp: only a full queue refuses it.
+    EndNotice,
+}
+
+impl ReportClass {
+    #[must_use]
+    pub const fn of_report(kind: ReportKind, from_temp: bool) -> Self {
+        match kind {
+            ReportKind::Info => Self::Info,
+            ReportKind::Done if from_temp => Self::TempDone,
+            ReportKind::Done | ReportKind::Question | ReportKind::Blocked => Self::Important,
+        }
+    }
+
+    const fn has_sender_share(self) -> bool {
+        matches!(self, Self::Important | Self::TempDone)
+    }
+}
+
 /// Where a report may go in its parent's queue (0015/FR-010).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReportRoom {
-    /// The sender's waiting report is replaced in place.
+    /// The sender's waiting `info` report is replaced in place.
     Replace,
     /// A new entry at the end.
     Add,
+    /// `SENDER_REPORT_SHARE` reports of the sender wait already.
+    NoRoomForSender,
     /// `REPORT_SHARE` reports wait already.
     NoRoomForReports,
     /// `QUEUE_LIMIT` entries wait already.
@@ -454,7 +469,8 @@ pub enum ReportRoom {
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReportPush {
-    /// It took the place of the sender's waiting report, which is returned.
+    /// It took the place of the sender's waiting `info` report, which is
+    /// returned.
     Replaced {
         position: usize,
         replaced: WaitingDirective,
@@ -572,15 +588,17 @@ impl TargetQueue {
         index + 1 + usize::from(self.typing.is_some())
     }
 
-    /// The sender's waiting report that a newer one may replace: never the
-    /// head whose delivery is claimed, which a delivery may be typing.
-    fn replaceable_report_of(&self, sender: Sender) -> Option<usize> {
+    /// The sender's waiting `info` report, which a newer one may replace:
+    /// never the head whose delivery is claimed, which a delivery may be
+    /// typing. Two wait when the claimed one came back; the last one is
+    /// replaced, so the parent never reads the older text last.
+    fn replaceable_info_of(&self, sender: Sender) -> Option<usize> {
         let first_free = usize::from(self.delivering);
         self.waiting
             .iter()
             .enumerate()
             .skip(first_free)
-            .find(|(_, waiting)| waiting.is_report_of(sender))
+            .rfind(|(_, waiting)| waiting.is_report_of(sender, |class| class == ReportClass::Info))
             .map(|(index, _)| index)
     }
 
@@ -634,12 +652,25 @@ impl TargetQueue {
             .any(|entry| entry.origin.answer().is_some())
     }
 
-    fn report_room(&self, sender: Sender) -> ReportRoom {
-        if self.replaceable_report_of(sender).is_some() {
+    /// The reason about the sender's own reports comes before the one about
+    /// all reports, so the sender learns the cause that it can change.
+    fn report_room(&self, sender: Sender, class: ReportClass) -> ReportRoom {
+        if class == ReportClass::Info && self.replaceable_info_of(sender).is_some() {
             return ReportRoom::Replace;
         }
         if self.limited_count() >= QUEUE_LIMIT {
             return ReportRoom::Full;
+        }
+        if matches!(class, ReportClass::TempDone | ReportClass::EndNotice) {
+            return ReportRoom::Add;
+        }
+        let of_sender = self
+            .waiting
+            .iter()
+            .filter(|waiting| waiting.is_report_of(sender, ReportClass::has_sender_share))
+            .count();
+        if class == ReportClass::Important && of_sender >= SENDER_REPORT_SHARE {
+            return ReportRoom::NoRoomForSender;
         }
         let reports = self
             .waiting
@@ -722,9 +753,6 @@ pub struct DirectiveQueue {
     /// Set when a row was removed, cleared by the write log checkpoint that
     /// follows (0063/D6).
     rows_deleted: AtomicBool,
-    /// Set after a failed count checkpoint raised its alert, so a store that
-    /// keeps failing alerts once, not every 30 seconds (0063/D3).
-    counts_alerted: AtomicBool,
 }
 
 impl DirectiveQueue {
@@ -736,7 +764,6 @@ impl DirectiveQueue {
             store,
             alerts,
             rows_deleted: AtomicBool::new(false),
-            counts_alerted: AtomicBool::new(false),
         }
     }
 
@@ -920,35 +947,34 @@ impl DirectiveQueue {
 
     /// Where a report of `sender` would go in `target`'s queue now.
     #[must_use]
-    pub fn report_room(&self, target: AgentId, sender: AgentId) -> ReportRoom {
+    pub fn report_room(&self, target: AgentId, sender: AgentId, class: ReportClass) -> ReportRoom {
         self.locked()
             .by_target
             .get(&target)
             .map_or(ReportRoom::Add, |queue| {
-                queue.report_room(Sender::Agent(sender))
+                queue.report_room(Sender::Agent(sender), class)
             })
     }
 
-    /// Puts a report in its parent's queue under one lock: it replaces the
-    /// sender's waiting report in place, or joins the end when the queue and
-    /// the report share have room (0015/FR-010). The replacement keeps the
-    /// place but its own count, so the wait limit counts from it. The store
-    /// keeps it first; when it cannot, nothing changes.
+    /// Puts a report or an end notice in its parent's queue under one lock:
+    /// an `info` report replaces the waiting one of its sender in place, and
+    /// every other one joins the end when there is room (0015/FR-010). The
+    /// replacement keeps the place, and its wait limit counts from its own
+    /// acceptance. The store keeps it first; when it cannot, nothing changes.
     pub fn push_report(&self, report: WaitingDirective) -> ReportPush {
         let pushed = self.locked_reporting(|queues, messages| {
             if queues.closed {
                 return ReportPush::Closed;
             }
             let queue = queues.by_target.entry(report.target).or_default();
-            let room = queue.report_room(report.sender);
+            let class = report.report_class().unwrap_or(ReportClass::Important);
+            let room = queue.report_room(report.sender, class);
             if !matches!(room, ReportRoom::Replace | ReportRoom::Add) {
                 return ReportPush::Refused(room);
             }
-            let replaced_at = (room == ReportRoom::Replace).then(|| {
-                queue
-                    .replaceable_report_of(report.sender)
-                    .unwrap_or_default()
-            });
+            let replaced_at = (room == ReportRoom::Replace)
+                .then(|| queue.replaceable_info_of(report.sender))
+                .flatten();
             let stored = match replaced_at {
                 Some(index) => self.store.replace(queue.waiting[index].entry_id, &report),
                 None => self.store.insert(&report),
@@ -1047,14 +1073,15 @@ impl DirectiveQueue {
         is_returned
     }
 
-    /// Takes every expired entry out, wherever it waits: a replaced report
-    /// keeps its place with a newer count, so an older entry behind it must
-    /// not wait for it (0012/FR-005). An entry with a paused count never
-    /// expires. Then, when the target is free and settled, claims the
-    /// delivery of the next head. A closed queue holds no head. When the
-    /// store cannot remove an expired entry, it stays and nothing is claimed
-    /// for the target in this round, so it is never typed after its limit.
-    pub fn claim_head(&self, target: AgentId, now: Timestamp) -> HeadClaim {
+    /// Takes every expired entry out, wherever it waits: a newer `info`
+    /// report keeps the place of the one it replaced, so an older entry
+    /// behind it must not wait for it (0012/FR-005). Then, when the target is
+    /// free and settled, claims the delivery of the next head. A closed queue
+    /// holds no head. When the store cannot remove an expired entry, it stays
+    /// and nothing is claimed for the target in this round, so it is never
+    /// typed after its limit. `now` is the steady time of the settle gap and
+    /// `wall_now` the time of the limit.
+    pub fn claim_head(&self, target: AgentId, now: Timestamp, wall_now: Timestamp) -> HeadClaim {
         self.locked_reporting(|queues, messages| {
             let Queues {
                 by_target,
@@ -1072,7 +1099,7 @@ impl DirectiveQueue {
             let expired_ids: Vec<EntryId> = queue
                 .waiting
                 .iter()
-                .filter(|waiting| waiting.is_expired(now))
+                .filter(|waiting| waiting.is_expired(wall_now))
                 .map(|waiting| waiting.entry_id)
                 .collect();
             if !expired_ids.is_empty() {
@@ -1084,7 +1111,7 @@ impl DirectiveQueue {
                 let (expired, kept): (VecDeque<_>, VecDeque<_>) = queue
                     .waiting
                     .drain(..)
-                    .partition(|waiting| waiting.is_expired(now));
+                    .partition(|waiting| waiting.is_expired(wall_now));
                 queue.waiting = kept;
                 claim.expired = expired.into();
             }
@@ -1683,44 +1710,6 @@ impl DirectiveQueue {
         !queues.by_target.values().any(TargetQueue::is_in_flight)
     }
 
-    /// The counted time of every entry whose count runs, for the checkpoint
-    /// of the stored counts (0063/D6).
-    #[must_use]
-    pub fn entries_counting(&self, now: Timestamp) -> Vec<(EntryId, Duration)> {
-        self.locked()
-            .by_target
-            .values()
-            .flat_map(|queue| queue.waiting.iter())
-            .filter(|waiting| waiting.count_from.is_some())
-            .map(|waiting| (waiting.entry_id, waiting.waited(now)))
-            .collect()
-    }
-
-    /// Writes the counted time of every entry whose count runs, so a crash
-    /// loses at most the time since the last call (0063/D6). Nothing is
-    /// written when no count runs. A failure raises one storage alert until a
-    /// later checkpoint succeeds.
-    ///
-    /// # Errors
-    /// The storage message.
-    pub fn save_counts(&self, now: Timestamp) -> Result<(), String> {
-        let counts = self.entries_counting(now);
-        if counts.is_empty() {
-            return Ok(());
-        }
-        let saved = self.store.save_counts(&counts);
-        match &saved {
-            Ok(()) => self.counts_alerted.store(false, Ordering::SeqCst),
-            Err(message) => {
-                if !self.counts_alerted.swap(true, Ordering::SeqCst) {
-                    self.alerts
-                        .store_failed(&format!("{ALERT_PREFIX}{message}"));
-                }
-            }
-        }
-        saved
-    }
-
     /// Truncates the write log when a row was removed since the last call, so
     /// the text of a removed entry leaves the disk. A failed truncation is
     /// tried again by the next call (0063/D6).
@@ -1736,51 +1725,13 @@ impl DirectiveQueue {
         })
     }
 
-    /// The target runs again: its paused counts start from `now` and its
-    /// `kept_since` ends. The store clears `kept_since` first, and only when
-    /// the target has a paused entry or a `kept_since`. Says whether the
-    /// entries run now; when the store cannot write, they stay paused and the
-    /// next round tries again (0063/D5).
-    pub fn runs_again(&self, target: AgentId, now: Timestamp) -> bool {
-        self.locked_reporting(|queues, messages| {
-            let Queues {
-                by_target, alerted, ..
-            } = queues;
-            let Some(queue) = by_target.get_mut(&target) else {
-                return true;
-            };
-            let needs_start = queue
-                .waiting
-                .iter()
-                .any(|waiting| waiting.count_from.is_none() || waiting.kept_since.is_some());
-            if !needs_start {
-                return true;
-            }
-            if let Err(message) = self.store.runs_again(target) {
-                let entry_ids: Vec<EntryId> = queue.waiting.iter().map(|w| w.entry_id).collect();
-                alerted.note(&entry_ids, &message, messages);
-                return false;
-            }
-            for waiting in &mut queue.waiting {
-                waiting.count_from.get_or_insert(now);
-                waiting.kept_since = None;
-            }
-            true
-        })
-    }
-
     /// Puts the entries that the start step kept back into their queues in
-    /// the order given, with the count paused and no store write: the rows
-    /// are there already. A row without `kept_since` gets `kept_since_default`,
-    /// so the 24 hours of 0063/D5 run for the entries of a first restart too.
-    pub fn restore(&self, rows: Vec<KeptRow>, kept_since_default: Timestamp) {
+    /// the order given, with no store write: the rows are there already.
+    pub fn restore(&self, rows: Vec<KeptRow>) {
         let mut queues = self.locked();
         for row in rows {
             let mut entry = row.entry;
             entry.typing_begun = row.typing_begun;
-            entry.counted = row.counted;
-            entry.count_from = None;
-            entry.kept_since = row.kept_since.or(Some(kept_since_default));
             queues
                 .by_target
                 .entry(entry.target)

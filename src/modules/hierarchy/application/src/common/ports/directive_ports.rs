@@ -186,26 +186,6 @@ pub trait DirectiveTarget: Send + Sync {
         Ok(false)
     }
 
-    /// Whether the stored status is `working` or `waiting for input` and
-    /// `keeps_entries` is false, so the kept entries of the target may count
-    /// again (0063/D5). A host without kept entries answers as `is_running`.
-    ///
-    /// # Errors
-    /// As `is_running`.
-    fn runs(&self, agent_id: AgentId) -> Result<bool, String> {
-        self.is_running(agent_id)
-    }
-
-    /// Whether the kept entries of the target may count again: it runs, or it
-    /// is asleep, where a wake or the 10 minutes decide each entry (0059/D6).
-    /// A host that wakes nothing answers as `runs`.
-    ///
-    /// # Errors
-    /// As `runs`.
-    fn counts_on(&self, agent_id: AgentId) -> Result<bool, String> {
-        self.runs(agent_id)
-    }
-
     /// How a directive or a report reaches the agent: typed now, after a wake
     /// that the office starts, or not at all (0059/FR-001). Asked at sending,
     /// in the place of `is_running`.
@@ -340,14 +320,16 @@ pub trait DirectiveWriter: Send + Sync {
     }
 }
 
-/// The time the queue measures waits and gaps with: one that a step of the
-/// system clock never moves (0012/FR-005, the 10-minute limit).
+/// The two times of the queue: the steady one measures the gap between two
+/// typings (0012/FR-001), and the wall clock one the 24 hours of an entry.
 pub trait DirectiveClock: Send + Sync {
+    /// A time that a step of the system clock never moves.
     #[must_use]
     fn steady_now(&self) -> Timestamp;
 
     /// The wall clock time, which an entry keeps as the time the person
-    /// reads when it was accepted (0058/FR-001). No limit counts from it.
+    /// reads when it was accepted (0058/FR-001), and which its wait limit
+    /// counts from (0012/FR-005).
     #[must_use]
     fn wall_now(&self) -> Timestamp;
 }

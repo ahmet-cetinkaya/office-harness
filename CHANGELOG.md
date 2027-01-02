@@ -4,6 +4,11 @@ All notable changes to this project are written here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+
+- A text to an agent waits up to 24 hours instead of 10 minutes, so it also arrives after a long turn. The 24 hours count from the moment the office accepted it, also while the computer is off.
+- A `done`, `question`, or `blocked` report stays in the queue when the same agent sends another report. At most 3 of them from one agent wait at a time, and the next one is refused at once with the reason. Only a newer `info` report replaces a waiting `info` report.
+
 ### Fixed
 
 - The screens for a server that did not start or did not accept the app name the right place of the server log and the token file. Both are in the folder `private` of the data folder.

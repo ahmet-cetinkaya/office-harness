@@ -13,7 +13,7 @@
 mod support;
 
 use std::fs;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use agent_domain::enums::AgentStatus;
 use hierarchy_application::commands::send_directive::{
@@ -23,12 +23,11 @@ use kernel::{AgentId, Timestamp};
 use notification_application::commands::needs_you::AnswerOutcome;
 use notification_domain::{AnswerState, ItemReport, NeedsYouItem};
 use office_harnessd::bootstrap::Services;
-use rusqlite::params;
 use serde_json::json;
 use support::fake_cli::FakeClis;
 use support::kept_lab::{
     Lab, QUEUE_LIMIT, Restarted, Seed, assert_nothing, entry, make_table_readable,
-    make_table_unreadable,
+    make_table_unreadable, now_millis,
 };
 use support::office_client::{Client, Office};
 use tokio::time::sleep;
@@ -43,7 +42,7 @@ const CUT_OFF_REASON: &str = "cut off, it may have reached the agent";
 const LOST_DETAIL: &str = "answer lost at the start";
 const LOST_REASON: &str = "lost at the start";
 const ASLEEP_REASON: &str = "the background server ended before the wake";
-const TOO_LONG_REASON: &str = "the target did not run again within 24 hours";
+const TOO_LONG_REASON: &str = "not typed within 24 hours";
 const SECONDS_PER_HOUR: i64 = 3600;
 const MILLIS_PER_SECOND: i64 = 1000;
 const MARGIN_SECONDS: i64 = 120;
@@ -156,25 +155,6 @@ fn details(lab: &Lab, target: AgentId) -> Vec<String> {
         .into_iter()
         .map(|record| record.detail.expect("detail"))
         .collect()
-}
-
-fn now_millis() -> i64 {
-    i64::try_from(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("time")
-            .as_millis(),
-    )
-    .expect("millis")
-}
-
-fn stamp_kept_since(seed: &Seed, target: AgentId, at_millis: i64) {
-    seed.connection()
-        .execute(
-            "UPDATE hierarchy_kept_entries SET kept_since = ?2 WHERE target_id = ?1",
-            params![target.to_string(), at_millis],
-        )
-        .expect("stamp");
 }
 
 async fn wait_until(what: &str, mut check: impl FnMut() -> bool) {
@@ -312,8 +292,8 @@ async fn a_kept_answer_of_an_interrupted_agent_is_withdrawn_after_24_hours_and_n
     let now = now_millis();
     let due_at = now - (24 * SECONDS_PER_HOUR + MARGIN_SECONDS) * MILLIS_PER_SECOND;
     let fresh_at = now - (24 * SECONDS_PER_HOUR - MARGIN_SECONDS) * MILLIS_PER_SECOND;
-    stamp_kept_since(&seed, seed.member, due_at);
-    stamp_kept_since(&seed, fresh_member, fresh_at);
+    seed.accepted_at(seed.member, due_at);
+    seed.accepted_at(fresh_member, fresh_at);
     let member = seed.member;
     drop(seed);
 

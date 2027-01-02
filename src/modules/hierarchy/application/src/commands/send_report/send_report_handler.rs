@@ -11,7 +11,8 @@ use kernel::{AgentId, visible_lines};
 
 use crate::commands::hold::{HoldService, ReportSlot};
 use crate::commands::send_directive::{
-    DirectiveOutcome, INTERRUPTED, ParentReport, SendDirectiveHandler, UNSUBMITTED, arrival_at,
+    DirectiveOutcome, INTERRUPTED, ParentReport, SendDirectiveHandler, SentReport, UNSUBMITTED,
+    arrival_at,
 };
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
@@ -50,7 +51,7 @@ pub enum ReportDelivery {
     NeedsYou(Option<KeptDocument>),
     /// The report went to the parent's terminal, or waits in its queue, as
     /// a directive does (0012/FR-004).
-    Parent(DirectiveOutcome),
+    Parent(SentReport),
 }
 
 /// Sends one report upward (0015): to the sender's parent, or to the person
@@ -230,12 +231,12 @@ impl SendReportHandler {
             kind: report.kind,
             arrival,
         };
-        let outcome = self
+        let sent = self
             .parent_delivery
             .send_report(&queued, rows)
             .map_err(|error| self.refused(report, Some(parent), error))?;
         self.journal.accepted(report.sender, parent, &record_text);
-        let missing_enter = match outcome {
+        let missing_enter = match sent.outcome {
             DirectiveOutcome::Unsubmitted => Some(UNSUBMITTED),
             DirectiveOutcome::Interrupted => Some(INTERRUPTED),
             _ => None,
@@ -244,7 +245,7 @@ impl SendReportHandler {
             self.journal
                 .refused(report.sender, Some(parent), &record_text, reason);
         }
-        Ok(ReportDelivery::Parent(outcome))
+        Ok(ReportDelivery::Parent(sent))
     }
 
     /// The holds and the reports limit for a report for the person, after

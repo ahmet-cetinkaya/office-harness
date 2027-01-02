@@ -164,7 +164,10 @@ fn an_asleep_target_takes_a_directive_a_task_directive_and_a_report_and_types_no
         task.outcome,
         DirectiveOutcome::WaitingForWake { position: 2 }
     );
-    assert_eq!(report, Ok(DirectiveOutcome::WaitingForWake { position: 1 }));
+    assert_eq!(
+        report.map(|sent| sent.outcome),
+        Ok(DirectiveOutcome::WaitingForWake { position: 1 })
+    );
     let member_ids = waiting_ids(&harness, family.member);
     let lead_ids = waiting_ids(&harness, family.lead);
     assert_eq!(
@@ -523,7 +526,7 @@ fn while_the_agent_is_being_woken_nothing_is_claimed_whatever_the_stored_status(
 }
 
 #[test]
-fn an_asleep_target_with_no_wake_keeps_its_entries_until_ten_minutes_after_the_accept() {
+fn an_asleep_target_with_no_wake_keeps_its_entries_until_24_hours_after_the_accept() {
     let family = family();
     let (harness, _wakes) = sleeping_harness(&family);
     harness
@@ -545,7 +548,7 @@ fn an_asleep_target_with_no_wake_keeps_its_entries_until_ten_minutes_after_the_a
     assert_eq!(harness.handler.waiting_count(family.member), 0);
     assert_eq!(
         harness.failures(),
-        ["withdrawn before typing: not typed within 10 minutes"]
+        ["withdrawn before typing: not typed within 24 hours"]
     );
 }
 
@@ -579,43 +582,6 @@ fn the_wait_reasons_of_the_head_follow_the_wake_and_come_back_after_it() {
         head_reason(&harness),
         ListedReason::Cause(WaitCause::WorkingOnTurn)
     );
-}
-
-#[test]
-fn a_kept_entry_of_an_asleep_target_counts_on_while_a_stopped_target_stays_paused() {
-    let family = family();
-    for (is_asleep, count_runs) in [(true, true), (false, false)] {
-        let (harness, _wakes) = sleeping_harness(&family);
-        harness.set_readiness(Readiness::Busy);
-        *locked(&harness.targets.runs) = Some(false);
-        if is_asleep {
-            *locked(&harness.targets.asleep) = Some(family.member);
-        }
-        let entry = WaitingDirective::for_test(
-            Sender::Agent(family.lead),
-            family.member,
-            "kept",
-            Timestamp::from_unix_millis(0),
-            Origin::Directive,
-        );
-        harness.handler.restore(
-            vec![KeptRow {
-                entry,
-                typing_begun: false,
-                counted: Duration::ZERO,
-                kept_since: None,
-            }],
-            harness.clock.wall_now(),
-            &[],
-        );
-
-        harness.handler.deliver_waiting();
-
-        let counting = harness.handler.queue.entries(family.member)[0]
-            .count_from
-            .is_some();
-        assert_eq!(counting, count_runs);
-    }
 }
 
 #[test]

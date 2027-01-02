@@ -27,7 +27,7 @@ use agent_infrastructure::persistence::SharedConnection;
 use agent_infrastructure::services::find_program;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
 use hierarchy_application::commands::send_directive::{
-    DirectiveOutcome, SendDirectiveHandler, TaskRequest,
+    DirectiveOutcome, SendDirectiveHandler, SentReport, TaskRequest,
 };
 use hierarchy_application::commands::send_report::{Report, ReportDelivery};
 use hierarchy_application::common::interfaces::HierarchyStore;
@@ -512,7 +512,10 @@ async fn sc_002_ten_reports_to_ten_asleep_leads_are_typed_in_the_last_session() 
         assert!(
             matches!(
                 delivery,
-                ReportDelivery::Parent(DirectiveOutcome::WaitingForWake { position: 1 })
+                ReportDelivery::Parent(SentReport {
+                    outcome: DirectiveOutcome::WaitingForWake { position: 1 },
+                    has_replaced: false
+                })
             ),
             "{delivery:?}"
         );
@@ -1643,7 +1646,10 @@ async fn edge_a_newer_report_replaces_the_waiting_one_in_the_same_place_and_make
     assert!(
         matches!(
             delivery,
-            ReportDelivery::Parent(DirectiveOutcome::WaitingForWake { position: 1 })
+            ReportDelivery::Parent(SentReport {
+                outcome: DirectiveOutcome::WaitingForWake { position: 1 },
+                has_replaced: true
+            })
         ),
         "{delivery:?}"
     );
@@ -1873,7 +1879,10 @@ async fn change_0097_every_waker_starts_an_agent_of_a_moved_project_in_a_new_ses
     assert!(
         matches!(
             report,
-            ReportDelivery::Parent(DirectiveOutcome::WaitingForWake { position: 1 })
+            ReportDelivery::Parent(SentReport {
+                outcome: DirectiveOutcome::WaitingForWake { position: 1 },
+                has_replaced: false
+            })
         ),
         "{report:?}"
     );

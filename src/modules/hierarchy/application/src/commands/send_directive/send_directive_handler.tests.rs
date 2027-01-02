@@ -62,12 +62,19 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// The store reads are the only calls these tests make beyond the ports.
 struct FixedRows {
     rows: Mutex<Vec<TreeRow>>,
+    /// Makes every read of the tree fail.
+    fails: AtomicBool,
     /// Never contended here; the exclusion exists so the trait stays whole.
     tree_writes: Mutex<()>,
 }
 
 impl HierarchyStore for FixedRows {
     fn snapshot(&self) -> Result<TreeSnapshot, HierarchyApplicationError> {
+        if self.fails.load(AtomicOrdering::SeqCst) {
+            return Err(HierarchyApplicationError::Storage(
+                "the tree cannot be read".to_owned(),
+            ));
+        }
         Ok(TreeSnapshot {
             rows: locked(&self.rows).clone(),
             teams: Vec::new(),
@@ -143,8 +150,6 @@ struct ToggledTargets {
     temps: Vec<AgentId>,
     /// What `keeps_entries` answers, for every agent.
     keeps: Mutex<Result<bool, String>>,
-    /// What `runs` answers; `None` answers as `is_running` does.
-    runs: Mutex<Option<bool>>,
     deleted: AtomicBool,
     archived: Mutex<Vec<AgentId>>,
     /// What `receiving` answers; `None` answers from `is_running`.
@@ -170,7 +175,6 @@ impl ToggledTargets {
             asleep: Mutex::new(None),
             temps: Vec::new(),
             keeps: Mutex::new(Ok(false)),
-            runs: Mutex::new(None),
             deleted: AtomicBool::new(false),
             archived: Mutex::new(Vec::new()),
             receiving: Mutex::new(None),
@@ -191,7 +195,6 @@ impl ToggledTargets {
             asleep: Mutex::new(None),
             temps: Vec::new(),
             keeps: Mutex::new(Ok(false)),
-            runs: Mutex::new(None),
             deleted: AtomicBool::new(false),
             archived: Mutex::new(Vec::new()),
             receiving: Mutex::new(None),
@@ -223,18 +226,6 @@ impl DirectiveTarget for ToggledTargets {
 
     fn keeps_entries(&self, _agent_id: AgentId) -> Result<bool, String> {
         locked(&self.keeps).clone()
-    }
-
-    fn runs(&self, agent_id: AgentId) -> Result<bool, String> {
-        let answer = *locked(&self.runs);
-        answer.map_or_else(|| self.is_running(agent_id), Ok)
-    }
-
-    fn counts_on(&self, agent_id: AgentId) -> Result<bool, String> {
-        if self.is_asleep(agent_id) {
-            return Ok(true);
-        }
-        self.runs(agent_id)
     }
 
     fn receiving(&self, agent_id: AgentId) -> Result<Receiving, String> {
@@ -318,9 +309,11 @@ impl DirectiveWriter for RecordingWriter {
     }
 }
 
-/// A steady clock the test moves by hand.
+/// The two clocks, which the test moves by hand: together, as time does, or
+/// the wall time alone, as a changed clock or a server that is off does.
 struct ManualClock {
     millis: AtomicI64,
+    wall_ahead_millis: AtomicI64,
     /// Runs once at the next read, to let a test change the world between
     /// two steps of one call.
     on_next_read: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -329,7 +322,8 @@ struct ManualClock {
 impl ManualClock {
     fn new() -> Self {
         Self {
-            millis: AtomicI64::new(1_700_000_000_000),
+            millis: AtomicI64::new(CLOCK_START_MILLIS),
+            wall_ahead_millis: AtomicI64::new(WALL_AHEAD_MILLIS),
             on_next_read: Mutex::new(None),
         }
     }
@@ -338,11 +332,24 @@ impl ManualClock {
         let millis = i64::try_from(span.as_millis()).expect("small span");
         self.millis.fetch_add(millis, AtomicOrdering::SeqCst);
     }
+
+    fn advance_wall_alone(&self, span: std::time::Duration) {
+        let millis = i64::try_from(span.as_millis()).expect("small span");
+        self.wall_ahead_millis
+            .fetch_add(millis, AtomicOrdering::SeqCst);
+    }
 }
 
 /// How far the wall time of `ManualClock` runs ahead of its steady time, so a
 /// test sees which of the two an entry kept.
 const WALL_AHEAD_MILLIS: i64 = 5_000;
+const CLOCK_START_MILLIS: i64 = 1_700_000_000_000;
+
+/// The wall time at the start of a test, the accept time of an entry that a
+/// test puts back into a queue.
+fn wall_start() -> Timestamp {
+    Timestamp::from_unix_millis(CLOCK_START_MILLIS + WALL_AHEAD_MILLIS)
+}
 
 impl DirectiveClock for ManualClock {
     fn steady_now(&self) -> Timestamp {
@@ -354,7 +361,10 @@ impl DirectiveClock for ManualClock {
     }
 
     fn wall_now(&self) -> Timestamp {
-        Timestamp::from_unix_millis(self.millis.load(AtomicOrdering::SeqCst) + WALL_AHEAD_MILLIS)
+        Timestamp::from_unix_millis(
+            self.millis.load(AtomicOrdering::SeqCst)
+                + self.wall_ahead_millis.load(AtomicOrdering::SeqCst),
+        )
     }
 }
 
@@ -565,6 +575,7 @@ fn harness_with_briefing(
 ) -> Harness {
     let store = Arc::new(FixedRows {
         rows: Mutex::new(family.rows.clone()),
+        fails: AtomicBool::new(false),
         tree_writes: Mutex::new(()),
     });
     let targets = Arc::new(targets);
@@ -1029,7 +1040,7 @@ fn a_full_queue_refuses_the_next_directive_and_records_it() {
 }
 
 #[test]
-fn a_directive_that_waits_ten_minutes_is_withdrawn_untyped() {
+fn a_directive_that_waits_24_hours_is_withdrawn_untyped() {
     let family = family();
     let harness = ready_harness(&family);
     harness.set_readiness(Readiness::Busy);
@@ -1043,7 +1054,7 @@ fn a_directive_that_waits_ten_minutes_is_withdrawn_untyped() {
     assert!(harness.writer.lines().is_empty());
     assert_eq!(
         harness.failures(),
-        ["withdrawn before typing: not typed within 10 minutes"]
+        ["withdrawn before typing: not typed within 24 hours"]
     );
     let withdrawal = harness.journal.attempts().pop().expect("withdrawal");
     assert_eq!(withdrawal.sender, family.lead);
@@ -1421,7 +1432,11 @@ fn a_stop_at_the_cap_reports_it_and_goes_on_with_the_typed_entry_still_marked() 
     let head = harness
         .handler
         .queue
-        .claim_head(family.member, harness.clock.steady_now())
+        .claim_head(
+            family.member,
+            harness.clock.steady_now(),
+            harness.clock.wall_now(),
+        )
         .head
         .expect("the head is claimed");
     assert!(harness.handler.queue.take_head(&head));
@@ -1436,41 +1451,6 @@ fn a_stop_at_the_cap_reports_it_and_goes_on_with_the_typed_entry_still_marked() 
     );
     let entries = harness.handler.queue.entries(family.member);
     assert!(entries[0].typing_begun);
-}
-
-#[test]
-fn a_stop_saves_the_exact_counts_and_checkpoints_the_log() {
-    let family = family();
-    let harness = ready_harness(&family);
-    harness.set_readiness(Readiness::Busy);
-    send(&harness, &family, "first");
-    harness.clock.advance(Duration::from_secs(90));
-
-    harness.handler.stop_for_server_end(Duration::ZERO);
-
-    let entry_id = harness.handler.queue.entries(family.member)[0].entry_id;
-    let calls = harness.kept_store.calls();
-    assert!(
-        calls.contains(&KeptCall::SaveCounts(vec![(
-            entry_id,
-            Duration::from_secs(90)
-        )])),
-        "{calls:?}"
-    );
-}
-
-#[test]
-fn a_stop_reports_a_count_save_that_failed() {
-    let family = family();
-    let harness = ready_harness(&family);
-    harness.set_readiness(Readiness::Busy);
-    send(&harness, &family, "first");
-    harness.kept_store.fail_on("save_counts");
-
-    let problems = harness.handler.stop_for_server_end(Duration::ZERO);
-
-    assert_eq!(problems.len(), 1);
-    assert!(problems[0].contains("not saved"), "{problems:?}");
 }
 
 const TEMP_REASON: &str = "idle for 30 minutes";
@@ -1493,6 +1473,16 @@ fn parent_report(family: &Family) -> ParentReport {
         record_text: "done: built".to_owned(),
         kind: ReportKind::Done,
         arrival: Arrival::AtOnce,
+    }
+}
+
+/// A report that a newer one of the same sender replaces.
+fn info_report(family: &Family) -> ParentReport {
+    ParentReport {
+        line: "[report from Member: info] building".to_owned(),
+        record_text: "info: building".to_owned(),
+        kind: ReportKind::Info,
+        ..parent_report(family)
     }
 }
 
@@ -1521,11 +1511,7 @@ fn every_push_gets_a_new_id_version_1_the_wall_time_and_the_sender_name() {
         assert_eq!(entry.sender_name, "Lead");
         assert!(!entry.typing_begun);
         assert_eq!(entry.accepted_wall, harness.clock.wall_now());
-        assert_eq!(entry.counted, Duration::ZERO);
-        assert_eq!(entry.count_from, Some(harness.clock.steady_now()));
-        assert_eq!(entry.kept_since, None);
     }
-    assert_ne!(Some(entries[0].accepted_wall), entries[0].count_from);
 }
 
 #[test]
@@ -1558,17 +1544,18 @@ fn a_replaced_report_has_a_new_id_at_the_same_place() {
     harness.set_readiness(Readiness::Busy);
     harness
         .handler
-        .send_report(&parent_report(&family), &family.rows)
+        .send_report(&info_report(&family), &family.rows)
         .expect("first");
     let first = harness.handler.queue.entries(family.lead);
 
     let second = harness
         .handler
-        .send_report(&parent_report(&family), &family.rows)
+        .send_report(&info_report(&family), &family.rows)
         .expect("replaces the first");
 
     let entries = harness.handler.queue.entries(family.lead);
-    assert_eq!(second, DirectiveOutcome::Waiting { position: 1 });
+    assert_eq!(second.outcome, DirectiveOutcome::Waiting { position: 1 });
+    assert!(second.has_replaced);
     assert_eq!(entries.len(), 1);
     assert_ne!(entries[0].entry_id, first[0].entry_id);
     assert_eq!(entries[0].version, 1);
@@ -1596,7 +1583,7 @@ fn claimed_head(harness: &Harness, target: AgentId) -> WaitingDirective {
     harness
         .handler
         .queue
-        .claim_head(target, harness.clock.steady_now())
+        .claim_head(target, harness.clock.steady_now(), harness.clock.wall_now())
         .head
         .expect("the head is claimed")
 }
@@ -1800,13 +1787,13 @@ fn a_waiting_report_of_a_removed_temp_stays_and_is_typed_as_a_report() {
 }
 
 #[test]
-fn a_directive_behind_a_replaced_report_is_withdrawn_after_ten_minutes() {
+fn a_directive_behind_a_replaced_report_is_withdrawn_after_24_hours() {
     let family = family();
     let harness = temp_harness(&family, false);
     let ceo = AgentId::from_u128(1);
     harness
         .handler
-        .send_report(&parent_report(&family), &family.rows)
+        .send_report(&info_report(&family), &family.rows)
         .expect("queued");
     harness.clock.advance(std::time::Duration::from_secs(1));
     harness
@@ -1818,7 +1805,7 @@ fn a_directive_behind_a_replaced_report_is_withdrawn_after_ten_minutes() {
     // behind it has waited past the limit all the same (0012/FR-005).
     harness
         .handler
-        .send_report(&parent_report(&family), &family.rows)
+        .send_report(&info_report(&family), &family.rows)
         .expect("replaced");
 
     harness.handler.deliver_waiting();
@@ -1828,7 +1815,7 @@ fn a_directive_behind_a_replaced_report_is_withdrawn_after_ten_minutes() {
     assert_eq!(withdrawal.text, "please review");
     assert_eq!(
         withdrawal.failure.as_deref(),
-        Some("withdrawn before typing: not typed within 10 minutes")
+        Some("withdrawn before typing: not typed within 24 hours")
     );
     assert_eq!(harness.handler.waiting_count(family.lead), 1);
 }
@@ -1906,13 +1893,15 @@ fn an_end_notice_of_a_removed_temp_stays_and_is_typed_as_an_end_notice() {
 }
 
 #[test]
-fn an_end_notice_takes_the_one_report_place_of_its_sender() {
+fn an_end_notice_waits_beside_the_reports_of_its_sender() {
     let family = family();
     let harness = temp_harness(&family, true);
-    harness
-        .handler
-        .send_report(&parent_report(&family), &family.rows)
-        .expect("queued");
+    for report in [info_report(&family), parent_report(&family)] {
+        harness
+            .handler
+            .send_report(&report, &family.rows)
+            .expect("queued");
+    }
 
     assert!(
         harness
@@ -1920,18 +1909,15 @@ fn an_end_notice_takes_the_one_report_place_of_its_sender() {
             .push_end_notice(family.member, family.lead, "[temp ended]")
     );
 
-    assert_eq!(harness.handler.waiting_count(family.lead), 1);
-    assert_eq!(
-        harness.failures(),
-        ["withdrawn before typing: replaced by a newer report"]
-    );
+    assert_eq!(harness.handler.waiting_count(family.lead), 3);
+    assert_eq!(harness.failures(), Vec::<String>::new());
 }
 
 #[test]
-fn an_end_notice_is_not_queued_when_the_report_share_is_used_or_the_server_stops() {
+fn only_a_full_queue_or_a_server_stop_refuses_an_end_notice() {
     let family = family();
     let harness = temp_harness(&family, true);
-    let other_temps = (100..).take(REPORT_SHARE).map(AgentId::from_u128);
+    let other_temps = (100..).take(QUEUE_LIMIT).map(AgentId::from_u128);
     for temp in other_temps {
         assert!(
             harness
@@ -1939,19 +1925,110 @@ fn an_end_notice_is_not_queued_when_the_report_share_is_used_or_the_server_stops
                 .push_end_notice(temp, family.lead, "[ended]")
         );
     }
-
-    assert!(
-        !harness
+    let push_one_more = || {
+        harness
             .handler
             .push_end_notice(family.member, family.lead, "[ended]")
-    );
+    };
 
+    assert!(!push_one_more());
+
+    harness.handler.queue.drain(family.lead);
     harness.handler.stop_for_server_end(Duration::ZERO);
-    assert!(
-        !harness
+    assert!(!push_one_more());
+}
+
+/// 0121/SC-001: 20 texts wait through a turn of 45 minutes and are typed once.
+#[test]
+fn every_text_outlives_a_turn_of_45_minutes_in_its_order() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    let mut sent = Vec::new();
+    for number in 0..10 {
+        send(&harness, &family, &format!("directive {number}"));
+        sent.push(format!("directive {number}"));
+    }
+    for run_id in 0..5 {
+        let text = format!("scheduled {run_id}");
+        harness
             .handler
-            .push_end_notice(family.member, family.lead, "[ended]")
-    );
+            .queue_scheduled(
+                &ScheduledDirective {
+                    schedule: ScheduleId::from_u128(9),
+                    schedule_name: "Nightly".to_owned(),
+                    target: family.member,
+                    text: text.clone(),
+                    run_id,
+                },
+                false,
+            )
+            .expect("accepted");
+        sent.push(text);
+    }
+    for sender in (100..).take(5).map(AgentId::from_u128) {
+        let line = format!("report of {sender}");
+        let report = ParentReport {
+            sender,
+            line: line.clone(),
+            ..parent_report(&family)
+        };
+        harness
+            .handler
+            .send_report(&report, &family.rows)
+            .expect("queued");
+        sent.push(line);
+    }
+    // The reports come from agents outside the small tree of this test.
+    locked(&harness.store.rows).extend((100..).take(5).map(|sender| TreeRow {
+        agent_id: AgentId::from_u128(sender),
+        name: sender.to_string(),
+        role: Some(Role::Member),
+        parent_agent_id: Some(family.lead),
+        team_id: None,
+    }));
+
+    harness.clock.advance(Duration::from_mins(45));
+    harness.handler.deliver_waiting();
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    let mut written = harness.texts_written();
+    let (reports, others): (Vec<_>, Vec<_>) = written
+        .drain(..)
+        .partition(|text| text.starts_with("report"));
+    assert_eq!([others, reports].concat(), sent);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+}
+
+/// 0121/SC-002 for a target that works and for one that sleeps: the wall
+/// clock decides, and nothing goes before the 24 hours ended.
+#[test]
+fn a_text_ends_exactly_24_hours_after_its_acceptance_by_the_wall_clock() {
+    for is_asleep in [false, true] {
+        let family = family();
+        let harness = named_harness(&family);
+        harness.set_readiness(Readiness::Busy);
+        send(&harness, &family, "please deploy");
+        if is_asleep {
+            *locked(&harness.targets.asleep) = Some(family.member);
+        }
+
+        harness
+            .clock
+            .advance_wall_alone(WAIT_LIMIT.saturating_sub(Duration::from_secs(1)));
+        harness.handler.deliver_waiting();
+        assert_eq!(harness.handler.waiting_count(family.member), 1);
+
+        harness.clock.advance_wall_alone(Duration::from_secs(1));
+        harness.handler.deliver_waiting();
+        assert_eq!(harness.handler.waiting_count(family.member), 0);
+        assert_eq!(
+            harness.failures(),
+            ["withdrawn before typing: not typed within 24 hours"]
+        );
+    }
 }
 
 mod hold_guard {
@@ -2155,7 +2232,7 @@ mod hold_guard {
             .handler
             .send_report(&report, &family.rows)
             .expect("the report slot is free again");
-        assert!(matches!(accepted, DirectiveOutcome::Waiting { .. }));
+        assert!(matches!(accepted.outcome, DirectiveOutcome::Waiting { .. }));
     }
 
     #[test]
@@ -2682,7 +2759,7 @@ mod hold_guard {
         assert!(records.iter().all(|record| record.0 == schedule()));
         assert_eq!(
             records[0].3,
-            "withdrawn before typing: not typed within 10 minutes"
+            "withdrawn before typing: not typed within 24 hours"
         );
         assert_eq!(
             records[1].3,
@@ -2696,7 +2773,7 @@ mod hold_guard {
             settled[0],
             (
                 RUN,
-                ScheduledOutcome::Withdrawn("not typed within 10 minutes".to_owned())
+                ScheduledOutcome::Withdrawn("not typed within 24 hours".to_owned())
             )
         );
         assert_eq!(guarded.harness.texts_written().len(), 0);

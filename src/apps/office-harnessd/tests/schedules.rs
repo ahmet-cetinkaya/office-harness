@@ -656,13 +656,18 @@ async fn under_an_office_hold_each_due_run_is_refused_recorded_and_never_made_la
             "{runs:?}"
         );
     }
-    let refused: Vec<Value> = world
-        .entries_of_schedule(&agent, &id)
-        .await
-        .into_iter()
-        .filter(|entry| entry["action"] == "refused")
-        .collect();
-    assert_eq!(refused.len(), 3, "{refused:?}");
+    // The office writes the entry of a run after its result.
+    let deadline = Instant::now() + RESULT_LIMIT;
+    let mut entries = world.entries_of_schedule(&agent, &id).await;
+    while entries.len() < 3 {
+        assert!(Instant::now() < deadline, "{entries:?}");
+        tokio::time::sleep(POLL).await;
+        entries = world.entries_of_schedule(&agent, &id).await;
+    }
+    assert!(
+        entries.len() == 3 && entries.iter().all(|entry| entry["action"] == "refused"),
+        "{entries:?}"
+    );
 
     world.client.ask("hold.release", json!({})).await;
     tokio::time::sleep(SEVERAL_ROUNDS).await;

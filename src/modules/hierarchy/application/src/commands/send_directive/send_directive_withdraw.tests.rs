@@ -147,7 +147,7 @@ fn a_report_that_a_newer_report_replaced_is_refused_as_left_the_queue() {
     let send_report = || {
         harness
             .handler
-            .send_report(&parent_report(&family), &family.rows)
+            .send_report(&info_report(&family), &family.rows)
             .expect("queued");
     };
     send_report();

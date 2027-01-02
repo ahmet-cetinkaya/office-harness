@@ -185,7 +185,7 @@ fn a_host_that_wakes_nothing_refuses_an_asleep_receiver_as_before() {
 }
 
 #[test]
-fn an_asleep_receiver_with_no_wake_keeps_its_entries_and_counts_on() {
+fn an_asleep_receiver_with_no_wake_keeps_its_entries() {
     let (bridge, agent_id) = bridge_of(AgentStatus::Asleep);
 
     let cause = bridge.wait_cause(agent_id, false).expect("cause");
@@ -198,15 +198,6 @@ fn an_asleep_receiver_with_no_wake_keeps_its_entries_and_counts_on() {
         }
     );
     assert_eq!(cause.readiness(), Readiness::Busy);
-    assert_eq!(bridge.counts_on(agent_id), Ok(true));
-    assert_eq!(bridge.runs(agent_id), Ok(false));
-}
-
-#[test]
-fn a_stopped_receiver_does_not_count_on() {
-    let (bridge, agent_id) = bridge_of(AgentStatus::Stopped);
-
-    assert_eq!(bridge.counts_on(agent_id), Ok(false));
 }
 
 #[tokio::test]

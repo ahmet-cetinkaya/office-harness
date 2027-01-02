@@ -27,7 +27,12 @@ fn waiting(text: &str, accepted_at: Timestamp) -> WaitingDirective {
     )
 }
 
-fn report_from(sender: u128, text: &str, accepted_at: Timestamp) -> WaitingDirective {
+fn report_of(
+    kind: ReportKind,
+    sender: u128,
+    text: &str,
+    accepted_at: Timestamp,
+) -> WaitingDirective {
     WaitingDirective::for_test(
         Sender::Agent(AgentId::from_u128(sender)),
         target(),
@@ -35,7 +40,27 @@ fn report_from(sender: u128, text: &str, accepted_at: Timestamp) -> WaitingDirec
         accepted_at,
         Origin::Report {
             text: text.to_owned(),
-            kind: ReportKind::Done,
+            kind,
+        },
+    )
+}
+
+fn report_from(sender: u128, text: &str, accepted_at: Timestamp) -> WaitingDirective {
+    report_of(ReportKind::Done, sender, text, accepted_at)
+}
+
+fn info_from(sender: u128, text: &str, accepted_at: Timestamp) -> WaitingDirective {
+    report_of(ReportKind::Info, sender, text, accepted_at)
+}
+
+fn end_notice_from(sender: u128) -> WaitingDirective {
+    WaitingDirective::for_test(
+        Sender::Agent(AgentId::from_u128(sender)),
+        target(),
+        "ended",
+        at(Duration::ZERO),
+        Origin::EndNotice {
+            text: "ended".to_owned(),
         },
     )
 }
@@ -44,7 +69,7 @@ fn report_from(sender: u128, text: &str, accepted_at: Timestamp) -> WaitingDirec
 fn push_and_take(queue: &DirectiveQueue, text: &str) -> WaitingDirective {
     queue.push(waiting(text, at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
     assert!(queue.take_head(&claimed));
@@ -94,7 +119,7 @@ fn places_count_from_one_in_the_order_of_arrival() {
         DirectivePush::Added { position: 2 }
     );
     assert_eq!(queue.waiting_count(target()), 2);
-    let claim = queue.claim_head(target(), at(Duration::ZERO));
+    let claim = queue.claim_head(target(), at(Duration::ZERO), at(Duration::ZERO));
     assert_eq!(claim.head.map(|head| head.text).as_deref(), Some("first"));
 }
 
@@ -103,7 +128,7 @@ fn a_head_past_the_wait_limit_expires_and_the_next_is_claimed() {
     let queue = new_queue();
     queue.push(waiting("old", at(Duration::ZERO)));
     queue.push(waiting("new", at(WAIT_LIMIT)));
-    let claim = queue.claim_head(target(), at(WAIT_LIMIT));
+    let claim = queue.claim_head(target(), at(WAIT_LIMIT), at(WAIT_LIMIT));
     assert_eq!(claim.expired.len(), 1);
     assert_eq!(claim.expired[0].text, "old");
     assert_eq!(claim.head.map(|head| head.text).as_deref(), Some("new"));
@@ -112,12 +137,12 @@ fn a_head_past_the_wait_limit_expires_and_the_next_is_claimed() {
 #[test]
 fn an_entry_past_the_wait_limit_behind_a_newer_head_expires_too() {
     let queue = new_queue();
-    queue.push_report(report_from(2, "report", at(Duration::ZERO)));
+    queue.push_report(info_from(2, "report", at(Duration::ZERO)));
     queue.push(waiting("old", at(Duration::from_secs(1))));
     // The newer report takes the place of the first at the head.
-    queue.push_report(report_from(2, "newer report", at(WAIT_LIMIT)));
+    queue.push_report(info_from(2, "newer report", at(WAIT_LIMIT)));
     let late = WAIT_LIMIT + Duration::from_secs(1);
-    let claim = queue.claim_head(target(), at(late));
+    let claim = queue.claim_head(target(), at(late), at(late));
     let expired: Vec<_> = claim
         .expired
         .iter()
@@ -152,10 +177,15 @@ fn the_next_delivery_waits_the_settle_gap() {
     let early = SETTLE_AFTER_TYPING
         .checked_sub(Duration::from_millis(1))
         .expect("the gap is longer than 1 ms");
-    assert!(queue.claim_head(target(), at(early)).head.is_none());
     assert!(
         queue
-            .claim_head(target(), at(SETTLE_AFTER_TYPING))
+            .claim_head(target(), at(early), at(early))
+            .head
+            .is_none()
+    );
+    assert!(
+        queue
+            .claim_head(target(), at(SETTLE_AFTER_TYPING), at(SETTLE_AFTER_TYPING))
             .head
             .is_some()
     );
@@ -167,13 +197,13 @@ fn a_claimed_head_is_not_claimed_twice() {
     queue.push(waiting("first", at(Duration::ZERO)));
     assert!(
         queue
-            .claim_head(target(), at(Duration::ZERO))
+            .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
             .head
             .is_some()
     );
     assert!(
         queue
-            .claim_head(target(), at(Duration::ZERO))
+            .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
             .head
             .is_none()
     );
@@ -196,7 +226,7 @@ fn a_closed_queue_takes_in_and_hands_out_nothing_and_keeps_every_entry() {
     queue.push(waiting("claimed", at(Duration::ZERO)));
     queue.push(waiting("kept", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
     let calls_before = store.calls();
@@ -211,7 +241,11 @@ fn a_closed_queue_takes_in_and_hands_out_nothing_and_keeps_every_entry() {
     assert!(!queue.claim_empty(target(), at(Duration::ZERO)));
     assert!(
         queue
-            .claim_head(target(), at(Duration::from_secs(60)))
+            .claim_head(
+                target(),
+                at(Duration::from_secs(60)),
+                at(Duration::from_secs(60))
+            )
             .head
             .is_none()
     );
@@ -227,7 +261,7 @@ fn a_closed_queue_claims_no_expired_entry_and_removes_no_row() {
     queue.push(waiting("old", at(Duration::ZERO)));
     queue.close();
 
-    let claim = queue.claim_head(target(), at(WAIT_LIMIT));
+    let claim = queue.claim_head(target(), at(WAIT_LIMIT), at(WAIT_LIMIT));
 
     assert!(claim.expired.is_empty() && claim.head.is_none());
     assert_eq!(queue.waiting_count(target()), 1);
@@ -239,7 +273,7 @@ fn a_closed_queue_refuses_take_head_and_begin_steps() {
     let queue = new_queue();
     queue.push(waiting("task", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("head claimed");
     queue.close();
@@ -248,14 +282,14 @@ fn a_closed_queue_refuses_take_head_and_begin_steps() {
 }
 
 #[test]
-fn a_second_report_of_a_sender_replaces_its_waiting_one_in_place_with_its_own_time() {
+fn a_second_info_report_of_a_sender_replaces_its_waiting_one_in_place_with_its_own_time() {
     let queue = new_queue();
     queue.push(waiting("directive", at(Duration::ZERO)));
-    let first = report_from(2, "first", at(Duration::ZERO));
+    let first = info_from(2, "first", at(Duration::ZERO));
     queue.push_report(first.clone());
     queue.push(waiting("after", at(Duration::ZERO)));
 
-    let pushed = queue.push_report(report_from(2, "second", at(Duration::from_secs(5))));
+    let pushed = queue.push_report(info_from(2, "second", at(Duration::from_secs(5))));
 
     assert_eq!(
         pushed,
@@ -265,7 +299,7 @@ fn a_second_report_of_a_sender_replaces_its_waiting_one_in_place_with_its_own_ti
         }
     );
     assert_eq!(queue.waiting_count(target()), 3);
-    let claim = queue.claim_head(target(), at(WAIT_LIMIT));
+    let claim = queue.claim_head(target(), at(WAIT_LIMIT), at(WAIT_LIMIT));
     let expired: Vec<&str> = claim
         .expired
         .iter()
@@ -278,17 +312,32 @@ fn a_second_report_of_a_sender_replaces_its_waiting_one_in_place_with_its_own_ti
 }
 
 #[test]
-fn a_report_never_replaces_the_claimed_head_and_joins_the_end_instead() {
+fn an_info_report_never_replaces_the_claimed_head_and_joins_the_end_instead() {
     let queue = new_queue();
-    queue.push_report(report_from(2, "first", at(Duration::ZERO)));
-    let claim = queue.claim_head(target(), at(Duration::ZERO));
+    queue.push_report(info_from(2, "first", at(Duration::ZERO)));
+    let claim = queue.claim_head(target(), at(Duration::ZERO), at(Duration::ZERO));
     let claimed = claim.head.expect("claimed head");
     assert_eq!(claimed.text, "first");
 
-    let pushed = queue.push_report(report_from(2, "second", at(Duration::ZERO)));
+    let pushed = queue.push_report(info_from(2, "second", at(Duration::ZERO)));
 
     assert_eq!(pushed, ReportPush::Added { position: 2 });
     assert!(queue.take_head(&claimed));
+}
+
+#[test]
+fn of_two_waiting_info_reports_the_newer_one_is_replaced() {
+    let queue = new_queue();
+    let start = at(Duration::ZERO);
+    queue.push_report(info_from(2, "first", start));
+    queue.claim_head(target(), start, start);
+    queue.push_report(info_from(2, "second", start));
+    queue.release(target());
+
+    let pushed = queue.push_report(info_from(2, "third", start));
+
+    assert!(matches!(pushed, ReportPush::Replaced { position: 2, .. }));
+    assert_eq!(texts_of(&queue.entries(target())), ["first", "third"]);
 }
 
 #[test]
@@ -312,19 +361,118 @@ fn reports_take_at_most_their_share_and_directives_keep_the_rest() {
 }
 
 #[test]
+fn an_important_report_is_never_replaced_and_replaces_none() {
+    let queue = new_queue();
+    let start = at(Duration::ZERO);
+    queue.push_report(info_from(2, "info", start));
+    for (kind, text) in [
+        (ReportKind::Done, "done"),
+        (ReportKind::Question, "question"),
+        (ReportKind::Blocked, "blocked"),
+    ] {
+        let pushed = queue.push_report(report_of(kind, 2, text, start));
+        assert!(matches!(pushed, ReportPush::Added { .. }), "{text}");
+    }
+
+    let newer = queue.push_report(info_from(2, "newer info", start));
+
+    assert!(matches!(newer, ReportPush::Replaced { position: 1, .. }));
+    assert_eq!(
+        texts_of(&queue.entries(target())),
+        ["newer info", "done", "question", "blocked"]
+    );
+}
+
+#[test]
+fn a_fourth_important_report_of_a_sender_is_refused_and_others_still_fit() {
+    let queue = new_queue();
+    let start = at(Duration::ZERO);
+    for text in ["one", "two", "three"] {
+        queue.push_report(report_from(2, text, start));
+    }
+
+    let fourth = queue.push_report(report_from(2, "four", start));
+    let info = queue.push_report(info_from(2, "info", start));
+    let other = queue.push_report(report_from(3, "other", start));
+
+    assert_eq!(fourth, ReportPush::Refused(ReportRoom::NoRoomForSender));
+    assert_eq!(info, ReportPush::Added { position: 4 });
+    assert_eq!(other, ReportPush::Added { position: 5 });
+}
+
+#[test]
+fn the_last_words_of_a_temp_pass_both_report_numbers_but_not_a_full_queue() {
+    let queue = new_queue();
+    let start = at(Duration::ZERO);
+    let mut last_report = report_from(2, "finished", start);
+    last_report.from_temp = true;
+    for text in ["one", "two", "three"] {
+        queue.push_report(report_from(2, text, start));
+    }
+    for sender in 103..100 + u128::try_from(REPORT_SHARE).expect("small share") {
+        queue.push_report(report_from(sender, "done", start));
+    }
+
+    assert_eq!(
+        queue.push_report(last_report.clone()),
+        ReportPush::Added { position: 11 }
+    );
+    assert_eq!(
+        queue.push_report(end_notice_from(3)),
+        ReportPush::Added { position: 12 }
+    );
+
+    fill_with_directives(&queue, QUEUE_LIMIT - 12);
+    last_report.entry_id = EntryId::generate();
+    for refused in [last_report, end_notice_from(4)] {
+        assert_eq!(
+            queue.push_report(refused),
+            ReportPush::Refused(ReportRoom::Full)
+        );
+    }
+}
+
+#[test]
+fn an_entry_expires_by_the_wall_clock_alone_and_a_name_command_never_does() {
+    let queue = new_queue();
+    let start = at(Duration::ZERO);
+    let name_command = WaitingDirective::for_test(
+        Sender::Person,
+        target(),
+        "",
+        start,
+        Origin::SessionRename(QueuedRename {
+            run_id: "run".to_owned(),
+            is_second_try: false,
+        }),
+    );
+    queue.push(name_command);
+    queue.push(waiting("old", start));
+
+    let just_before = WAIT_LIMIT.saturating_sub(Duration::from_millis(1));
+    let early = queue.claim_head(target(), at(WAIT_LIMIT * 2), at(just_before));
+    assert!(early.expired.is_empty(), "{:?}", early.expired);
+    queue.release(target());
+
+    let late = queue.claim_head(target(), start, at(WAIT_LIMIT));
+    assert_eq!(texts_of(&late.expired), ["old"]);
+    assert_eq!(queue.waiting_count(target()), 1);
+}
+
+#[test]
 fn a_full_queue_refuses_a_new_report_but_a_replacement_still_fits() {
     let queue = new_queue();
-    queue.push_report(report_from(2, "first", at(Duration::ZERO)));
+    queue.push_report(info_from(2, "first", at(Duration::ZERO)));
     for _ in 1..QUEUE_LIMIT {
         queue.push(waiting("directive", at(Duration::ZERO)));
     }
 
     assert_eq!(
-        queue.report_room(target(), AgentId::from_u128(3)),
+        queue.report_room(target(), AgentId::from_u128(3), ReportClass::Info),
         ReportRoom::Full
     );
     assert_eq!(
-        queue.report_room(target(), AgentId::from_u128(2)),
+        queue.report_room(target(), AgentId::from_u128(2), ReportClass::Info),
         ReportRoom::Replace
     );
 }
@@ -335,7 +483,7 @@ fn a_taken_head_is_listed_first_at_place_1_and_has_begun_typing() {
     queue.push(waiting("typed", at(Duration::ZERO)));
     queue.push(waiting("next", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
     assert!(!claimed.typing_begun);
@@ -355,8 +503,8 @@ fn a_push_behind_the_entry_being_typed_answers_the_place_the_list_shows() {
     push_and_take(&queue, "typed");
 
     let directive = queue.push(waiting("directive", at(Duration::ZERO)));
-    let report = queue.push_report(report_from(2, "report", at(Duration::ZERO)));
-    let replacement = queue.push_report(report_from(2, "newer report", at(Duration::ZERO)));
+    let report = queue.push_report(info_from(2, "report", at(Duration::ZERO)));
+    let replacement = queue.push_report(info_from(2, "newer report", at(Duration::ZERO)));
 
     assert_eq!(directive, DirectivePush::Added { position: 2 });
     assert_eq!(report, ReportPush::Added { position: 3 });
@@ -407,7 +555,7 @@ fn typed_settled_of_an_older_entry_leaves_a_newer_typing_entry_alone() {
     queue.finish(target(), at(Duration::ZERO));
     queue.push(waiting("newer", at(SETTLE_AFTER_TYPING)));
     let newer = queue
-        .claim_head(target(), at(SETTLE_AFTER_TYPING))
+        .claim_head(target(), at(SETTLE_AFTER_TYPING), at(SETTLE_AFTER_TYPING))
         .head
         .expect("the next head is claimed");
     assert!(queue.take_head(&newer));
@@ -427,7 +575,7 @@ fn release_leaves_the_typing_entry_of_an_earlier_round() {
     queue.finish(target(), at(Duration::ZERO));
     queue.push(waiting("next", at(SETTLE_AFTER_TYPING)));
     queue
-        .claim_head(target(), at(SETTLE_AFTER_TYPING))
+        .claim_head(target(), at(SETTLE_AFTER_TYPING), at(SETTLE_AFTER_TYPING))
         .head
         .expect("the next head is claimed");
 
@@ -466,7 +614,7 @@ fn take_head_fails_after_the_version_of_the_head_changed() {
     let queue = new_queue();
     queue.push(waiting("old text", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
     queue.drain(target());
@@ -488,7 +636,7 @@ fn take_head_untyped_pops_the_head_and_never_sets_typing() {
     let queue = new_queue();
     queue.push(waiting("withdrawn", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
 
@@ -506,7 +654,7 @@ fn begin_steps_marks_the_head_and_keeps_it_waiting_at_its_place() {
     queue.push(waiting("task", at(Duration::ZERO)));
     queue.push(waiting("behind", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
 
@@ -524,7 +672,7 @@ fn begin_steps_fails_for_a_gone_or_edited_entry_and_marks_nothing() {
     let queue = new_queue();
     queue.push(waiting("task", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
 
@@ -559,10 +707,10 @@ fn two_entries_with_one_text_have_different_ids_and_a_replacing_report_a_new_one
     let queue = new_queue();
     queue.push(waiting("same", at(Duration::ZERO)));
     queue.push(waiting("same", at(Duration::ZERO)));
-    queue.push_report(report_from(2, "first", at(Duration::ZERO)));
+    queue.push_report(info_from(2, "first", at(Duration::ZERO)));
     let replaced_id = queue.entries(target())[2].entry_id;
 
-    queue.push_report(report_from(2, "second", at(Duration::ZERO)));
+    queue.push_report(info_from(2, "second", at(Duration::ZERO)));
 
     let entries = queue.entries(target());
     assert_ne!(entries[0].entry_id, entries[1].entry_id);
@@ -572,14 +720,6 @@ fn two_entries_with_one_text_have_different_ids_and_a_replacing_report_a_new_one
 
 fn id_of(queue: &DirectiveQueue, index: usize) -> EntryId {
     queue.entries(target())[index].entry_id
-}
-
-fn paused(text: &str, counted: Duration) -> WaitingDirective {
-    let mut entry = waiting(text, at(Duration::ZERO));
-    entry.counted = counted;
-    entry.count_from = None;
-    entry.kept_since = Some(at(Duration::ZERO));
-    entry
 }
 
 #[test]
@@ -700,9 +840,9 @@ fn a_failed_insert_leaves_nothing_waiting_and_raises_one_alert() {
 #[test]
 fn a_report_that_replaces_writes_one_replace_and_one_that_joins_writes_an_insert() {
     let (queue, store, _) = queue_with_fakes();
-    let first = report_from(2, "first", at(Duration::ZERO));
-    let second = report_from(2, "second", at(Duration::ZERO));
-    let other = report_from(3, "other", at(Duration::ZERO));
+    let first = info_from(2, "first", at(Duration::ZERO));
+    let second = info_from(2, "second", at(Duration::ZERO));
+    let other = info_from(3, "other", at(Duration::ZERO));
     let (first_id, second_id, other_id) = (first.entry_id, second.entry_id, other.entry_id);
 
     queue.push_report(first);
@@ -725,12 +865,12 @@ fn a_report_that_replaces_writes_one_replace_and_one_that_joins_writes_an_insert
 #[test]
 fn a_failed_report_write_leaves_the_queue_as_it_was() {
     let (queue, store, alerts) = queue_with_fakes();
-    queue.push_report(report_from(2, "first", at(Duration::ZERO)));
+    queue.push_report(info_from(2, "first", at(Duration::ZERO)));
     store.fail_on("replace");
     store.fail_on("insert");
 
-    let replaced = queue.push_report(report_from(2, "second", at(Duration::ZERO)));
-    let joined = queue.push_report(report_from(3, "other", at(Duration::ZERO)));
+    let replaced = queue.push_report(info_from(2, "second", at(Duration::ZERO)));
+    let joined = queue.push_report(info_from(3, "other", at(Duration::ZERO)));
 
     assert_eq!(replaced, ReportPush::NotKept);
     assert_eq!(joined, ReportPush::NotKept);
@@ -743,7 +883,7 @@ fn take_head_writes_typing_begun_first_and_a_failed_write_takes_nothing() {
     let (queue, store, alerts) = queue_with_fakes();
     queue.push(waiting("head", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
     store.fail_on("mark_typing");
@@ -767,7 +907,7 @@ fn begin_steps_writes_typing_begun_first_and_a_failed_write_begins_nothing() {
     let (queue, store, _) = queue_with_fakes();
     queue.push(waiting("task", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
     store.fail_on("mark_typing");
@@ -831,7 +971,11 @@ fn typed_settled_of_an_older_entry_removes_its_row_and_keeps_the_newer_typing_en
     queue.finish(target(), at(Duration::ZERO));
     queue.push(waiting("newer", at(Duration::ZERO)));
     let newer = queue
-        .claim_head(target(), at(Duration::from_secs(5)))
+        .claim_head(
+            target(),
+            at(Duration::from_secs(5)),
+            at(Duration::from_secs(5)),
+        )
         .head
         .expect("the next head is claimed");
     assert!(queue.take_head(&newer));
@@ -854,14 +998,22 @@ fn an_expired_entry_whose_remove_failed_stays_and_is_never_claimed_with_one_aler
     store.fail_on("remove_all");
 
     for round in 0..3 {
-        let claim = queue.claim_head(target(), at(WAIT_LIMIT + Duration::from_secs(round)));
+        let claim = queue.claim_head(
+            target(),
+            at(WAIT_LIMIT + Duration::from_secs(round)),
+            at(WAIT_LIMIT + Duration::from_secs(round)),
+        );
         assert!(claim.expired.is_empty() && claim.head.is_none());
     }
     assert_eq!(queue.waiting_count(target()), 2);
     assert_eq!(alerts.messages().len(), 1);
 
     store.stop_failing("remove_all");
-    let claim = queue.claim_head(target(), at(WAIT_LIMIT + Duration::from_secs(3)));
+    let claim = queue.claim_head(
+        target(),
+        at(WAIT_LIMIT + Duration::from_secs(3)),
+        at(WAIT_LIMIT + Duration::from_secs(3)),
+    );
     assert_eq!(claim.expired.len(), 1);
     assert_eq!(claim.expired[0].entry_id, old_id);
     assert_eq!(claim.head.map(|head| head.text).as_deref(), Some("newer"));
@@ -897,7 +1049,7 @@ fn a_failed_untyped_take_keeps_the_head_and_the_next_round_takes_it() {
     let (queue, store, alerts) = queue_with_fakes();
     queue.push(waiting("withdrawn", at(Duration::ZERO)));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the head is claimed");
     store.fail_on("remove");
@@ -979,141 +1131,27 @@ fn a_refused_person_action_writes_nothing() {
 }
 
 #[test]
-fn a_paused_entry_never_expires_and_after_runs_again_expires_at_the_limit_minus_counted() {
+fn restore_queues_the_rows_in_order_with_their_accept_time_and_no_store_write() {
     let (queue, store, _) = queue_with_fakes();
-    let counted = Duration::from_mins(4);
-    queue.restore(
-        vec![KeptRow {
-            entry: paused("kept", counted),
-            typing_begun: false,
-            counted,
-            kept_since: None,
-        }],
-        at(Duration::ZERO),
-    );
-    let day = Duration::from_hours(24);
-    let emptied = queue.claim_head(target(), at(day)).expired;
-    assert!(emptied.is_empty(), "{emptied:?}");
-    let emptied = queue.entries_counting(at(day));
-    assert!(emptied.is_empty(), "{emptied:?}");
-
-    assert!(queue.runs_again(target(), at(day)));
-    assert_eq!(store.calls().last(), Some(&KeptCall::RunsAgain(target())));
-    let entry = &queue.entries(target())[0];
-    assert_eq!(entry.count_from, Some(at(day)));
-    assert_eq!(entry.kept_since, None);
-
-    let remaining = WAIT_LIMIT.saturating_sub(counted);
-    let just_before = at(day + remaining.saturating_sub(Duration::from_millis(1)));
-    let emptied = queue.claim_head(target(), just_before).expired;
-    assert!(emptied.is_empty(), "{emptied:?}");
-    queue.release(target());
-    let expiry = at(day + remaining);
-    assert_eq!(queue.claim_head(target(), expiry).expired.len(), 1);
-}
-
-#[test]
-fn runs_again_writes_nothing_when_nothing_is_paused_or_kept() {
-    let (queue, store, _) = queue_with_fakes();
-    queue.push(waiting("running", at(Duration::ZERO)));
-    let writes = store.calls().len();
-
-    assert!(queue.runs_again(target(), at(Duration::from_secs(1))));
-
-    assert_eq!(store.calls().len(), writes);
-}
-
-#[test]
-fn a_failed_runs_again_leaves_the_entries_paused_and_the_next_round_tries_again() {
-    let (queue, store, alerts) = queue_with_fakes();
-    queue.restore(
-        vec![KeptRow {
-            entry: paused("kept", Duration::ZERO),
-            typing_begun: false,
-            counted: Duration::ZERO,
-            kept_since: None,
-        }],
-        at(Duration::ZERO),
-    );
-    store.fail_on("runs_again");
-
-    assert!(!queue.runs_again(target(), at(Duration::from_secs(1))));
-    assert!(!queue.runs_again(target(), at(Duration::from_secs(2))));
-
-    assert_eq!(queue.entries(target())[0].count_from, None);
-    assert_eq!(alerts.messages().len(), 1);
-    store.stop_failing("runs_again");
-    assert!(queue.runs_again(target(), at(Duration::from_secs(3))));
-    assert_eq!(
-        queue.entries(target())[0].count_from,
-        Some(at(Duration::from_secs(3)))
-    );
-}
-
-#[test]
-fn restore_queues_the_rows_in_order_paused_with_no_store_write() {
-    let (queue, store, _) = queue_with_fakes();
-    let stamped = at(Duration::from_secs(9));
     let rows = vec![
         KeptRow {
             entry: waiting("first", at(Duration::ZERO)),
             typing_begun: false,
-            counted: Duration::from_secs(30),
-            kept_since: None,
         },
         KeptRow {
-            entry: waiting("second", at(Duration::ZERO)),
+            entry: waiting("second", at(Duration::from_secs(9))),
             typing_begun: false,
-            counted: Duration::ZERO,
-            kept_since: Some(stamped),
         },
     ];
 
-    queue.restore(rows, at(Duration::from_secs(100)));
+    queue.restore(rows);
 
     let entries = queue.entries(target());
     assert_eq!(texts_of(&entries), ["first", "second"]);
-    assert_eq!(entries[0].counted, Duration::from_secs(30));
-    assert_eq!(entries[0].count_from, None);
-    assert_eq!(entries[0].kept_since, Some(at(Duration::from_secs(100))));
-    assert_eq!(entries[1].kept_since, Some(stamped));
+    assert_eq!(entries[0].accepted_wall, at(Duration::ZERO));
+    assert_eq!(entries[1].accepted_wall, at(Duration::from_secs(9)));
     let emptied = store.calls();
     assert!(emptied.is_empty(), "{emptied:?}");
-}
-
-#[test]
-fn entries_counting_lists_only_running_counts_with_their_exact_time() {
-    let (queue, _, _) = queue_with_fakes();
-    queue.push(waiting("running", at(Duration::ZERO)));
-    let mut resumed = paused("resumed", Duration::from_secs(20));
-    resumed.count_from = Some(at(Duration::from_secs(10)));
-    queue.restore(
-        vec![
-            KeptRow {
-                entry: paused("paused", Duration::from_secs(5)),
-                typing_begun: false,
-                counted: Duration::from_secs(5),
-                kept_since: None,
-            },
-            KeptRow {
-                entry: resumed.clone(),
-                typing_begun: false,
-                counted: Duration::from_secs(20),
-                kept_since: None,
-            },
-        ],
-        at(Duration::ZERO),
-    );
-    // `restore` pauses every row, so the resumed one runs only after the
-    // target runs again.
-    queue.runs_again(target(), at(Duration::from_secs(10)));
-
-    let counting = queue.entries_counting(at(Duration::from_secs(40)));
-
-    assert_eq!(counting.len(), 3);
-    assert!(counting.contains(&(id_of(&queue, 0), Duration::from_secs(40))));
-    assert!(counting.contains(&(id_of(&queue, 1), Duration::from_secs(35))));
-    assert!(counting.contains(&(id_of(&queue, 2), Duration::from_secs(50))));
 }
 
 #[test]
@@ -1163,7 +1201,11 @@ fn a_release_of_a_claim_that_took_nothing_changes_no_unsettled_count() {
     queue.finish(target(), at(Duration::ZERO));
     queue.push(waiting("next", at(Duration::ZERO)));
     queue
-        .claim_head(target(), at(Duration::from_secs(5)))
+        .claim_head(
+            target(),
+            at(Duration::from_secs(5)),
+            at(Duration::from_secs(5)),
+        )
         .head
         .expect("claimed");
 
@@ -1175,23 +1217,6 @@ fn a_release_of_a_claim_that_took_nothing_changes_no_unsettled_count() {
 }
 
 #[test]
-fn a_failing_count_checkpoint_alerts_once_until_a_checkpoint_succeeds() {
-    let (queue, store, alerts) = queue_with_fakes();
-    queue.push(waiting("counted", at(Duration::ZERO)));
-    store.fail_on("save_counts");
-
-    assert!(queue.save_counts(at(Duration::from_secs(30))).is_err());
-    assert!(queue.save_counts(at(Duration::from_secs(60))).is_err());
-    assert_eq!(alerts.messages().len(), 1);
-
-    store.stop_failing("save_counts");
-    assert!(queue.save_counts(at(Duration::from_secs(90))).is_ok());
-    store.fail_on("save_counts");
-    assert!(queue.save_counts(at(Duration::from_secs(120))).is_err());
-    assert_eq!(alerts.messages().len(), 2);
-}
-
-#[test]
 fn the_wait_does_not_end_while_an_earlier_taken_entry_whose_typing_slot_was_overwritten_is_unsettled()
  {
     let queue = new_queue();
@@ -1199,7 +1224,7 @@ fn the_wait_does_not_end_while_an_earlier_taken_entry_whose_typing_slot_was_over
     queue.finish(target(), at(Duration::ZERO));
     queue.push(waiting("second", at(Duration::ZERO)));
     let second = queue
-        .claim_head(target(), at(SETTLE_AFTER_TYPING))
+        .claim_head(target(), at(SETTLE_AFTER_TYPING), at(SETTLE_AFTER_TYPING))
         .head
         .expect("the second head is claimed");
     assert!(queue.take_head(&second));
@@ -1215,11 +1240,11 @@ fn the_wait_does_not_end_while_an_earlier_taken_entry_whose_typing_slot_was_over
 #[test]
 fn a_report_replace_arms_the_write_log_checkpoint() {
     let (queue, store, _alerts) = queue_with_fakes();
-    queue.push_report(report_from(2, "first", at(Duration::ZERO)));
+    queue.push_report(info_from(2, "first", at(Duration::ZERO)));
     queue.checkpoint_log_after_removal().expect("insert only");
     assert!(!store.calls().contains(&KeptCall::CheckpointLog));
 
-    queue.push_report(report_from(2, "second", at(Duration::ZERO)));
+    queue.push_report(info_from(2, "second", at(Duration::ZERO)));
     queue.checkpoint_log_after_removal().expect("checkpoint");
 
     assert_eq!(store.calls().last(), Some(&KeptCall::CheckpointLog));
@@ -1278,7 +1303,7 @@ fn a_full_report_share_and_ten_directives_still_leave_room_for_an_answer() {
         }
     );
     assert_eq!(
-        queue.report_room(target(), AgentId::from_u128(999)),
+        queue.report_room(target(), AgentId::from_u128(999), ReportClass::Info),
         ReportRoom::Full
     );
 }
@@ -1317,7 +1342,7 @@ fn an_answer_that_is_being_typed_still_blocks_a_second_one() {
     let queue = new_queue();
     queue.push_answer(answer("first"));
     let claimed = queue
-        .claim_head(target(), at(Duration::ZERO))
+        .claim_head(target(), at(Duration::ZERO), at(Duration::ZERO))
         .head
         .expect("the answer is the head");
     assert!(queue.take_head(&claimed));

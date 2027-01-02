@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use hierarchy_application::commands::send_directive::{
     AnswerEntry, AnswerItemState, Origin, QueuedRename, QueuedTask, QuotedAnswer, Sender,
@@ -370,8 +369,6 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
     let run_id: Option<i64> = row.get("run_id").ok()?;
     let delivery_id: Option<String> = row.get("delivery_id").ok()?;
     let typing_begun = row.get::<_, i64>("typing_begun").ok()? != 0;
-    let counted_ms = u64::try_from(row.get::<_, i64>("counted_ms").ok()?).ok()?;
-    let kept_since: Option<i64> = row.get("kept_since").ok()?;
     let body: Body = serde_json::from_str(&row.get::<_, String>("body").ok()?).ok()?;
 
     if body.v != BODY_VERSION || validate_directive_text(&body.text).is_err() {
@@ -404,19 +401,12 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
             sender_name: body.sender_name,
             target,
             text: body.text,
-            // The steady clock does not survive a restart, so the count
-            // starts paused; the start step lets it run (0063/D5).
-            counted: Duration::from_millis(counted_ms),
-            count_from: None,
-            kept_since: kept_since.map(Timestamp::from_unix_millis),
             accepted_wall,
             origin,
             from_temp: body.from_temp,
             typing_begun,
         },
         typing_begun,
-        counted: Duration::from_millis(counted_ms),
-        kept_since: kept_since.map(Timestamp::from_unix_millis),
     })
 }
 
@@ -440,10 +430,6 @@ fn expect_one_row(changed: usize) -> rusqlite::Result<()> {
         return Ok(());
     }
     Err(rusqlite::Error::StatementChangedRows(changed))
-}
-
-fn duration_millis(duration: Duration) -> i64 {
-    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
 fn insert_row(
@@ -580,35 +566,10 @@ impl KeptEntryStore for KeptEntryRepository {
         })
     }
 
-    fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {
-        self.locked(|connection| {
-            let transaction = connection.transaction()?;
-            for (entry_id, counted) in counts {
-                transaction.execute(
-                    "UPDATE hierarchy_kept_entries SET counted_ms = ?2 WHERE entry_id = ?1",
-                    params![entry_id.as_uuid_text(), duration_millis(*counted)],
-                )?;
-            }
-            transaction.commit()
-        })
-    }
-
-    fn runs_again(&self, target: AgentId) -> Result<(), String> {
-        self.locked(|connection| {
-            connection
-                .execute(
-                    "UPDATE hierarchy_kept_entries SET kept_since = NULL WHERE target_id = ?1",
-                    params![target.as_uuid_text()],
-                )
-                .map(|_| ())
-        })
-    }
-
     fn load(&self) -> Result<KeptLoad, String> {
         self.locked(|connection| {
             let mut statement = connection.prepare(
-                "SELECT rowid, entry_id, target_id, run_id, delivery_id, typing_begun, \
-                 counted_ms, kept_since, body \
+                "SELECT rowid, entry_id, target_id, run_id, delivery_id, typing_begun, body \
                  FROM hierarchy_kept_entries ORDER BY target_id, seq",
             )?;
             let mut rows = statement.query([])?;
@@ -635,17 +596,6 @@ impl KeptEntryStore for KeptEntryRepository {
                 )?;
             }
             Ok(load)
-        })
-    }
-
-    fn stamp_kept_since(&self, now: Timestamp) -> Result<(), String> {
-        self.locked(|connection| {
-            connection
-                .execute(
-                    "UPDATE hierarchy_kept_entries SET kept_since = ?1 WHERE kept_since IS NULL",
-                    params![now.as_unix_millis()],
-                )
-                .map(|_| ())
         })
     }
 
